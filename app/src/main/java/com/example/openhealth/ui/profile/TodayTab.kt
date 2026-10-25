@@ -2,14 +2,18 @@
 
 package com.example.openhealth.ui.profile
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.graphics.lerp
-import androidx.graphics.shapes.Morph
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material3.toPath
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -441,10 +445,9 @@ private fun DoseCard(
 }
 
 /**
- * Чекбокс приёма в духе Material 3 Expressive. Ожидает — круг с обводкой; принято — пружинисто превращается в
- * «печенье» ([MaterialShapes.Cookie9Sided]) с заливкой `primary`, чуть поворачивается, галочка появляется с отскоком;
- * пропущено — круг `errorContainer` с крестиком. Нажатие — подтверждающий тактильный отклик, сам круг слегка
- * сжимается под пальцем. Нажимается только чекбокс, не вся карточка.
+ * Чекбокс приёма. Ожидает — ровный круг с обводкой. Принято — форма плавно становится скруглённым квадратом,
+ * заливается основным цветом, а галочка прорисовывается линией; при отметке чекбокс коротко «подпрыгивает».
+ * Пропущено — тот же квадрат цвета ошибки с крестиком. Под пальцем чекбокс сжимается, нажатие — тактильный отклик.
  */
 @Composable
 private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
@@ -453,73 +456,65 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 	val label = stringResource(if (status == DoseStatus.TAKEN) R.string.dose_reset else R.string.dose_take)
 	val taken = status == DoseStatus.TAKEN
 	val skipped = status == DoseStatus.SKIPPED || status == DoseStatus.MISSED
-	val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
-	val progress by animateFloatAsState(
-		targetValue = if (taken) 1f else 0f,
-		animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow),
-		label = "dose checkbox morph",
-	)
+	val marked = taken || skipped
+	// Скругление в процентах: 50 — круг, 30 — скруглённый квадрат
+	val corner by animateFloatAsState(if (marked) 30f else 50f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "dose checkbox corner")
 	val fill by animateColorAsState(
-		targetValue = when {
+		when {
 			taken -> colors.primary
 			skipped -> colors.errorContainer
-			else -> colors.surfaceContainerHighest
+			else -> colors.surface.copy(alpha = 0f)
 		},
-		animationSpec = Motion.effects(),
+		Motion.effects(),
 		label = "dose checkbox fill",
 	)
-	val ring by animateColorAsState(
-		targetValue = if (status == null) colors.outline else fill,
-		animationSpec = Motion.effects(),
-		label = "dose checkbox ring",
-	)
+	val ring by animateColorAsState(if (marked) fill else colors.outline, Motion.effects(), label = "dose checkbox ring")
+	val check by animateFloatAsState(if (taken) 1f else 0f, tween(durationMillis = 260, delayMillis = if (taken) 60 else 0), label = "dose checkbox check")
 	val interaction = remember { MutableInteractionSource() }
 	val pressed by interaction.collectIsPressedAsState()
-	val press by animateFloatAsState(if (pressed) 0.88f else 1f, Motion.spatialFast(), label = "dose checkbox press")
-	val path = remember { Path() }
-	val matrix = remember { Matrix() }
+	val press by animateFloatAsState(if (pressed) 0.86f else 1f, Motion.spatialFast(), label = "dose checkbox press")
+	// Отскок при отметке: коротко увеличиваемся и возвращаемся пружиной
+	val pop = remember { Animatable(1f) }
+	LaunchedEffect(marked) {
+		if (marked) {
+			pop.snapTo(0.8f)
+			pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
+		}
+	}
+	val shape = RoundedCornerShape(corner.roundToInt())
+	val checkColor = colors.onPrimary
+	val checkPath = remember { Path() }
+	val segment = remember { Path() }
+	val measure = remember { PathMeasure() }
 	Box(
 		Modifier
-			.size(52.dp)
+			.size(46.dp)
 			.graphicsLayer {
-				scaleX = press
-				scaleY = press
-				rotationZ = progress * 30f
+				val s = press * pop.value
+				scaleX = s
+				scaleY = s
 			}
-			.clickable(
-				interactionSource = interaction,
-				indication = null,
-				role = Role.Checkbox,
-				onClick = { haptics.confirm(); onClick() },
-			)
+			.clip(shape)
+			.background(fill)
+			.border(2.dp, ring, shape)
+			.clickable(interactionSource = interaction, indication = null, role = Role.Checkbox) { haptics.confirm(); onClick() }
 			.semantics { contentDescription = label }
 			.drawBehind {
-				// Форма считается в единичном квадрате: растягиваем её на размер чекбокса
-				morph.toPath(progress, path)
-				matrix.reset()
-				matrix.scale(size.width, size.height)
-				path.transform(matrix)
-				drawPath(path, fill)
-				if (status == null) drawPath(path, ring, style = Stroke(width = 2.5.dp.toPx()))
+				if (check <= 0f) return@drawBehind
+				// Галочка в долях размера: короткое плечо вниз, длинное вверх; рисуется частью по прогрессу
+				checkPath.reset()
+				checkPath.moveTo(size.width * 0.27f, size.height * 0.52f)
+				checkPath.lineTo(size.width * 0.43f, size.height * 0.68f)
+				checkPath.lineTo(size.width * 0.74f, size.height * 0.36f)
+				measure.setPath(checkPath, false)
+				segment.reset()
+				measure.getSegment(0f, measure.length * check, segment, true)
+				drawPath(segment, checkColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 			},
 		contentAlignment = Alignment.Center,
 	) {
-		AnimatedContent(
-			targetState = status,
-			transitionSpec = {
-				(scaleIn(spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium), initialScale = 0.3f) + fadeIn())
-					.togetherWith(scaleOut(targetScale = 0.6f) + fadeOut())
-			},
-			label = "dose checkbox icon",
-		) { shown ->
-			// Значок не вращается вместе с формой
-			val counter = Modifier.graphicsLayer { rotationZ = -progress * 30f }
-			when (shown) {
-				DoseStatus.TAKEN -> Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.onPrimary, modifier = counter.size(28.dp))
-				DoseStatus.SKIPPED, DoseStatus.MISSED ->
-					Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = counter.size(24.dp))
-				else -> Spacer(Modifier.size(0.dp))
-			}
+		AnimatedVisibility(visible = skipped, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
+			Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(24.dp))
 		}
 	}
 }
