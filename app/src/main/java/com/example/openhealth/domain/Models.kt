@@ -5,7 +5,10 @@ import java.time.LocalDate
 import java.time.LocalTime
 
 /** Форма препарата: от неё зависит базовая иконка, если картинка не задана. На расчёты не влияет. */
-enum class MedicationForm { TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, OTHER }
+enum class MedicationForm {
+	TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH,
+	CREAM, GEL, SERUM, LOZENGE, SUPPOSITORY, OTHER,
+}
 
 /**
  * Единица приёма и остатка. Список расширяемый: новая единица — новая константа, сохранённое имя остаётся прежним.

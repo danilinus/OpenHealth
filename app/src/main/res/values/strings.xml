@@ -243,6 +243,11 @@
 	<string name="form_spray">Спрей</string>
 	<string name="form_inhaler">Ингалятор</string>
 	<string name="form_patch">Пластырь</string>
+	<string name="form_cream">Крем</string>
+	<string name="form_gel">Гель</string>
+	<string name="form_serum">Сыворотка</string>
+	<string name="form_lozenge">Пастилки</string>
+	<string name="form_suppository">Свечи</string>
 	<string name="unit_piece">шт.</string>
 	<string name="unit_tablet">таб.</string>
 	<string name="unit_capsule">капс.</string>

@@ -33,6 +33,11 @@ fun MedicationForm.iconRes(): Int = when (this) {
 	MedicationForm.SPRAY -> R.drawable.form_spray
 	MedicationForm.INHALER -> R.drawable.form_inhaler
 	MedicationForm.PATCH -> R.drawable.form_patch
+	MedicationForm.CREAM -> R.drawable.form_cream
+	MedicationForm.GEL -> R.drawable.form_gel
+	MedicationForm.SERUM -> R.drawable.form_serum
+	MedicationForm.LOZENGE -> R.drawable.form_lozenge
+	MedicationForm.SUPPOSITORY -> R.drawable.form_suppository
 	MedicationForm.OTHER -> R.drawable.form_other
 }
 

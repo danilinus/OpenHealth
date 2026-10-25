@@ -68,7 +68,9 @@ internal fun defaultUnit(form: MedicationForm): DoseUnit = when (form) {
 	MedicationForm.INJECTION -> DoseUnit.AMPOULE
 	MedicationForm.SYRUP -> DoseUnit.ML
 	MedicationForm.POWDER -> DoseUnit.SACHET
-	MedicationForm.OINTMENT -> DoseUnit.APPLICATION
+	MedicationForm.OINTMENT, MedicationForm.CREAM, MedicationForm.GEL -> DoseUnit.APPLICATION
+	MedicationForm.SERUM -> DoseUnit.DROP
+	MedicationForm.LOZENGE, MedicationForm.SUPPOSITORY -> DoseUnit.PIECE
 	MedicationForm.SPRAY, MedicationForm.INHALER -> DoseUnit.PUFF
 	MedicationForm.PATCH, MedicationForm.OTHER -> DoseUnit.PIECE
 }

@@ -19,7 +19,7 @@
 | Поле | Тип | Описание |
 |---|---|---|
 | `name` | текст | Название |
-| `form` | enum | TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, OTHER — только значок |
+| `form` | enum | TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, CREAM, GEL, SERUM, LOZENGE, SUPPOSITORY, OTHER — значок и единица по умолчанию |
 | `strength` | текст | Дозировка в упаковке, например «500 мг» |
 | `unit` | enum `DoseUnit` | Единица приёма (таб., капс., мл, капли, применение…); подбирается по форме |
 | `note` | текст | Заметка |

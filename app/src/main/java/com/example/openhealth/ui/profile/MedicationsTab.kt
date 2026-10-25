@@ -305,5 +305,10 @@ internal fun formLabel(form: MedicationForm): Int = when (form) {
 	MedicationForm.SPRAY -> R.string.form_spray
 	MedicationForm.INHALER -> R.string.form_inhaler
 	MedicationForm.PATCH -> R.string.form_patch
+	MedicationForm.CREAM -> R.string.form_cream
+	MedicationForm.GEL -> R.string.form_gel
+	MedicationForm.SERUM -> R.string.form_serum
+	MedicationForm.LOZENGE -> R.string.form_lozenge
+	MedicationForm.SUPPOSITORY -> R.string.form_suppository
 	MedicationForm.OTHER -> R.string.form_other
 }
