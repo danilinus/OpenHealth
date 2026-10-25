@@ -337,6 +337,13 @@ private fun AmountStepper(text: String, unit: String, onText: (String) -> Unit, 
 @Composable
 private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit, onCustom: () -> Unit) {
 	val total = SnoozeChoices.size + 1
+	val colors = MaterialTheme.colorScheme
+	// Выделение — тем же тоном, что кнопка «Отложить», а не третичным цветом палитры
+	val itemColors = MenuDefaults.selectableItemColors(
+		selectedContainerColor = colors.secondaryContainer,
+		selectedTextColor = colors.onSecondaryContainer,
+		selectedLeadingIconColor = colors.onSecondaryContainer,
+	)
 	DropdownMenuPopup(expanded = expanded, onDismissRequest = onDismiss) {
 		DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 2)) {
 			SnoozeChoices.forEachIndexed { index, minutes ->
@@ -347,6 +354,7 @@ private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> 
 					text = { Text(if (minutes == 60) stringResource(R.string.dose_hour) else pluralStringResource(R.plurals.dose_minutes_plural, minutes, minutes)) },
 					supportingText = if (isDefault) ({ Text(stringResource(R.string.dose_snooze_default)) }) else null,
 					shapes = MenuDefaults.itemShape(index, total),
+					colors = itemColors,
 					leadingIcon = { Icon(ActionIcons.postpone, contentDescription = null) },
 					selectedLeadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
 				)

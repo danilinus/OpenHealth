@@ -15,7 +15,7 @@
 
 ## Правило токенов
 В UI только `MaterialTheme.colorScheme.*` и типографика `MaterialTheme.typography.*`. Хардкод-цвета запрещены — иначе Monet и AMOLED не применятся.
-Состояния приёма: принято — `primary`; пора принять — `errorContainer`; пропущено и не отмечено — `error`/`errorContainer`;
+Состояния приёма: принято — `primary`; пора принять — смесь `surfaceContainer` и `errorContainer` (lerp 0.55), подпись `error`; пропущено и не отмечено — `error`/`errorContainer`;
 предстоящий и отложенный — нейтральные `surfaceContainer`/`onSurfaceVariant`. Вне нормы в анализах — `error` (выше) и `tertiary` (ниже).
 
 ## Экран профиля

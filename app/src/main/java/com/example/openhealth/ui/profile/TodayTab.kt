@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.ui.graphics.lerp
 import androidx.graphics.shapes.Morph
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
@@ -387,16 +388,17 @@ private fun DoseCard(
 		DoseState.DUE -> stringResource(R.string.dose_due)
 		DoseState.UPCOMING -> null
 	}
+	// «Пора принять» — тёплый оттенок ошибки, смешанный с фоном карточки: заметно, но не кричит (особенно в тёмной теме)
 	val container = when (state) {
-		DoseState.DUE -> colors.errorContainer
+		DoseState.DUE -> lerp(colors.surfaceContainer, colors.errorContainer, 0.55f)
 		else -> colors.surfaceContainer
 	}
-	val content = if (state == DoseState.DUE) colors.onErrorContainer else colors.onSurface
-	val secondary = if (state == DoseState.DUE) colors.onErrorContainer else colors.onSurfaceVariant
+	val content = colors.onSurface
+	val secondary = colors.onSurfaceVariant
 	val stateColor = when (state) {
 		DoseState.TAKEN -> colors.primary
 		DoseState.SKIPPED, DoseState.MISSED -> colors.error
-		DoseState.DUE -> colors.onErrorContainer
+		DoseState.DUE -> colors.error
 		else -> colors.onSurfaceVariant
 	}
 	val faded = state == DoseState.TAKEN || state == DoseState.SKIPPED || state == DoseState.MISSED
