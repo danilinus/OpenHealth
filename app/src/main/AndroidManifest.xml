@@ -28,6 +28,11 @@
 			android:name=".reminders.DoseAlarmReceiver"
 			android:exported="false" />
 
+		<!-- Срабатывание напоминания о записи -->
+		<receiver
+			android:name=".reminders.RecordAlarmReceiver"
+			android:exported="false" />
+
 		<!-- Кнопки «Принял» / «Пропустить» в уведомлении -->
 		<receiver
 			android:name=".reminders.DoseActionReceiver"

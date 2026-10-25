@@ -14,6 +14,7 @@ internal object ReminderIntents {
 	const val ACTION_SKIPPED = "com.example.openhealth.reminders.SKIPPED"
 	const val ACTION_SNOOZE = "com.example.openhealth.reminders.SNOOZE"
 	const val ACTION_SNOOZE_DUE = "com.example.openhealth.reminders.SNOOZE_DUE"
+	const val ACTION_RECORD_DUE = "com.example.openhealth.reminders.RECORD_DUE"
 
 	private const val EXTRA_PROFILE = "profileId"
 	private const val EXTRA_SCHEDULE = "scheduleId"
@@ -22,6 +23,10 @@ internal object ReminderIntents {
 	/** Намерение будильника. Совпадает с тем, что снимается: AlarmManager сравнивает его по действию и компоненту. */
 	fun alarmIntent(context: Context, alarm: ReminderAlarm): Intent =
 		Intent(context, DoseAlarmReceiver::class.java).setAction(ACTION_DOSE_DUE).putAlarm(alarm)
+
+	/** Намерение напоминания о записи. */
+	fun recordAlarmIntent(context: Context, alarm: ReminderAlarm): Intent =
+		Intent(context, RecordAlarmReceiver::class.java).setAction(ACTION_RECORD_DUE).putAlarm(alarm)
 
 	/** Намерение отложенного срабатывания; в отличие от основного будильника, не совпадает с ним по действию. */
 	fun snoozeIntent(context: Context, alarm: ReminderAlarm): Intent =
@@ -53,6 +58,15 @@ class DoseAlarmReceiver : BroadcastReceiver() {
 		} else {
 			reminders.runAsync(goAsync()) { reminders.onDoseDue(alarm) }
 		}
+	}
+}
+
+/** Срабатывание напоминания о записи: показывает уведомление с кнопкой «Подтвердить» и ставит следующее. */
+class RecordAlarmReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		val alarm = ReminderIntents.alarmFrom(intent) ?: return
+		val reminders = context.app.reminders
+		reminders.runAsync(goAsync()) { reminders.onRecordDue(alarm) }
 	}
 }
 

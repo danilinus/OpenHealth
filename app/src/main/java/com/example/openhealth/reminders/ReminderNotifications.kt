@@ -6,16 +6,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.example.openhealth.MainActivity
 import com.example.openhealth.R
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.domain.Schedule
+import com.example.openhealth.ui.profile.doseUnitRes
 
-/** Уведомления напоминаний: каналы, уведомление о приёме с кнопками и уведомление о низком остатке. */
+/**
+ * Уведомления напоминаний: каналы; приём с кнопками «Принял», «Пропустить», «Отложить»; запись с кнопкой «Подтвердить»;
+ * низкий остаток. Нажатие на уведомление открывает профиль, к которому оно относится ([DeepLink]).
+ */
 internal class ReminderNotifications(private val context: Context) {
 	fun createChannels() {
 		val manager = context.getSystemService(NotificationManager::class.java)
@@ -24,14 +27,17 @@ internal class ReminderNotifications(private val context: Context) {
 				.apply { description = context.getString(R.string.notify_channel_doses_desc) },
 		)
 		manager.createNotificationChannel(
+			NotificationChannel(CHANNEL_RECORDS, context.getString(R.string.notify_channel_records), NotificationManager.IMPORTANCE_DEFAULT)
+				.apply { description = context.getString(R.string.notify_channel_records_desc) },
+		)
+		manager.createNotificationChannel(
 			NotificationChannel(CHANNEL_STOCK, context.getString(R.string.notify_channel_stock), NotificationManager.IMPORTANCE_DEFAULT)
 				.apply { description = context.getString(R.string.notify_channel_stock_desc) },
 		)
 	}
 
 	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule) {
-		val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), schedule.dosageUnit)
-			.filter { it.isNotBlank() }
+		val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit)))
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
@@ -40,12 +46,27 @@ internal class ReminderNotifications(private val context: Context) {
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			.setAutoCancel(true)
-			.setContentIntent(openApp())
+			.setContentIntent(openProfile(DeepLink(alarm.profileId, DeepLink.Target.DOSE), requestCode = alarm.key))
 			.addAction(0, context.getString(R.string.notify_action_taken), actionIntent(ReminderIntents.ACTION_TAKEN, alarm))
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
 			.addAction(0, context.getString(R.string.notify_action_snooze), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
 			.build()
 		post(alarm.key.hashCode(), notification)
+	}
+
+	/** Напоминание о записи вида: «Подтвердить» открывает ввод значения этого вида в профиле. */
+	fun showRecord(alarm: ReminderAlarm, type: RecordType) {
+		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id)
+		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
+			.setSmallIcon(R.drawable.ic_notification_dose)
+			.setContentTitle(type.name)
+			.setContentText(context.getString(R.string.notify_record_text))
+			.setCategory(NotificationCompat.CATEGORY_REMINDER)
+			.setAutoCancel(true)
+			.setContentIntent(openProfile(link, requestCode = alarm.key))
+			.addAction(0, context.getString(R.string.notify_action_confirm), openProfile(link, requestCode = "${alarm.key}|confirm"))
+			.build()
+		post(recordId(alarm), notification)
 	}
 
 	fun cancelDose(alarm: ReminderAlarm) {
@@ -55,7 +76,7 @@ internal class ReminderNotifications(private val context: Context) {
 	fun showLowStock(profileId: String, medication: Medication) {
 		val stock = listOfNotNull(
 			medication.stockAmount?.stripTrailingZeros()?.toPlainString(),
-			medication.stockUnit.takeIf { it.isNotBlank() },
+			context.getString(doseUnitRes(medication.stockUnit)),
 		).joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_STOCK)
 			.setSmallIcon(R.drawable.ic_notification_dose)
@@ -63,7 +84,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setContentText(context.getString(R.string.notify_low_stock_text, stock))
 			.setCategory(NotificationCompat.CATEGORY_STATUS)
 			.setAutoCancel(true)
-			.setContentIntent(openApp())
+			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "low|$profileId|${medication.id}"))
 			.build()
 		post("low|$profileId|${medication.id}".hashCode(), notification)
 	}
@@ -75,10 +96,11 @@ internal class ReminderNotifications(private val context: Context) {
 		if (manager.areNotificationsEnabled()) manager.notify(id, notification)
 	}
 
-	private fun openApp(): PendingIntent = PendingIntent.getActivity(
+	/** Открывает приложение на профиле из [link]. [requestCode] делает PendingIntent уникальным для уведомления. */
+	private fun openProfile(link: DeepLink, requestCode: String): PendingIntent = PendingIntent.getActivity(
 		context,
-		0,
-		Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+		requestCode.hashCode(),
+		DeepLinks.intent(context, link),
 		PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 	)
 
@@ -91,6 +113,10 @@ internal class ReminderNotifications(private val context: Context) {
 
 	companion object {
 		const val CHANNEL_DOSES = "doses"
+		const val CHANNEL_RECORDS = "records"
 		const val CHANNEL_STOCK = "stock"
+
+		/** id уведомления о записи: отдельно от приёмов, даже при совпадении строк. */
+		fun recordId(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
 	}
 }

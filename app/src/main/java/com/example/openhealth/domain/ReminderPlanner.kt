@@ -5,13 +5,14 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * Будильник напоминания: график и момент срабатывания (epoch millis). На один график в системе стоит один будильник —
- * следующий приём. [key] однозначно задаёт будильник; по нему же вычисляются requestCode PendingIntent и id уведомления.
+ * Будильник напоминания: что напоминать (график приёма или вид записи — [scheduleId]) и момент срабатывания (epoch millis).
+ * На одно напоминание в системе стоит один будильник — следующий момент. [key] однозначно задаёт будильник;
+ * по нему вычисляются requestCode PendingIntent и id уведомления.
  */
 data class ReminderAlarm(val profileId: String, val scheduleId: String, val atMillis: Long) {
 	val key: String get() = "$profileId|$scheduleId|$atMillis"
 
-	/** Ключ графика без момента: один график — одна запись в состоянии планировщика. */
+	/** Ключ напоминания без момента: одно напоминание — одна запись в состоянии планировщика. */
 	val scheduleKey: String get() = "$profileId|$scheduleId"
 
 	companion object {
@@ -29,14 +30,17 @@ data class ProfiledSchedule(val profileId: String, val schedule: Schedule)
 /** Что сделать с системными будильниками: снять [toCancel] и поставить [toSet]. */
 data class ReminderChanges(val toCancel: List<ReminderAlarm>, val toSet: List<ReminderAlarm>)
 
+/** Напоминание для перепланирования: профиль, идентификатор ([ReminderAlarm.scheduleId]) и следующий момент (`null` — нет). */
+data class ReminderTarget(val profileId: String, val id: String, val nextMillis: Long?)
+
 /**
- * Перепланирование напоминаний без Android: по графикам и уже стоящим будильникам решает, что снять и что поставить.
- * Сами вызовы AlarmManager делает слой reminders.
+ * Перепланирование напоминаний без Android: по целям и уже стоящим будильникам решает, что снять и что поставить.
+ * Сами вызовы AlarmManager делает слой reminders. Одинаково работает для приёмов (графики) и записей (виды).
  */
 object ReminderPlanner {
 	/**
 	 * Будильник, который стоит дольше этого срока после своего момента, считается потерянным (например, после
-	 * принудительной остановки приложения): его график перепланируется заново. Более свежие будильники — в полёте,
+	 * принудительной остановки приложения): его напоминание перепланируется заново. Более свежие будильники — в полёте,
 	 * их обработает приёмник срабатывания, поэтому перепланирование их не трогает.
 	 */
 	const val STALE_MILLIS = 2 * 60_000L
@@ -44,11 +48,37 @@ object ReminderPlanner {
 	/**
 	 * Что делать при перепланировании.
 	 * - [previous] — будильники, которые приложение считает поставленными.
-	 * - [schedules] — графики, по которым нужны напоминания (уже без удалённых препаратов и профилей).
+	 * - [targets] — напоминания, которые должны стоять (уже без удалённых и выключенных).
 	 * - [fired] — будильник, который только что сработал: его запись считается выполненной и заменяется следующим моментом.
-	 * Для каждого графика ставится следующий момент из [NextReminder] строго позже [nowMillis]. Будильники, которые
-	 * ещё не сработали, переставляются на тот же момент (это нужно, если система их сняла).
+	 * Для каждого напоминания ставится [ReminderTarget.nextMillis]. Будильники, которые ещё не сработали, переставляются
+	 * на тот же момент (это нужно, если система их сняла).
 	 */
+	fun reconcile(
+		previous: Collection<ReminderAlarm>,
+		targets: List<ReminderTarget>,
+		nowMillis: Long,
+		fired: ReminderAlarm? = null,
+	): ReminderChanges {
+		val stored = previous.filterNot { it == fired }.associateBy { it.scheduleKey }
+		val wanted = targets.map { "${it.profileId}|${it.id}" }.toSet()
+		val toCancel = ArrayList<ReminderAlarm>()
+		val toSet = ArrayList<ReminderAlarm>()
+
+		// Напоминания, которые больше не нужны (удалены, выключены, препарат или вид удалён)
+		stored.values.filter { it.scheduleKey !in wanted }.forEach { toCancel += it }
+
+		for (target in targets) {
+			val key = "${target.profileId}|${target.id}"
+			val old = stored[key]
+			if (old != null && old.atMillis <= nowMillis && nowMillis - old.atMillis < STALE_MILLIS) continue // в полёте
+			val next = target.nextMillis?.let { ReminderAlarm(target.profileId, target.id, it) }
+			if (old != null && old != next) toCancel += old
+			next?.let { toSet += it }
+		}
+		return ReminderChanges(toCancel, toSet)
+	}
+
+	/** Перепланирование приёмов: следующий момент каждого графика из [NextReminder], строго позже [nowMillis]. */
 	fun changes(
 		previous: Collection<ReminderAlarm>,
 		schedules: List<ProfiledSchedule>,
@@ -57,23 +87,10 @@ object ReminderPlanner {
 		fired: ReminderAlarm? = null,
 	): ReminderChanges {
 		val now: LocalDateTime = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDateTime()
-		val stored = previous.filterNot { it == fired }.associateBy { it.scheduleKey }
-		val wanted = schedules.map { "${it.profileId}|${it.schedule.id}" }.toSet()
-		val toCancel = ArrayList<ReminderAlarm>()
-		val toSet = ArrayList<ReminderAlarm>()
-
-		// Графики, которые больше не должны напоминать (удалены, выключены, препарат удалён)
-		stored.values.filter { it.scheduleKey !in wanted }.forEach { toCancel += it }
-
-		for (item in schedules) {
-			val old = stored["${item.profileId}|${item.schedule.id}"]
-			if (old != null && old.atMillis <= nowMillis && nowMillis - old.atMillis < STALE_MILLIS) continue // в полёте
-			val next = NextReminder.after(item.schedule, now)
-				?.atZone(zone)?.toInstant()?.toEpochMilli()
-				?.let { ReminderAlarm(item.profileId, item.schedule.id, it) }
-			if (old != null && old != next) toCancel += old
-			next?.let { toSet += it }
+		val targets = schedules.map { item ->
+			val next = NextReminder.after(item.schedule, now)?.atZone(zone)?.toInstant()?.toEpochMilli()
+			ReminderTarget(item.profileId, item.schedule.id, next)
 		}
-		return ReminderChanges(toCancel, toSet)
+		return reconcile(previous, targets, nowMillis, fired)
 	}
 }

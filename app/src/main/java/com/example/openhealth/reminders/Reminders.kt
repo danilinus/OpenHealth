@@ -1,10 +1,7 @@
 package com.example.openhealth.reminders
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
-import android.os.Build
 import android.util.Log
 import com.example.openhealth.App
 import com.example.openhealth.data.HealthRepository
@@ -12,11 +9,15 @@ import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.ProfiledSchedule
+import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.ReminderAlarm
+import com.example.openhealth.domain.ReminderChanges
 import com.example.openhealth.domain.ReminderPlanner
+import com.example.openhealth.domain.ReminderTarget
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.SnoozePolicy
 import com.example.openhealth.domain.StockCalculator
+import com.example.openhealth.domain.RecordReminderPlanner
 import com.example.openhealth.ui.profile.DoseLogic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,18 +30,19 @@ import java.time.ZoneId
 import java.util.UUID
 
 /**
- * Напоминания о приёме: будильники AlarmManager, уведомления и низкий остаток. Один экземпляр на приложение (App.kt).
+ * Напоминания: приёмы (будильники графиков), отложенные приёмы, напоминания о записях и низкий остаток.
+ * Один экземпляр на приложение (App.kt).
  *
- * Состояние — набор ключей [ReminderAlarm.key] в SharedPreferences: по нему известно, что стоит в системе, и можно
- * это снять. Решение «что снять и что поставить» принимает чистый [ReminderPlanner]; здесь только вызовы системы и база.
+ * Состояние — наборы ключей [ReminderAlarm.key] в SharedPreferences: по ним известно, что стоит в системе, и это можно снять.
+ * Решение «что снять и что поставить» принимает чистый [ReminderPlanner]; здесь только вызовы системы и база.
  * Все изменения состояния идут под [mutex], чтобы перепланирование и обработка срабатывания не перемешивались.
  */
 class Reminders(private val app: App) {
 	private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 	private val mutex = Mutex()
 	private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-	private val alarmManager = app.getSystemService(AlarmManager::class.java)
 	private val notifications = ReminderNotifications(app)
+	private val zone: ZoneId get() = ZoneId.systemDefault()
 
 	/** Создаёт каналы уведомлений и перепланирует напоминания. Вызывается при старте приложения. */
 	fun start() {
@@ -58,12 +60,21 @@ class Reminders(private val app: App) {
 	fun runAsync(result: BroadcastReceiver.PendingResult, block: suspend () -> Unit) = launchSafely(result, block)
 
 	/** Перепланирует все напоминания: после перезагрузки и смены часового пояса (будильники системой сбрасываются). */
-	suspend fun reschedule() = mutex.withLock { applyChanges(fired = null) }
+	suspend fun reschedule() = mutex.withLock {
+		applyDoseChanges(fired = null)
+		applyRecordChanges(fired = null)
+	}
 
-	/** Срабатывание будильника: ставит следующий приём графика и показывает уведомление, если приём ещё не отмечен. */
+	/** Срабатывание будильника приёма: ставит следующий приём графика и показывает уведомление, если приём ещё не отмечен. */
 	suspend fun onDoseDue(alarm: ReminderAlarm) = mutex.withLock {
-		applyChanges(fired = alarm)
+		applyDoseChanges(fired = alarm)
 		notifyIfDue(alarm)
+	}
+
+	/** Срабатывание напоминания о записи: ставит следующее и показывает уведомление, если пора. */
+	suspend fun onRecordDue(alarm: ReminderAlarm) = mutex.withLock {
+		applyRecordChanges(fired = alarm)
+		notifyRecordIfDue(alarm)
 	}
 
 	/**
@@ -80,25 +91,11 @@ class Reminders(private val app: App) {
 		if (!SnoozePolicy.allowed(schedule != null, schedule?.remindersEnabled == true, marked)) return
 		val minutes = SnoozePolicy.normalize(app.settings.settings.first().snoozeMinutes)
 		val at = SnoozePolicy.fireAt(System.currentTimeMillis(), minutes)
-		val pending = PendingIntent.getBroadcast(
-			app, snoozeRequestCode(alarm), ReminderIntents.snoozeIntent(app, alarm),
-			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-		)
-		setExact(pending, at)
+		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */
 	suspend fun onSnoozeDue(alarm: ReminderAlarm) = notifyIfDue(alarm)
-
-	/** Уведомление о приёме, если график ещё напоминает и приём не отмечен. */
-	private suspend fun notifyIfDue(alarm: ReminderAlarm) {
-		if (!profileExists(alarm.profileId)) return
-		val repo = app.registry.repository(alarm.profileId)
-		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
-		val medication = repo.findMedication(schedule.medicationId) ?: return
-		if (repo.doseAt(schedule.id, alarm.atMillis) != null) return
-		notifications.showDose(alarm, medication, schedule)
-	}
 
 	/** Отметка приёма из уведомления: «принял» или «пропустил». Списывает остаток так же, как отметка на экране. */
 	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) {
@@ -118,14 +115,55 @@ class Reminders(private val app: App) {
 		}
 	}
 
-	/** Сводит системные будильники с графиками. Вызывать под [mutex]. */
-	private suspend fun applyChanges(fired: ReminderAlarm?) {
-		val previous = loadAlarms()
-		val changes = ReminderPlanner.changes(previous, activeSchedules(), System.currentTimeMillis(), ZoneId.systemDefault(), fired)
-		changes.toCancel.forEach { cancelSystemAlarm(it) }
-		changes.toSet.forEach { setSystemAlarm(it) }
+	/** Уведомление о приёме, если график ещё напоминает и приём не отмечен. */
+	private suspend fun notifyIfDue(alarm: ReminderAlarm) {
+		if (!profileExists(alarm.profileId)) return
+		val repo = app.registry.repository(alarm.profileId)
+		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
+		val medication = repo.findMedication(schedule.medicationId) ?: return
+		if (repo.doseAt(schedule.id, alarm.atMillis) != null) return
+		notifications.showDose(alarm, medication, schedule)
+	}
+
+	/**
+	 * Уведомление о записи. Если отсчёт сместился (запись внесли после постановки будильника), момент уже не совпадает
+	 * с расчётом: такое напоминание не нужно, а следующее уже поставлено перепланированием.
+	 */
+	private suspend fun notifyRecordIfDue(alarm: ReminderAlarm) {
+		if (!profileExists(alarm.profileId)) return
+		val repo = app.registry.repository(alarm.profileId)
+		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == alarm.scheduleId } ?: return
+		val last = repo.lastRecordedAt(type.id)
+		if (RecordReminderPlanner.nextAt(type, last, alarm.atMillis - 1, zone) != alarm.atMillis) return
+		notifications.showRecord(alarm, type)
+	}
+
+	/** Сводит будильники приёмов с графиками. Вызывать под [mutex]. */
+	private suspend fun applyDoseChanges(fired: ReminderAlarm?) {
+		val previous = loadAlarms(KEY_DOSE_ALARMS)
+		val changes = ReminderPlanner.changes(previous, activeSchedules(), System.currentTimeMillis(), zone, fired)
+		commit(KEY_DOSE_ALARMS, previous, fired, changes, set = ::setDoseAlarm, cancel = ::cancelDoseAlarm)
+	}
+
+	/** Сводит будильники записей с видами. Вызывать под [mutex]. */
+	private suspend fun applyRecordChanges(fired: ReminderAlarm?) {
+		val previous = loadAlarms(KEY_RECORD_ALARMS)
+		val changes = ReminderPlanner.reconcile(previous, activeRecordTargets(), System.currentTimeMillis(), fired)
+		commit(KEY_RECORD_ALARMS, previous, fired, changes, set = ::setRecordAlarm, cancel = ::cancelRecordAlarm)
+	}
+
+	private fun commit(
+		prefsKey: String,
+		previous: List<ReminderAlarm>,
+		fired: ReminderAlarm?,
+		changes: ReminderChanges,
+		set: (ReminderAlarm) -> Unit,
+		cancel: (ReminderAlarm) -> Unit,
+	) {
+		changes.toCancel.forEach(cancel)
+		changes.toSet.forEach(set)
 		val kept = previous.filterNot { it == fired || it in changes.toCancel }
-		saveAlarms(kept.toSet() + changes.toSet)
+		saveAlarms(prefsKey, kept.toSet() + changes.toSet)
 	}
 
 	/** Графики всех профилей, у которых препарат не удалён. Ошибка чтения одного профиля прерывает перепланирование: тогда его будильники не трогаются. */
@@ -135,41 +173,29 @@ class Reminders(private val app: App) {
 		repo.observeSchedules().first().filter { it.medicationId in medicationIds }.map { ProfiledSchedule(profile.id, it) }
 	}
 
-	private fun setSystemAlarm(alarm: ReminderAlarm) {
-		val pending = PendingIntent.getBroadcast(
-			app, requestCode(alarm), ReminderIntents.alarmIntent(app, alarm),
-			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-		)
-		setExact(pending, alarm.atMillis)
-	}
-
-	/** Ставит [pending] на [atMillis]: точно, если разрешено, иначе неточно. */
-	private fun setExact(pending: PendingIntent, atMillis: Long) {
-		val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
-		try {
-			if (exact) {
-				alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
-			} else {
-				// Точные будильники не разрешены: напоминание придёт с небольшой задержкой, но придёт
-				alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+	/** Виды записей с включённым напоминанием и их следующий момент. */
+	private suspend fun activeRecordTargets(): List<ReminderTarget> {
+		val now = System.currentTimeMillis()
+		return app.registry.profiles.first().flatMap { profile ->
+			val repo = app.registry.repository(profile.id)
+			repo.observeRecordTypes(activeOnly = true).first().filter { it.reminder.enabled }.map { type ->
+				val last = repo.lastRecordedAt(type.id)
+				ReminderTarget(profile.id, type.id, RecordReminderPlanner.nextAt(type, last, now, zone))
 			}
-		} catch (e: SecurityException) {
-			// Разрешение отозвано между проверкой и постановкой: ставим неточный будильник, чтобы приём не потерялся
-			alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
 		}
 	}
 
-	private fun cancelSystemAlarm(alarm: ReminderAlarm) {
-		val pending = PendingIntent.getBroadcast(
-			app, requestCode(alarm), ReminderIntents.alarmIntent(app, alarm),
-			PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
-		) ?: return
-		alarmManager.cancel(pending)
-		pending.cancel()
-	}
+	private fun setDoseAlarm(alarm: ReminderAlarm) =
+		SystemAlarms.set(app, ReminderIntents.alarmIntent(app, alarm), requestCode(alarm), alarm.atMillis)
 
-	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */
-	private suspend fun profileExists(profileId: String): Boolean = app.registry.profile(profileId).first() != null
+	private fun cancelDoseAlarm(alarm: ReminderAlarm) =
+		SystemAlarms.cancel(app, ReminderIntents.alarmIntent(app, alarm), requestCode(alarm))
+
+	private fun setRecordAlarm(alarm: ReminderAlarm) =
+		SystemAlarms.set(app, ReminderIntents.recordAlarmIntent(app, alarm), recordRequestCode(alarm), alarm.atMillis)
+
+	private fun cancelRecordAlarm(alarm: ReminderAlarm) =
+		SystemAlarms.cancel(app, ReminderIntents.recordAlarmIntent(app, alarm), recordRequestCode(alarm))
 
 	private suspend fun lowStockCheck(profileId: String, medicationId: String) {
 		if (!profileExists(profileId)) return
@@ -185,11 +211,14 @@ class Reminders(private val app: App) {
 		}
 	}
 
-	private fun loadAlarms(): List<ReminderAlarm> =
-		prefs.getStringSet(KEY_ALARMS, null).orEmpty().map { ReminderAlarm.fromKey(it) }
+	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */
+	private suspend fun profileExists(profileId: String): Boolean = app.registry.profile(profileId).first() != null
 
-	private fun saveAlarms(alarms: Set<ReminderAlarm>) {
-		prefs.edit().putStringSet(KEY_ALARMS, alarms.map { it.key }.toSet()).apply()
+	private fun loadAlarms(prefsKey: String): List<ReminderAlarm> =
+		prefs.getStringSet(prefsKey, null).orEmpty().map { ReminderAlarm.fromKey(it) }
+
+	private fun saveAlarms(prefsKey: String, alarms: Set<ReminderAlarm>) {
+		prefs.edit().putStringSet(prefsKey, alarms.map { it.key }.toSet()).apply()
 	}
 
 	private fun launchSafely(result: BroadcastReceiver.PendingResult? = null, block: suspend () -> Unit) {
@@ -206,7 +235,8 @@ class Reminders(private val app: App) {
 
 	companion object {
 		internal const val PREFS = "reminders"
-		private const val KEY_ALARMS = "alarms"
+		private const val KEY_DOSE_ALARMS = "alarms"
+		private const val KEY_RECORD_ALARMS = "record_alarms"
 		private const val TAG = "Reminders"
 
 		/** requestCode PendingIntent: уникален для пары график + момент, поэтому совпадает у одного будильника при снятии и постановке. */
@@ -214,6 +244,9 @@ class Reminders(private val app: App) {
 
 		/** requestCode отложенного будильника: отдельный от основного, чтобы они не подменяли друг друга. */
 		private fun snoozeRequestCode(alarm: ReminderAlarm): Int = "${alarm.key}|snooze".hashCode()
+
+		/** requestCode напоминания о записи: отдельное пространство от приёмов. */
+		private fun recordRequestCode(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
 
 		/** Ключ флага «низкий остаток уже показан»: сбрасывается, когда остаток снова выше порога. */
 		internal fun lowStockFlag(profileId: String, medicationId: String): String = "low|$profileId|$medicationId"
@@ -229,3 +262,7 @@ private suspend fun HealthRepository.findMedication(id: String): Medication? =
 /** Отметка планового приёма этого графика на момент [plannedAt], если она уже есть. */
 private suspend fun HealthRepository.doseAt(scheduleId: String, plannedAt: Long): DoseEvent? =
 	observeDoseEvents(plannedAt, plannedAt + 1).first().firstOrNull { it.scheduleId == scheduleId && it.plannedAt == plannedAt }
+
+/** Момент последней записи вида, `null` — записей ещё не было. */
+private suspend fun HealthRepository.lastRecordedAt(typeId: String): Long? =
+	observeRecords(typeId).first().maxOfOrNull { it.recordedAt }
