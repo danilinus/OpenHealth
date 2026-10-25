@@ -12,7 +12,6 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MonitorHeart
-import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
@@ -35,6 +34,7 @@ import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordField
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.RecordIcons
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.formatTime
@@ -105,7 +105,7 @@ internal fun formatRecordValues(fields: List<RecordField>, values: Map<String, S
 
 /** Значок вида: встроенные — свой, пользовательские — общий. */
 internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey) {
-	BuiltinRecordType.WEIGHT -> Icons.Default.Scale
+	BuiltinRecordType.WEIGHT -> RecordIcons.floorScale
 	BuiltinRecordType.BLOOD_PRESSURE -> Icons.Default.Bloodtype
 	BuiltinRecordType.PULSE -> Icons.Default.MonitorHeart
 	BuiltinRecordType.MOOD -> Icons.Default.Mood
