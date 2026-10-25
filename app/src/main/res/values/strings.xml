@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="app_name">OpenHealth</string>
+	<string name="back">Назад</string>
+	<string name="settings">Настройки</string>
+	<string name="appearance">Оформление</string>
+	<string name="theme">Тема</string>
+	<string name="theme_system">Авто</string>
+	<string name="theme_light">Светлая</string>
+	<string name="theme_dark">Тёмная</string>
+	<string name="monet">Цвета из обоев (Monet)</string>
+	<string name="monet_hint">Динамическая цветовая схема Material You</string>
+	<string name="monet_unsupported">Доступно на Android 12 и новее</string>
+	<string name="amoled">AMOLED-фон</string>
+	<string name="amoled_hint">Чисто чёрный фон в тёмной теме</string>
+
+	<!-- Напоминания (настройки) -->
+	<string name="reminders_section">Напоминания</string>
+	<string name="reminders_notifications">Уведомления</string>
+	<string name="reminders_notifications_on">Разрешены</string>
+	<string name="reminders_notifications_off">Запрещены: нажмите, чтобы разрешить</string>
+	<string name="reminders_exact">Точное время</string>
+	<string name="reminders_exact_on">Разрешено: напоминания приходят вовремя</string>
+	<string name="reminders_exact_off">Не разрешено: напоминания могут опаздывать. Нажмите, чтобы разрешить</string>
+	<string name="reminders_exact_not_needed">На этой версии Android не требуется</string>
+	<string name="reminders_snooze">Отложить приём на</string>
+	<string name="reminders_snooze_value">%1$d мин</string>
+
+	<!-- Уведомления -->
+	<string name="notify_channel_doses">Приём препаратов</string>
+	<string name="notify_channel_doses_desc">Напоминания о запланированных приёмах</string>
+	<string name="notify_channel_stock">Низкий остаток</string>
+	<string name="notify_channel_stock_desc">Остаток препарата достиг порога</string>
+	<string name="notify_dose_text">Пора принять: %1$s</string>
+	<string name="notify_action_taken">Принял</string>
+	<string name="notify_action_skipped">Пропустить</string>
+	<string name="notify_action_snooze">Отложить</string>
+	<string name="notify_low_stock_text">Осталось %1$s, пора купить</string>
+
+	<!-- Общее -->
+	<string name="actions">Действия</string>
+	<string name="cancel">Отмена</string>
+	<string name="create">Создать</string>
+	<string name="delete">Удалить</string>
+	<string name="edit">Изменить</string>
+	<string name="rename">Переименовать</string>
+	<string name="save">Сохранить</string>
+	<string name="ok">Готово</string>
+	<string name="undo">Отменить</string>
+	<string name="name">Название</string>
+	<string name="note">Заметка</string>
+	<string name="yes">Да</string>
+	<string name="no">Нет</string>
+	<string name="discard_title">Закрыть без сохранения?</string>
+	<string name="discard_text">Несохранённые изменения пропадут.</string>
+	<string name="discard_confirm">Закрыть</string>
+
+	<!-- Профили -->
+	<string name="profiles_subtitle">Профили здоровья</string>
+	<string name="empty_profiles_title">Профилей пока нет</string>
+	<string name="empty_profiles_text">Создайте профиль, чтобы вести препараты, приёмы и дневник.</string>
+	<string name="new_profile">Новый профиль</string>
+	<string name="profile_new_title">Новый профиль</string>
+	<string name="profile_rename_title">Переименовать профиль</string>
+	<string name="delete_profile_title">Удалить профиль «%1$s»?</string>
+	<string name="delete_profile_text">Все препараты, графики и записи профиля будут удалены без возможности восстановления.</string>
+	<string name="storage_local">Хранится на устройстве</string>
+
+	<!-- Разделы профиля и кнопка «+» -->
+	<string name="section_today">Сегодня</string>
+	<string name="section_medications">Препараты</string>
+	<string name="section_schedules">Графики</string>
+	<string name="section_records">Записи</string>
+	<string name="fab_add">Добавить</string>
+	<string name="fab_medication">Препарат</string>
+	<string name="fab_record">Запись</string>
+	<string name="fab_dose">Отметить приём</string>
+
+	<!-- Сегодня -->
+	<string name="today_planned">По графику</string>
+	<string name="today_manual">Вне графика</string>
+	<string name="today_empty_title">На сегодня приёмов нет</string>
+	<string name="today_empty_text">Добавьте препарат и график приёма или отметьте приём вручную.</string>
+	<string name="dose_pending">Ожидает приёма</string>
+	<string name="dose_taken">Принято в %1$s</string>
+	<string name="dose_skipped">Пропущено</string>
+	<string name="dose_take">Принять</string>
+	<string name="dose_skip">Пропустить</string>
+	<string name="dose_reset">Сбросить отметку</string>
+	<string name="dose_manual_at">Выпил в %1$s</string>
+	<string name="dose_deleted">Отметка удалена</string>
+	<string name="dose_new">Отметить приём</string>
+	<string name="dose_edit">Отметка приёма</string>
+	<string name="dose_medication">Препарат</string>
+	<string name="dose_amount">Доза</string>
+	<string name="medication_deleted">Препарат удалён</string>
+
+	<!-- Препараты -->
+	<string name="medications_empty_title">Препаратов пока нет</string>
+	<string name="medications_empty_text">Добавьте препарат, чтобы назначить приём и вести остаток.</string>
+	<string name="medication_add">Добавить препарат</string>
+	<string name="medication_new">Новый препарат</string>
+	<string name="medication_edit">Препарат</string>
+	<string name="medication_form">Форма</string>
+	<string name="medication_strength">Дозировка в упаковке (например, 500 мг)</string>
+	<string name="medication_unit">Единица приёма (например, таб.)</string>
+	<string name="medication_stock">Остаток</string>
+	<string name="medication_stock_unit">Единица остатка</string>
+	<string name="medication_threshold">Порог низкого остатка</string>
+	<string name="medication_low_notify">Уведомлять о низком остатке</string>
+	<string name="med_stock_none">Остаток не ведётся</string>
+	<string name="med_stock">Остаток: %1$s %2$s</string>
+	<string name="med_stock_days">Остаток: %1$s %2$s, хватит на %3$d дн.</string>
+	<string name="med_low_stock">Остаток ниже порога — пора купить</string>
+	<string name="delete_medication_title">Удалить препарат «%1$s»?</string>
+	<string name="delete_medication_text">Графики этого препарата тоже будут удалены. Отметки приёма сохранятся.</string>
+	<string name="form_tablet">Таблетки</string>
+	<string name="form_capsule">Капсулы</string>
+	<string name="form_drop">Капли</string>
+	<string name="form_injection">Укол</string>
+	<string name="form_syrup">Сироп</string>
+	<string name="form_powder">Порошок</string>
+	<string name="form_other">Другое</string>
+
+	<!-- Графики -->
+	<string name="schedules_empty_title">Графиков пока нет</string>
+	<string name="schedules_empty_text">График задаёт препарат, дозу, время приёма и периоды.</string>
+	<string name="schedule_add">Добавить график</string>
+	<string name="schedule_new">Новый график</string>
+	<string name="schedule_edit">График приёма</string>
+	<string name="schedule_medication">Препарат</string>
+	<string name="schedule_dosage">Доза</string>
+	<string name="schedule_dosage_unit">Единица дозы</string>
+	<string name="schedule_times">Время приёма</string>
+	<string name="schedule_time_add">Добавить время</string>
+	<string name="schedule_period">Период</string>
+	<string name="period_daily">Ежедневно</string>
+	<string name="period_every_n">Через N дн.</string>
+	<string name="period_weekdays">По дням</string>
+	<string name="period_cycle">Курсом</string>
+	<string name="period_daily_summary">Каждый день</string>
+	<string name="period_every_n_summary">Каждые %1$d дн.</string>
+	<string name="period_weekdays_summary">По дням: %1$s</string>
+	<string name="period_cycle_summary">Приём %1$d дн., пауза %2$d дн.</string>
+	<string name="schedule_every_n">Каждые N дней</string>
+	<string name="schedule_take_days">Дней приёма</string>
+	<string name="schedule_pause_days">Дней паузы</string>
+	<string name="schedule_start">Начало</string>
+	<string name="schedule_end">Окончание</string>
+	<string name="schedule_end_enabled">Есть дата окончания</string>
+	<string name="schedule_reminders">Напоминать</string>
+	<string name="schedule_from">с %1$s</string>
+	<string name="schedule_until">по %1$s</string>
+	<string name="schedule_deleted">График удалён</string>
+	<string-array name="weekdays_short">
+		<item>Пн</item>
+		<item>Вт</item>
+		<item>Ср</item>
+		<item>Чт</item>
+		<item>Пт</item>
+		<item>Сб</item>
+		<item>Вс</item>
+	</string-array>
+
+	<!-- Записи -->
+	<string name="records_empty_title">Записей пока нет</string>
+	<string name="records_empty_text">Записывайте вес, давление, настроение или свой дневник.</string>
+	<string name="record_add">Новая запись</string>
+	<string name="record_new">Новая запись</string>
+	<string name="record_edit">Запись</string>
+	<string name="record_all_types">Все</string>
+	<string name="record_types">Виды записей</string>
+	<string name="record_type_new">Новый вид</string>
+	<string name="record_type_edit">Вид записи</string>
+	<string name="record_type_name">Название вида</string>
+	<string name="record_type_builtin">Встроенный вид</string>
+	<string name="record_type_fields_count">Полей: %1$d</string>
+	<string name="record_fields">Поля</string>
+	<string name="record_date">Дата</string>
+	<string name="record_time">Время</string>
+	<string name="record_deleted">Запись удалена</string>
+	<string name="day_today">Сегодня</string>
+	<string name="day_yesterday">Вчера</string>
+	<string name="delete_record_type_title">Удалить вид «%1$s»?</string>
+	<string name="delete_record_type_text">Все записи этого вида тоже будут удалены.</string>
+	<string name="field_add">Добавить поле</string>
+	<string name="field_new">Новое поле</string>
+	<string name="field_edit">Поле</string>
+	<string name="field_label">Название поля</string>
+	<string name="field_kind">Тип значения</string>
+	<string name="field_unit">Единица</string>
+	<string name="field_min">Минимум</string>
+	<string name="field_max">Максимум</string>
+	<string name="field_required">Обязательное поле</string>
+	<string name="kind_number">Число</string>
+	<string name="kind_text">Текст</string>
+	<string name="kind_boolean">Да / нет</string>
+	<string name="kind_scale">Шкала</string>
+
+	<!-- Ошибки ввода -->
+	<string name="error_name_empty">Введите название</string>
+	<string name="error_amount">Введите число не меньше нуля</string>
+	<string name="error_dosage">Введите дозу больше нуля</string>
+	<string name="error_no_medications">Сначала добавьте препарат</string>
+	<string name="error_times">Добавьте хотя бы одно время</string>
+	<string name="error_period_n">Введите число дней от 1</string>
+	<string name="error_weekdays">Выберите хотя бы один день недели</string>
+	<string name="error_cycle">Укажите дни приёма (от 1) и паузы (от 0)</string>
+	<string name="error_end_before_start">Дата окончания раньше даты начала</string>
+	<string name="error_field_required">Заполните поле</string>
+	<string name="error_number">Введите число</string>
+	<string name="error_range">Значение от %1$s до %2$s</string>
+	<string name="error_value">Проверьте значение</string>
+	<string name="error_fields_empty">Добавьте хотя бы одно поле</string>
+	<string name="error_label_empty">Введите название поля</string>
+	<string name="error_min_max">Минимум должен быть меньше максимума</string>
+	<string name="error_scale">Шкала: целые границы, минимум меньше максимума, не больше 10 значений</string>
+</resources>

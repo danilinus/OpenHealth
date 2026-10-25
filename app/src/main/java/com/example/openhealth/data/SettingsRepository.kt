@@ -1,0 +1,46 @@
+package com.example.openhealth.data
+
+import android.content.Context
+import com.example.openhealth.domain.SnoozePolicy
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+data class AppSettings(
+	val themeMode: ThemeMode = ThemeMode.SYSTEM,
+	/** Monet: цвета из обоев (Android 12+). */
+	val dynamicColor: Boolean = true,
+	/** Чисто чёрный фон в тёмной теме. */
+	val amoled: Boolean = false,
+	/** На сколько минут откладывается приём из уведомления (см. [SnoozePolicy.MINUTES]). */
+	val snoozeMinutes: Int = SnoozePolicy.DEFAULT_MINUTES,
+)
+
+private val Context.dataStore by preferencesDataStore("settings")
+
+class SettingsRepository(private val context: Context) {
+	private val themeKey = stringPreferencesKey("theme_mode")
+	private val dynamicKey = booleanPreferencesKey("dynamic_color")
+	private val amoledKey = booleanPreferencesKey("amoled")
+	private val snoozeKey = intPreferencesKey("snooze_minutes")
+
+	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+		AppSettings(
+			themeMode = p[themeKey]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM,
+			dynamicColor = p[dynamicKey] ?: true,
+			amoled = p[amoledKey] ?: false,
+			snoozeMinutes = SnoozePolicy.normalize(p[snoozeKey]),
+		)
+	}
+
+	suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[themeKey] = mode.name }.let { }
+	suspend fun setDynamicColor(on: Boolean) = context.dataStore.edit { it[dynamicKey] = on }.let { }
+	suspend fun setAmoled(on: Boolean) = context.dataStore.edit { it[amoledKey] = on }.let { }
+	suspend fun setSnoozeMinutes(minutes: Int) = context.dataStore.edit { it[snoozeKey] = SnoozePolicy.normalize(minutes) }.let { }
+}

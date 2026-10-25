@@ -1,0 +1,4 @@
+<resources>
+	<!-- Только окно до первой отрисовки Compose; весь UI темизируется в ui/theme/Theme.kt -->
+	<style name="Theme.OpenHealth" parent="Theme.Material3.DayNight.NoActionBar" />
+</resources>
