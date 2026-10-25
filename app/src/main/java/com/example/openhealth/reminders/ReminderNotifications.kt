@@ -37,7 +37,11 @@ internal class ReminderNotifications(private val context: Context) {
 	}
 
 	/** Уведомление о приёме. Кнопки: «Принять», «Отложить N мин» (N — [snoozeMinutes]), «Пропустить». */
-	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule, snoozeMinutes: Int) {
+	/**
+	 * [alert] — показ по повтору: прежнее уведомление снимается и публикуется заново, чтобы снова прозвучать и
+	 * всплыть. Без него (перепланирование, запуск приложения) уже показанное уведомление обновляется молча.
+	 */
+	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule, snoozeMinutes: Int, alert: Boolean = false) {
 		val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit)))
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
@@ -56,6 +60,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
 			.build()
+		if (alert) NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
 		post(alarm.key.hashCode(), notification)
 	}
 

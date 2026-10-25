@@ -29,6 +29,12 @@ internal object SystemAlarms {
 		}
 	}
 
+	/** Стоит ли будильник с тем же [intent] и [requestCode]. */
+	fun exists(context: Context, intent: Intent, requestCode: Int): Boolean = PendingIntent.getBroadcast(
+		context, requestCode, intent,
+		PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+	) != null
+
 	/** Снимает будильник с тем же [intent] и [requestCode], если он стоит. */
 	fun cancel(context: Context, intent: Intent, requestCode: Int) {
 		val pending = PendingIntent.getBroadcast(

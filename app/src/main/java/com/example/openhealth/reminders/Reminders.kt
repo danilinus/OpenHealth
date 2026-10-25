@@ -1,5 +1,7 @@
 package com.example.openhealth.reminders
 
+import com.example.openhealth.domain.DoseAttribution
+import java.time.Instant
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.util.Log
@@ -119,7 +121,7 @@ class Reminders(private val app: App) {
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */
-	suspend fun onSnoozeDue(alarm: ReminderAlarm) = notifyIfDue(alarm)
+	suspend fun onSnoozeDue(alarm: ReminderAlarm) = notifyIfDue(alarm, repeat = true)
 
 	/** Отметка приёма из уведомления: «принял» или «пропустил». Списывает остаток так же, как отметка на экране. */
 	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) {
@@ -146,13 +148,26 @@ class Reminders(private val app: App) {
 	}
 
 	/** Уведомление о приёме, если график ещё напоминает и приём не отмечен. */
-	private suspend fun notifyIfDue(alarm: ReminderAlarm) {
+	/**
+	 * Уведомление о приёме, если график ещё напоминает и приём не отмечен. После показа ставится повтор через срок
+	 * отсрочки по умолчанию: пока приём не принят и не пропущен, уведомление снова звенит и всплывает (до ночного
+	 * порога). Повтор — тот же разовый будильник, что и «Отложить», поэтому новая отсрочка его заменяет.
+	 * [repeat] — показ по повтору или отсрочке: уведомление пересоздаётся, чтобы прозвучать заново.
+	 */
+	private suspend fun notifyIfDue(alarm: ReminderAlarm, repeat: Boolean = false) {
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
 		val medication = repo.findMedication(schedule.medicationId) ?: return
-		if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), System.currentTimeMillis())) return
-		notifications.showDose(alarm, medication, schedule, snoozeMinutes())
+		val nowMillis = System.currentTimeMillis()
+		if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return
+		val minutes = snoozeMinutes()
+		notifications.showDose(alarm, medication, schedule, minutes, alert = repeat)
+		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
+		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
+		SnoozePolicy.repeatAt(nowMillis, minutes, deadline)?.let { at ->
+			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
+		}
 	}
 
 	/**
@@ -195,6 +210,13 @@ class Reminders(private val app: App) {
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
 					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
 					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
+					// Повтор (после перезагрузки его будильника нет): ставим, только если он ещё не стоит — иначе каждый
+					// запуск приложения отодвигал бы его
+					val snooze = ReminderIntents.snoozeIntent(app, alarm)
+					if (!SystemAlarms.exists(app, snooze, snoozeRequestCode(alarm))) {
+						val deadline = MissedDoses.cutoffAfter(moment, threshold).atZone(zone).toInstant().toEpochMilli()
+						SnoozePolicy.repeatAt(nowMillis, snoozeMinutes, deadline)?.let { SystemAlarms.set(app, snooze, snoozeRequestCode(alarm), it) }
+					}
 				}
 			}
 		}

@@ -32,4 +32,11 @@ class SnoozePolicyTest {
 		assertFalse(SnoozePolicy.allowed(scheduleFound = true, remindersEnabled = false, alreadyMarked = false))
 		assertFalse(SnoozePolicy.allowed(scheduleFound = true, remindersEnabled = true, alreadyMarked = true))
 	}
+
+	@Test
+	fun repeatsUntilDeadline() {
+		val now = 1_000_000L
+		assertEquals(now + 30 * 60_000L, SnoozePolicy.repeatAt(now, 30, deadlineMillis = now + 31 * 60_000L))
+		assertEquals(null, SnoozePolicy.repeatAt(now, 30, deadlineMillis = now + 30 * 60_000L))
+	}
 }

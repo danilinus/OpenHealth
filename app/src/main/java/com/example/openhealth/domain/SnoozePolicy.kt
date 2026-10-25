@@ -13,6 +13,13 @@ object SnoozePolicy {
 	/** Момент повторного срабатывания: [nowMillis] + [minutes], epoch millis. */
 	fun fireAt(nowMillis: Long, minutes: Int): Long = nowMillis + minutes * 60_000L
 
+	/**
+	 * Повтор неотмеченного уведомления: через [minutes] после [nowMillis], если до срока пропуска [deadlineMillis]
+	 * (ночной порог, см. [DoseAttribution.deadline]) повтор ещё успевает. `null` — повторять больше не нужно.
+	 */
+	fun repeatAt(nowMillis: Long, minutes: Int, deadlineMillis: Long): Long? =
+		fireAt(nowMillis, minutes).takeIf { it < deadlineMillis }
+
 	/** Отсрочку ставим, только если график ещё существует и напоминает, а приём ещё не отмечен. */
 	fun allowed(scheduleFound: Boolean, remindersEnabled: Boolean, alreadyMarked: Boolean): Boolean =
 		scheduleFound && remindersEnabled && !alreadyMarked
