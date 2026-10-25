@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.common
 
+import androidx.compose.material3.LocalContentColor
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,13 +36,16 @@ fun MedicationForm.iconRes(): Int = when (this) {
 	MedicationForm.OTHER -> R.drawable.form_other
 }
 
-/** Иконка формы препарата; цвет по умолчанию — цвет текста в текущей теме. */
+/**
+ * Иконка формы препарата; цвет по умолчанию — цвет содержимого вокруг (`LocalContentColor`). Без явного цвета вектор
+ * рисовался бы своим чёрным и пропадал на тёмном фоне.
+ */
 @Composable
 fun MedicationFormIcon(
 	form: MedicationForm,
 	modifier: Modifier = Modifier,
 	size: Dp = 24.dp,
-	tint: Color = Color.Unspecified,
+	tint: Color = LocalContentColor.current,
 ) {
 	Icon(
 		painter = painterResource(form.iconRes()),
@@ -57,7 +61,7 @@ fun MedicationIcon(medication: Medication, modifier: Modifier = Modifier, size: 
 	LocalImage(medication.imagePath, size, modifier) {
 		Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxSize()) {
 			Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-				MedicationFormIcon(medication.form, size = size / 2, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+				MedicationFormIcon(medication.form, size = size / 2, tint = MaterialTheme.colorScheme.primary)
 			}
 		}
 	}

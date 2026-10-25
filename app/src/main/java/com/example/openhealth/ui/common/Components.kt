@@ -95,7 +95,7 @@ fun EmptyState(
 			modifier = Modifier.size(96.dp).graphicsLayer { val k = 0.6f + 0.4f * enter.value; scaleX = k; scaleY = k },
 		) {
 			Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-				Icon(icon, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+				Icon(icon, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
 			}
 		}
 		Text(title, style = MaterialTheme.typography.titleLargeEmphasized, textAlign = TextAlign.Center)

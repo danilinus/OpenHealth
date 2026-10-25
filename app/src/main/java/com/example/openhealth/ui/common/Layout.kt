@@ -54,12 +54,12 @@ fun listPadding(padding: PaddingValues, bottomExtra: Dp = 96.dp): PaddingValues 
 	bottom = padding.calculateBottomPadding() + bottomExtra,
 )
 
-/** Значок в круге — начало строки списка. */
+/** Значок в круге — начало строки списка. Цвет значка — основной цвет темы: он живее тёмного и не пропадает на чёрном. */
 @Composable
 fun ItemIcon(icon: ImageVector, modifier: Modifier = Modifier) {
 	Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = modifier.size(48.dp)) {
 		Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-			Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+			Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
 		}
 	}
 }
