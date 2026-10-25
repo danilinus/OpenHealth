@@ -35,7 +35,7 @@ class HealthSqliteTest {
 	@BeforeTest
 	fun setUp() {
 		conn = BundledSQLiteDriver().open(":memory:")
-		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 2)
+		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 3)
 	}
 
 	@AfterTest
@@ -132,6 +132,31 @@ class HealthSqliteTest {
 		insertSetting("visible_tabs", "RECORDS,TODAY")
 
 		assertEquals(listOf("RECORDS,TODAY"), select("SELECT value FROM settings WHERE key = 'visible_tabs'").map { it[0] })
+	}
+
+	@Test
+	fun labPanelAndValueAreReadBackWithExactDecimals() {
+		exec(
+			"INSERT INTO lab_panels (id, date, name, laboratory, note, createdAt, updatedAt, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+			"p1", LocalDate.of(2026, 1, 10).toEpochDay(), "Чекап", "Лаб-А", "натощак", 1L, 1L, false,
+		)
+		exec(
+			"INSERT INTO lab_values (id, panelId, parameterName, value, unit, refMin, refMax, createdAt, updatedAt, deleted) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"v1", "p1", "Глюкоза", converters.bigDecimalToString(BigDecimal("5.50")), "ммоль/л",
+			converters.bigDecimalToString(BigDecimal("3.9")), converters.bigDecimalToString(BigDecimal("5.5")), 1L, 1L, false,
+		)
+		exec(
+			"INSERT INTO lab_values (id, panelId, parameterName, value, unit, refMin, refMax, createdAt, updatedAt, deleted) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"v2", "p1", "Холестерин", "4.1", "ммоль/л", null, null, 1L, 1L, true,
+		)
+
+		val value = select("SELECT value, refMin, refMax FROM lab_values WHERE deleted = 0").single()
+		assertEquals(0, BigDecimal("5.50").compareTo(converters.stringToBigDecimal(value[0])))
+		assertEquals(0, BigDecimal("3.9").compareTo(converters.stringToBigDecimal(value[1])))
+		assertEquals(0, BigDecimal("5.5").compareTo(converters.stringToBigDecimal(value[2])))
+		assertEquals(listOf("2026-01-10"), select("SELECT date FROM lab_panels").map { LocalDate.ofEpochDay(it[0]!!.toLong()).toString() })
 	}
 
 	private fun insertSetting(key: String, value: String) = exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)

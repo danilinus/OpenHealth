@@ -82,6 +82,42 @@ interface HealthDao {
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsertSetting(item: SettingEntity)
 
+	/** Приёмы по графикам с плановым моментом в диапазоне (для статуса уже запланированных приёмов). */
+	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId IS NOT NULL AND plannedAt >= :from AND plannedAt < :to")
+	suspend fun plannedDosesBetween(from: Long, to: Long): List<DoseEventEntity>
+
+	/** Запись приёма по графику и плановому моменту; `null`, если её ещё нет. */
+	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId = :scheduleId AND plannedAt = :plannedAt LIMIT 1")
+	suspend fun doseFor(scheduleId: String, plannedAt: Long): DoseEventEntity?
+
+	@Query("SELECT * FROM lab_panels WHERE deleted = 0 ORDER BY date DESC, name")
+	fun observeLabPanels(): Flow<List<LabPanelEntity>>
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertLabPanel(item: LabPanelEntity)
+
+	@Query("UPDATE lab_panels SET deleted = 1, updatedAt = :now WHERE id = :id")
+	suspend fun markLabPanelDeleted(id: String, now: Long)
+
+	@Query("UPDATE lab_values SET deleted = 1, updatedAt = :now WHERE panelId = :panelId AND deleted = 0")
+	suspend fun markLabValuesDeletedFor(panelId: String, now: Long)
+
+	@Query("SELECT * FROM lab_values WHERE deleted = 0")
+	fun observeLabValues(): Flow<List<LabValueEntity>>
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertLabValue(item: LabValueEntity)
+
+	@Query("UPDATE lab_values SET deleted = 1, updatedAt = :now WHERE id = :id")
+	suspend fun markLabValueDeleted(id: String, now: Long)
+
+	/** Удаляет набор анализов вместе с его значениями. */
+	@Transaction
+	suspend fun deleteLabPanelWithValues(id: String, now: Long) {
+		markLabPanelDeleted(id, now)
+		markLabValuesDeletedFor(id, now)
+	}
+
 	/** Удаляет препарат вместе с его графиками. */
 	@Transaction
 	suspend fun deleteMedicationWithSchedules(id: String, now: Long) {
@@ -106,8 +142,9 @@ interface HealthDao {
 	entities = [
 		MedicationEntity::class, ScheduleEntity::class, DoseEventEntity::class,
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
+		LabPanelEntity::class, LabValueEntity::class,
 	],
-	version = 2,
+	version = 3,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -154,6 +191,25 @@ abstract class HealthDatabase : RoomDatabase() {
 				connection.execSQL("ALTER TABLE record_types ADD COLUMN reminderTime TEXT NOT NULL DEFAULT '09:00'")
 
 				connection.execSQL("CREATE TABLE IF NOT EXISTS `settings` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
+			}
+		}
+
+		/** 2→3: анализы — наборы и значения. */
+		val MIGRATION_2_3 = object : Migration(2, 3) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `lab_panels` (`id` TEXT NOT NULL, `date` INTEGER NOT NULL, `name` TEXT NOT NULL, " +
+						"`laboratory` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+						"`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+				)
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_panels_deleted` ON `lab_panels` (`deleted`)")
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `lab_values` (`id` TEXT NOT NULL, `panelId` TEXT NOT NULL, `parameterName` TEXT NOT NULL, " +
+						"`value` TEXT NOT NULL, `unit` TEXT NOT NULL, `refMin` TEXT, `refMax` TEXT, `createdAt` INTEGER NOT NULL, " +
+						"`updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+				)
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_values_panelId` ON `lab_values` (`panelId`)")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_values_deleted` ON `lab_values` (`deleted`)")
 			}
 		}
 	}

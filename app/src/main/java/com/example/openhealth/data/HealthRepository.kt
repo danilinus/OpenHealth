@@ -2,12 +2,18 @@ package com.example.openhealth.data
 
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.LabPanel
+import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.PlannedDose
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
 import kotlinx.coroutines.flow.Flow
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalTime
 
 /**
  * Данные одного профиля. UI работает только через этот интерфейс.
@@ -30,6 +36,28 @@ interface HealthRepository {
 	suspend fun saveDoseEvent(event: DoseEvent)
 	suspend fun deleteDoseEvent(id: String)
 
+	/** Запись приёма по графику и плановому моменту (epoch millis); `null`, если её нет. */
+	suspend fun doseFor(scheduleId: String, plannedAt: Long): DoseEvent?
+
+	/**
+	 * Правит запланированный приём до отметки: дозировку и заметку. Создаёт запись со статусом PLANNED
+	 * или обновляет существующую. Если приём уже отмечен (TAKEN/SKIPPED/MISSED) — [IllegalStateException].
+	 */
+	suspend fun editPlannedDose(scheduleId: String, medicationId: String, plannedAt: Long, dosage: BigDecimal, note: String)
+
+	/** Все плановые приёмы графиков за даты [from]..[to] включительно, со статусом отметки (`null` — отметки нет). */
+	suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose>
+
+	/**
+	 * Помечает пропущенными приёмы, срок которых прошёл (см. DoseAttribution.deadline) и которые не отмечены.
+	 * Смотрит [lookbackDays] дней назад. Возвращает число помеченных. Вызывать при старте и по будильнику.
+	 */
+	suspend fun markOverdueDoses(lookbackDays: Long = 31): Int
+
+	/** Ночной порог: отметки раньше него относятся к приёму предыдущего дня. По умолчанию 05:00. */
+	fun observeNightThreshold(): Flow<LocalTime>
+	suspend fun saveNightThreshold(time: LocalTime)
+
 	/** Виды записей; при [activeOnly] — только активные. */
 	fun observeRecordTypes(activeOnly: Boolean = false): Flow<List<RecordType>>
 	suspend fun saveRecordType(type: RecordType)
@@ -45,6 +73,17 @@ interface HealthRepository {
 	fun observeRecords(typeId: String? = null, from: Long = Long.MIN_VALUE, to: Long = Long.MAX_VALUE): Flow<List<RecordEntry>>
 	suspend fun saveRecord(record: RecordEntry)
 	suspend fun deleteRecord(id: String)
+
+	/** Наборы анализов. */
+	fun observeLabPanels(): Flow<List<LabPanel>>
+	suspend fun saveLabPanel(panel: LabPanel)
+	/** Помечает набор и все его значения удалёнными. */
+	suspend fun deleteLabPanel(id: String)
+
+	/** Значения анализов (все наборы; фильтровать по panelId на стороне вызывающего). */
+	fun observeLabValues(): Flow<List<LabValue>>
+	suspend fun saveLabValue(value: LabValue)
+	suspend fun deleteLabValue(id: String)
 
 	/** Видимые вкладки профиля в порядке показа (минимум две). По умолчанию — все. */
 	fun observeVisibleTabs(): Flow<List<ProfileTab>>

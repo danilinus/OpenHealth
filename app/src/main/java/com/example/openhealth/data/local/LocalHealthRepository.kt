@@ -3,25 +3,40 @@ package com.example.openhealth.data.local
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
+import com.example.openhealth.domain.DoseAttribution
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.LabPanel
+import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.PlannedDose
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.ProfileTabs
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.ScheduleCalculator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.UUID
 
 /**
  * Реализация [HealthRepository] поверх Room-базы профиля.
- * [now] — источник времени для меток удаления и активации, [newId] — новые UUID для видов из шаблонов.
+ * [now] — время в epoch millis (метки удаления, отметки), [newId] — новые UUID, [zone] — часовой пояс для перевода
+ * плановых моментов в epoch millis (плановые моменты в базе хранятся как millis, в домене — как локальное время).
  */
 class LocalHealthRepository(
 	private val dao: HealthDao,
 	private val now: () -> Long = System::currentTimeMillis,
 	private val newId: () -> String = { UUID.randomUUID().toString() },
+	private val zone: ZoneId = ZoneId.systemDefault(),
 ) : HealthRepository {
 	override fun observeMedications(): Flow<List<Medication>> =
 		dao.observeMedications().map { list -> list.map { it.toDomain() } }
@@ -43,6 +58,65 @@ class LocalHealthRepository(
 	override suspend fun saveDoseEvent(event: DoseEvent) = dao.upsertDoseEvent(event.toEntity())
 
 	override suspend fun deleteDoseEvent(id: String) = dao.markDoseEventDeleted(id, now())
+
+	override suspend fun doseFor(scheduleId: String, plannedAt: Long): DoseEvent? =
+		dao.doseFor(scheduleId, plannedAt)?.toDomain()
+
+	override suspend fun editPlannedDose(scheduleId: String, medicationId: String, plannedAt: Long, dosage: BigDecimal, note: String) {
+		val existing = dao.doseFor(scheduleId, plannedAt)?.toDomain()
+		check(existing == null || existing.status == DoseStatus.PLANNED) { "Приём уже отмечен" }
+		val time = now()
+		dao.upsertDoseEvent(
+			DoseEvent(
+				id = existing?.id ?: newId(), medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt,
+				takenAt = time, status = DoseStatus.PLANNED, dosage = dosage, note = note,
+				createdAt = existing?.createdAt ?: time, updatedAt = time,
+			).toEntity(),
+		)
+	}
+
+	override suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose> {
+		val events = dao.plannedDosesBetween(toMillis(from.atStartOfDay()), toMillis(to.plusDays(1).atStartOfDay()))
+			.associateBy { it.scheduleId to it.plannedAt }
+		return dao.observeSchedules(null).first().map { it.toDomain() }.flatMap { schedule ->
+			ScheduleCalculator.plannedMoments(schedule, from, to).map { moment ->
+				PlannedDose(schedule.id, schedule.medicationId, moment, events[schedule.id to toMillis(moment)]?.status)
+			}
+		}
+	}
+
+	override suspend fun markOverdueDoses(lookbackDays: Long): Int {
+		val nowMillis = now()
+		val nowLocal = fromMillis(nowMillis)
+		val threshold = observeNightThreshold().first()
+		val from = nowLocal.toLocalDate().minusDays(lookbackDays)
+		val to = nowLocal.toLocalDate()
+		val events = dao.plannedDosesBetween(toMillis(from.atStartOfDay()), toMillis(to.plusDays(1).atStartOfDay()))
+			.associateBy { it.scheduleId to it.plannedAt }
+		var changed = 0
+		for (schedule in dao.observeSchedules(null).first().map { it.toDomain() }) {
+			val planned = ScheduleCalculator.plannedMoments(schedule, from, to)
+			val statusOf = { moment: LocalDateTime -> events[schedule.id to toMillis(moment)]?.status }
+			for (moment in DoseAttribution.overdue(planned, statusOf, nowLocal, threshold)) {
+				val millis = toMillis(moment)
+				val existing = events[schedule.id to millis]?.toDomain()
+				val missed = existing?.copy(status = DoseStatus.MISSED, takenAt = nowMillis, updatedAt = nowMillis)
+					?: DoseEvent(
+						id = newId(), medicationId = schedule.medicationId, scheduleId = schedule.id, plannedAt = millis,
+						takenAt = nowMillis, status = DoseStatus.MISSED, createdAt = nowMillis, updatedAt = nowMillis,
+					)
+				dao.upsertDoseEvent(missed.toEntity())
+				changed++
+			}
+		}
+		return changed
+	}
+
+	override fun observeNightThreshold(): Flow<LocalTime> = dao.observeSetting(NIGHT_THRESHOLD_KEY).map { setting ->
+		setting?.value?.let(LocalTime::parse) ?: DoseAttribution.DEFAULT_THRESHOLD
+	}
+
+	override suspend fun saveNightThreshold(time: LocalTime) = dao.upsertSetting(SettingEntity(NIGHT_THRESHOLD_KEY, time.toString()))
 
 	override fun observeRecordTypes(activeOnly: Boolean): Flow<List<RecordType>> =
 		dao.observeRecordTypes(activeOnly).map { list -> list.map { it.toDomain() } }
@@ -70,13 +144,32 @@ class LocalHealthRepository(
 
 	override suspend fun deleteRecord(id: String) = dao.markRecordDeleted(id, now())
 
+	override fun observeLabPanels(): Flow<List<LabPanel>> =
+		dao.observeLabPanels().map { list -> list.map { it.toDomain() } }
+
+	override suspend fun saveLabPanel(panel: LabPanel) = dao.upsertLabPanel(panel.toEntity())
+
+	override suspend fun deleteLabPanel(id: String) = dao.deleteLabPanelWithValues(id, now())
+
+	override fun observeLabValues(): Flow<List<LabValue>> =
+		dao.observeLabValues().map { list -> list.map { it.toDomain() } }
+
+	override suspend fun saveLabValue(value: LabValue) = dao.upsertLabValue(value.toEntity())
+
+	override suspend fun deleteLabValue(id: String) = dao.markLabValueDeleted(id, now())
+
 	override fun observeVisibleTabs(): Flow<List<ProfileTab>> =
 		dao.observeSetting(VISIBLE_TABS_KEY).map { ProfileTabs.decode(it?.value) }
 
 	override suspend fun saveVisibleTabs(tabs: List<ProfileTab>) =
 		dao.upsertSetting(SettingEntity(VISIBLE_TABS_KEY, ProfileTabs.encode(tabs)))
 
+	private fun toMillis(local: LocalDateTime): Long = local.atZone(zone).toInstant().toEpochMilli()
+
+	private fun fromMillis(millis: Long): LocalDateTime = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
+
 	companion object {
 		const val VISIBLE_TABS_KEY = "visible_tabs"
+		const val NIGHT_THRESHOLD_KEY = "night_threshold"
 	}
 }

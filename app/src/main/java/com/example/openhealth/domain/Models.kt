@@ -23,7 +23,8 @@ enum class TimingNote {
 	BEFORE_SLEEP, AFTER_MEAL, BEFORE_MEAL, DURING_MEAL, FASTING, MORNING, EVENING, AS_NEEDED, BY_TIME, OTHER,
 }
 
-enum class DoseStatus { TAKEN, SKIPPED, MISSED }
+/** PLANNED — приём отредактирован заранее, но ещё не отмечен: для расчётов он считается ожидающим. */
+enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED }
 
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 

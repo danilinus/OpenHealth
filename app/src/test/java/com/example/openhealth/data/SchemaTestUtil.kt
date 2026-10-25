@@ -37,6 +37,24 @@ object SchemaTestUtil {
 		return out.sorted()
 	}
 
+	/** Индексы таблицы (созданные явно, без служебных по PRIMARY KEY): имя и колонки по порядку. */
+	fun indexes(conn: SQLiteConnection, table: String): List<String> {
+		val out = ArrayList<String>()
+		conn.prepare("PRAGMA index_list(`$table`)").use { st ->
+			while (st.step()) {
+				if (st.getText(3) != "c") continue
+				out += st.getText(1)
+			}
+		}
+		return out.map { name ->
+			val cols = ArrayList<String>()
+			conn.prepare("PRAGMA index_info(`$name`)").use { st ->
+				while (st.step()) cols += st.getText(2)
+			}
+			"$name(${cols.joinToString(",")})"
+		}.sorted()
+	}
+
 	/** Имена таблиц пользовательской схемы, без служебных sqlite_*. */
 	fun tables(conn: SQLiteConnection): List<String> {
 		val out = ArrayList<String>()

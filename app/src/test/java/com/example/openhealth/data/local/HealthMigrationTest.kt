@@ -67,6 +67,28 @@ class HealthMigrationTest {
 	}
 
 	@Test
+	fun migrate2to3AddsLabTablesAndKeepsSettings() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 2)
+		conn.execSQL("INSERT INTO settings (key, value) VALUES ('visible_tabs', 'TODAY,RECORDS')")
+
+		HealthDatabase.MIGRATION_2_3.migrate(conn)
+
+		assertEquals(listOf(listOf("visible_tabs", "TODAY,RECORDS")), conn.rows("SELECT key, value FROM settings"))
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 3)
+			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
+			for (table in SchemaTestUtil.tables(expected)) {
+				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
+				assertEquals(SchemaTestUtil.indexes(expected, table), SchemaTestUtil.indexes(conn, table), "индексы таблицы $table")
+			}
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
 	fun migratedSchemaMatchesVersion2() {
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
