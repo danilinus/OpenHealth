@@ -1,6 +1,8 @@
 package com.example.openhealth.data
 
 import android.content.Context
+import com.example.openhealth.domain.ProfileTab
+import com.example.openhealth.domain.ProfileTabs
 import com.example.openhealth.domain.SnoozePolicy
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -22,6 +24,8 @@ data class AppSettings(
 	val snoozeMinutes: Int = SnoozePolicy.DEFAULT_MINUTES,
 	/** При запуске открывать последний открытый профиль. */
 	val openLastProfile: Boolean = true,
+	/** Вкладки профиля по умолчанию: видимые и порядок. Профиль может переопределить их у себя. */
+	val visibleTabs: List<ProfileTab> = ProfileTabs.DEFAULT,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -32,6 +36,7 @@ class SettingsRepository(private val context: Context) {
 	private val amoledKey = booleanPreferencesKey("amoled")
 	private val snoozeKey = intPreferencesKey("snooze_minutes")
 	private val lastProfileKey = booleanPreferencesKey("open_last_profile")
+	private val tabsKey = stringPreferencesKey("visible_tabs")
 
 	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
 		AppSettings(
@@ -40,10 +45,13 @@ class SettingsRepository(private val context: Context) {
 			amoled = p[amoledKey] ?: false,
 			snoozeMinutes = SnoozePolicy.normalize(p[snoozeKey]),
 			openLastProfile = p[lastProfileKey] ?: true,
+			visibleTabs = ProfileTabs.decode(p[tabsKey]),
 		)
 	}
 
 	suspend fun setOpenLastProfile(on: Boolean) = context.dataStore.edit { it[lastProfileKey] = on }.let { }
+
+	suspend fun setVisibleTabs(tabs: List<ProfileTab>) = context.dataStore.edit { it[tabsKey] = ProfileTabs.encode(tabs) }.let { }
 
 	suspend fun setThemeMode(mode: ThemeMode) = context.dataStore.edit { it[themeKey] = mode.name }.let { }
 	suspend fun setDynamicColor(on: Boolean) = context.dataStore.edit { it[dynamicKey] = on }.let { }

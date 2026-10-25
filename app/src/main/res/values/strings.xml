@@ -14,6 +14,58 @@
 	<string name="amoled">AMOLED-фон</string>
 	<string name="amoled_hint">Чисто чёрный фон в тёмной теме</string>
 
+	<!-- v2: профиль, вкладки, мастера, напоминания о записи -->
+	<string name="profile_edit_title">Профиль</string>
+	<string name="profile_photo_pick">Выбрать фото</string>
+	<string name="profile_photo_remove">Убрать фото</string>
+	<string name="tabs_title">Вкладки</string>
+	<string name="tabs_hint">Какие разделы показывать внизу и в каком порядке. Нужно минимум два.</string>
+	<string name="tab_move_up">Выше</string>
+	<string name="tab_move_down">Ниже</string>
+	<string name="fab_add_medication">Добавить препарат</string>
+	<string name="fab_add_schedule">Добавить график</string>
+	<string name="fab_add_record">Добавить запись</string>
+	<string name="today_records_due">Записи на сегодня</string>
+	<string name="today_record_due_hint">Пора записать значение</string>
+	<string name="wizard_step">Шаг %1$d из %2$d</string>
+	<string name="next_step">Далее</string>
+	<string name="med_page_basic">Основное</string>
+	<string name="med_page_note">Заметки и срок</string>
+	<string name="med_page_stock">Остаток</string>
+	<string name="med_expiry_enable">Указать срок годности</string>
+	<string name="med_expiry">Срок годности</string>
+	<string name="med_photo_pick">Выбрать картинку</string>
+	<string name="med_photo_remove">Убрать картинку</string>
+	<string name="med_stock_hint">Остаток можно не вести: включите уведомление о низком остатке или пропустите шаг.</string>
+	<string name="med_skip_stock">Пропустить</string>
+	<string name="med_save_with_schedule">Сохранить и добавить график</string>
+	<string name="sched_page_medication">Препарат и доза</string>
+	<string name="sched_page_times">Время и заметка</string>
+	<string name="sched_page_period">Период</string>
+	<string name="sched_page_dates">Даты и напоминания</string>
+	<string name="schedule_timing">Когда принимать</string>
+	<string name="schedule_own_text">Свой текст (обязательно)</string>
+	<string name="schedule_note_optional">Заметка (необязательно)</string>
+	<string name="error_timing_other">Опишите, когда принимать</string>
+	<string name="timing_before_sleep">Перед сном</string>
+	<string name="timing_after_meal">После еды</string>
+	<string name="timing_before_meal">До еды</string>
+	<string name="timing_during_meal">Во время еды</string>
+	<string name="timing_fasting">Натощак</string>
+	<string name="timing_morning">Утром</string>
+	<string name="timing_evening">Вечером</string>
+	<string name="timing_as_needed">При необходимости</string>
+	<string name="timing_by_time">По времени</string>
+	<string name="timing_other">Другое</string>
+
+	<string name="profile_tabs_block">Вкладки профиля</string>
+	<string name="profile_tabs_row">Видимые вкладки и порядок</string>
+
+	<!-- Запуск -->
+	<string name="startup_section">Запуск</string>
+	<string name="open_last_profile">Открывать последний профиль</string>
+	<string name="open_last_profile_hint">Приложение сразу откроет профиль, с которым вы работали последним</string>
+
 	<!-- Значок приложения -->
 	<string name="app_icon_title">Значок приложения</string>
 	<string name="icon_monet">Цвета Monet</string>
@@ -41,6 +93,10 @@
 	<string name="notify_channel_doses_desc">Напоминания о запланированных приёмах</string>
 	<string name="notify_channel_stock">Низкий остаток</string>
 	<string name="notify_channel_stock_desc">Остаток препарата достиг порога</string>
+	<string name="notify_channel_records">Записи</string>
+	<string name="notify_channel_records_desc">Напоминания внести запись, например вес</string>
+	<string name="notify_record_text">Пора внести запись</string>
+	<string name="notify_action_confirm">Подтвердить</string>
 	<string name="notify_dose_text">Пора принять: %1$s</string>
 	<string name="notify_action_taken">Принял</string>
 	<string name="notify_action_skipped">Пропустить</string>

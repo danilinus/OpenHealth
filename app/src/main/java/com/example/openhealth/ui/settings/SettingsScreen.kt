@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
@@ -27,6 +28,13 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.openhealth.ui.profile.ProfileSection
+import com.example.openhealth.ui.profile.ProfileTabsSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
@@ -60,6 +68,15 @@ fun SettingsScreen(onBack: () -> Unit) {
 	val scope = rememberCoroutineScope()
 	val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+	var editingTabs by remember { mutableStateOf(false) }
+	// Тот же редактор вкладок, что в профиле; здесь правится общий порядок по умолчанию
+	if (editingTabs) {
+		ProfileTabsSheet(
+			visible = settings.visibleTabs,
+			onDismiss = { editingTabs = false },
+			onSave = { tabs -> scope.launch { repo.setVisibleTabs(tabs) }; editingTabs = false },
+		)
+	}
 
 	Scaffold(
 		modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -129,6 +146,31 @@ fun SettingsScreen(onBack: () -> Unit) {
 					checked = settings.amoled,
 					enabled = true,
 					onChange = { scope.launch { repo.setAmoled(it) } },
+				)
+			}
+			item { SectionHeader(stringResource(R.string.profile_tabs_block)) }
+			item {
+				val tabsText = settings.visibleTabs.map { stringResource(ProfileSection.valueOf(it.name).title) }.joinToString(" · ")
+				SegmentedListItem(
+					onClick = { editingTabs = true },
+					shapes = ListItemDefaults.segmentedShapes(0, 1),
+					colors = rowColors(),
+					leadingContent = { Icon(Icons.Default.Tune, null) },
+					supportingContent = { Text(tabsText) },
+				) {
+					Text(stringResource(R.string.profile_tabs_row), style = MaterialTheme.typography.titleMedium)
+				}
+			}
+			item { SectionHeader(stringResource(R.string.startup_section)) }
+			item {
+				SwitchRow(
+					index = 0, count = 1,
+					icon = Icons.Default.Home,
+					title = stringResource(R.string.open_last_profile),
+					text = stringResource(R.string.open_last_profile_hint),
+					checked = settings.openLastProfile,
+					enabled = true,
+					onChange = { scope.launch { repo.setOpenLastProfile(it) } },
 				)
 			}
 			item { SectionHeader(stringResource(R.string.app_icon_title)) }

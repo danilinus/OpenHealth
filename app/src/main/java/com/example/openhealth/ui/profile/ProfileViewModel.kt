@@ -3,8 +3,13 @@ package com.example.openhealth.ui.profile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.openhealth.data.HealthRepository
+import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.ProfileTab
+import com.example.openhealth.domain.ProfileTabs
+import com.example.openhealth.domain.RecordReminders
+import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
@@ -44,7 +49,38 @@ class ProfileViewModel(
 	/** `null` — данные ещё читаются. */
 	val medications: StateFlow<List<Medication>?> = repo.observeMedications().stateIn(viewModelScope, started, null)
 	val schedules: StateFlow<List<Schedule>?> = repo.observeSchedules().stateIn(viewModelScope, started, null)
+	/** Все виды, включая неактивные: для списка видов. */
 	val recordTypes: StateFlow<List<RecordType>?> = repo.observeRecordTypes().stateIn(viewModelScope, started, null)
+
+	/** Только активные виды: для выбора при записи. */
+	val activeRecordTypes: StateFlow<List<RecordType>?> = repo.observeRecordTypes(activeOnly = true).stateIn(viewModelScope, started, null)
+
+	/** Все отметки приёма (по графику и вручную), без удалённых: для ленты «Записи». */
+	val doses: StateFlow<List<DoseEvent>?> = repo.observeDoseEvents(Long.MIN_VALUE, Long.MAX_VALUE).stateIn(viewModelScope, started, null)
+
+	/** Видимые вкладки нижней панели в порядке показа; `null` — ещё читаются. */
+	val visibleTabs: StateFlow<List<ProfileTab>?> = repo.observeVisibleTabs().stateIn(viewModelScope, started, null)
+
+	private val allRecords: StateFlow<List<RecordEntry>?> = repo.observeRecords().stateIn(viewModelScope, started, null)
+
+	/** Виды, по которым сегодня пора сделать запись (напоминание о записи вида). */
+	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords) { types, records ->
+		if (types == null || records == null) null else types.filter { isDueToday(it, records) }
+	}.stateIn(viewModelScope, started, null)
+
+	private fun isDueToday(type: RecordType, records: List<RecordEntry>): Boolean {
+		if (type.reminder.enabled.not()) return false
+		val last = records.filter { it.typeId == type.id }.maxOfOrNull { it.recordedAt }
+		val anchor = RecordReminders.anchor(last, type.activatedAt) ?: return false
+		// ближайшее напоминание после начала сегодняшнего дня: если оно сегодня — вид «должен» запись
+		val beforeToday = today.atStartOfDay().minusSeconds(1)
+		val next = RecordReminders.next(type, anchor.toLocalDateTime(zone), beforeToday) ?: return false
+		return next.toLocalDate() == today
+	}
+
+	fun saveVisibleTabs(tabs: List<ProfileTab>) = viewModelScope.launch {
+		repo.saveVisibleTabs(ProfileTabs.validate(tabs))
+	}
 
 	private val todayEvents: StateFlow<List<DoseEvent>?> = repo
 		.observeDoseEvents(today.startOfDayMillis(zone), today.plusDays(1).startOfDayMillis(zone))
@@ -129,7 +165,19 @@ class ProfileViewModel(
 	}
 
 	fun saveRecordType(type: RecordType) = viewModelScope.launch {
-		repo.saveRecordType(type.copy(updatedAt = now()))
+		val now = now()
+		repo.saveRecordType(type.copy(updatedAt = now, activatedAt = type.activatedAt ?: now.takeIf { type.active }))
+	}
+
+	/** Включает или выключает вид; выключенный хранится, но не показывается при записи. */
+	fun setRecordTypeActive(type: RecordType, active: Boolean) = viewModelScope.launch {
+		val now = now()
+		repo.saveRecordType(type.copy(active = active, activatedAt = type.activatedAt ?: now.takeIf { active }, updatedAt = now))
+	}
+
+	/** Включает встроенный вид по шаблону (создаёт его, если его ещё не было). */
+	fun activateTemplate(key: BuiltinRecordType) = viewModelScope.launch {
+		repo.activateTemplate(key)
 	}
 
 	fun deleteRecordType(id: String) = viewModelScope.launch {

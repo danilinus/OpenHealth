@@ -14,11 +14,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bloodtype
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Scale
@@ -42,7 +46,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.FieldKind
+import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordField
 import com.example.openhealth.domain.RecordType
@@ -63,12 +70,39 @@ import com.example.openhealth.ui.common.rowColors
 import com.example.openhealth.ui.common.toLocalDateTime
 import java.time.LocalDate
 
-/** Вкладка «Записи»: выбор вида, записи по дням. Касание — правка, удержание — меню. */
+/** Строка ленты «Записи»: запись вида, отметка приёма или приём сегодня, ещё не отмеченный. */
+private sealed interface Feed {
+	val at: Long
+	val key: String
+
+	class Rec(val record: RecordEntry) : Feed {
+		override val at = record.recordedAt
+		override val key = "r-${record.id}"
+	}
+
+	class Dose(val event: DoseEvent) : Feed {
+		override val at = event.plannedAt ?: event.takenAt
+		override val key = "d-${event.id}"
+	}
+
+	class Planned(val dose: PlannedDose) : Feed {
+		override val at = dose.plannedAt
+		override val key = "p-${dose.schedule.id}@${dose.plannedAt}"
+	}
+}
+
+/**
+ * Раздел «Записи»: записи видов и отметки приёма в одной ленте по дням. Приёмы сегодня, которые ещё не отмечены,
+ * можно взять или пропустить прямо здесь. При выбранном виде показываются только его записи.
+ */
 @Composable
 fun RecordsTab(
 	types: List<RecordType>?,
 	typesById: Map<String, RecordType>,
 	records: List<RecordEntry>?,
+	doses: List<DoseEvent>?,
+	plan: List<PlannedDose>?,
+	medications: Map<String, Medication>,
 	filter: String?,
 	padding: PaddingValues,
 	onFilter: (String?) -> Unit,
@@ -76,14 +110,19 @@ fun RecordsTab(
 	onEdit: (RecordEntry) -> Unit,
 	onDelete: (RecordEntry) -> Unit,
 	onManageTypes: () -> Unit,
+	onMark: (PlannedDose, DoseStatus?) -> Unit,
+	onEditDose: (DoseEvent) -> Unit,
+	onDeleteDose: (DoseEvent) -> Unit,
 ) {
-	if (types == null || records == null) {
+	if (types == null || records == null || doses == null) {
 		LoadingPane(padding)
 		return
 	}
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
-	val days = remember(records) { records.sortedByDescending { it.recordedAt }.groupBy { it.recordedAt.toLocalDateTime().toLocalDate() } }
+	val pending = plan.orEmpty().filter { it.event == null }
+	val feed = remember(records, doses, pending, filter) { buildFeed(records, doses, pending, filter) }
+	val days = remember(feed) { feed.groupBy { it.at.toLocalDateTime().toLocalDate() } }
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
@@ -104,7 +143,7 @@ fun RecordsTab(
 					TooltipIconButton(stringResource(R.string.record_types), Icons.Default.Tune, onManageTypes)
 				}
 			}
-			if (records.isEmpty()) {
+			if (feed.isEmpty()) {
 				item(key = "empty") {
 					EmptyState(
 						icon = Icons.Default.EditNote,
@@ -116,23 +155,57 @@ fun RecordsTab(
 			}
 			days.forEach { (day, items) ->
 				item(key = "day-$day") { SectionHeader(dayLabel(day)) }
-				itemsIndexed(items, key = { _, record -> record.id }) { index, record ->
-					RecordRow(
-						record = record,
-						type = typesById[record.typeId],
-						showType = filter == null,
-						index = index,
-						count = items.size,
-						yes = yes,
-						no = no,
-						onEdit = onEdit,
-						onDelete = onDelete,
-						modifier = Modifier.animateItem(),
-					)
+				itemsIndexed(items, key = { _, f -> f.key }) { index, f ->
+					when (f) {
+						is Feed.Rec -> RecordRow(
+							record = f.record,
+							type = typesById[f.record.typeId],
+							showType = filter == null,
+							index = index,
+							count = items.size,
+							yes = yes,
+							no = no,
+							onEdit = onEdit,
+							onDelete = onDelete,
+							modifier = Modifier.animateItem(),
+						)
+						is Feed.Dose -> DoseRow(
+							event = f.event,
+							medication = medications[f.event.medicationId],
+							index = index,
+							count = items.size,
+							onEdit = onEditDose,
+							onDelete = onDeleteDose,
+							modifier = Modifier.animateItem(),
+						)
+						is Feed.Planned -> PlannedRow(
+							dose = f.dose,
+							index = index,
+							count = items.size,
+							onMark = onMark,
+							modifier = Modifier.animateItem(),
+						)
+					}
 				}
 			}
 		}
 	}
+}
+
+/** Лента: записи выбранного вида (или всех), отметки приёма — только при «Все», приёмы сегодня — ещё не отмеченные. */
+private fun buildFeed(
+	records: List<RecordEntry>,
+	doses: List<DoseEvent>,
+	pending: List<PlannedDose>,
+	filter: String?,
+): List<Feed> {
+	val items = mutableListOf<Feed>()
+	records.filter { filter == null || it.typeId == filter }.forEach { items += Feed.Rec(it) }
+	if (filter == null) {
+		doses.forEach { items += Feed.Dose(it) }
+		pending.forEach { items += Feed.Planned(it) }
+	}
+	return items.sortedByDescending { it.at }
 }
 
 @Composable
@@ -195,6 +268,84 @@ private fun RecordRow(
 	}
 }
 
+/** Отметка приёма: по графику — только чтение, вручную («выпил») — правка и удаление. */
+@Composable
+private fun DoseRow(
+	event: DoseEvent,
+	medication: Medication?,
+	index: Int,
+	count: Int,
+	onEdit: (DoseEvent) -> Unit,
+	onDelete: (DoseEvent) -> Unit,
+	modifier: Modifier,
+) {
+	val haptics = rememberHaptics()
+	var menu by remember { mutableStateOf(false) }
+	val manual = event.scheduleId == null
+	val time = formatTime((event.plannedAt ?: event.takenAt).toLocalDateTime().toLocalTime())
+	val status = when {
+		event.status == DoseStatus.TAKEN && manual -> stringResource(R.string.dose_manual_at, formatTime(event.takenAt.toLocalDateTime().toLocalTime()))
+		event.status == DoseStatus.TAKEN -> stringResource(R.string.dose_taken, formatTime(event.takenAt.toLocalDateTime().toLocalTime()))
+		else -> stringResource(R.string.dose_skipped)
+	}
+	SegmentedListItem(
+		onClick = { if (manual) onEdit(event) },
+		onLongClick = if (manual) ({ haptics.longPress(); menu = true }) else null,
+		onLongClickLabel = stringResource(R.string.actions),
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		modifier = modifier,
+		leadingContent = { ItemIcon(Icons.Default.Medication) },
+		supportingContent = {
+			Text(
+				listOfNotNull(time, status).joinToString(" · "),
+				style = MaterialTheme.typography.bodySmall,
+				color = if (event.status == DoseStatus.TAKEN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+			)
+		},
+		trailingContent = if (!manual) null else ({
+			RowActions(
+				groups = listOf(
+					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit) { onEdit(event) }),
+					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { onDelete(event) }),
+				),
+				open = menu,
+				onOpenChange = { menu = it },
+			)
+		}),
+	) {
+		Text(medication?.name ?: stringResource(R.string.medication_deleted), style = MaterialTheme.typography.titleMediumEmphasized)
+	}
+}
+
+/** Приём по графику, ещё не отмеченный: взял или пропустил. */
+@Composable
+private fun PlannedRow(dose: PlannedDose, index: Int, count: Int, onMark: (PlannedDose, DoseStatus?) -> Unit, modifier: Modifier) {
+	SegmentedListItem(
+		// Касание ничего не отмечает: отметка — только кнопками справа
+		onClick = {},
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		modifier = modifier,
+		leadingContent = { ItemIcon(Icons.Default.Medication) },
+		supportingContent = {
+			Text(
+				listOf(formatTime(dose.plannedAt.toLocalDateTime().toLocalTime()), stringResource(R.string.dose_pending)).joinToString(" · "),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		},
+		trailingContent = {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				TooltipIconButton(stringResource(R.string.dose_take), Icons.Default.Check, { onMark(dose, DoseStatus.TAKEN) })
+				TooltipIconButton(stringResource(R.string.dose_skip), Icons.Default.Close, { onMark(dose, DoseStatus.SKIPPED) })
+			}
+		},
+	) {
+		Text(dose.medication.name, style = MaterialTheme.typography.titleMediumEmphasized)
+	}
+}
+
 /** Значения записи одной строкой: «72 кг», «Да», «4», текст как есть. Поля без значения пропускаются. */
 internal fun formatRecordValues(fields: List<RecordField>, values: Map<String, String>, yes: String, no: String): String =
 	fields.mapNotNull { field ->
@@ -213,5 +364,6 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.PULSE -> Icons.Default.MonitorHeart
 	BuiltinRecordType.MOOD -> Icons.Default.Mood
 	BuiltinRecordType.EXERCISE -> Icons.Default.FitnessCenter
+	BuiltinRecordType.MEDICATION_INTAKE -> Icons.Default.Medication
 	null -> Icons.Default.EditNote
 }

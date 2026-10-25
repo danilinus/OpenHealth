@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -55,11 +56,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +79,18 @@ import com.example.openhealth.R
 import com.example.openhealth.app
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.example.openhealth.domain.ProfileTab
+import com.example.openhealth.domain.ProfileTabs
+import com.example.openhealth.data.AppSettings
+import com.example.openhealth.reminders.DeepLink
+import com.example.openhealth.ui.common.ProfileAvatar
+import com.example.openhealth.ui.common.TooltipIconButton
+import com.example.openhealth.ui.profiles.ProfileEditSheet
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.RecordEntry
@@ -103,11 +118,13 @@ enum class ProfileSection(@StringRes val title: Int, val icon: ImageVector) {
  */
 private sealed interface Sheet {
 	data class MedicationEdit(val medication: Medication?) : Sheet
-	data class ScheduleEdit(val schedule: Schedule?) : Sheet
+	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
 	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?) : Sheet
 	data class DoseEdit(val event: DoseEvent?) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
+	data object TabsEdit : Sheet
+	data object ProfileEdit : Sheet
 }
 
 /**
@@ -120,6 +137,9 @@ fun ProfileScreen(
 	onBack: () -> Unit,
 	onSchedulesChanged: () -> Unit = {},
 	onMedicationChanged: (medicationId: String) -> Unit = {},
+	/** Переход из уведомления в этот профиль; `null` — обычное открытие. */
+	deepLink: DeepLink? = null,
+	onDeepLinkHandled: () -> Unit = {},
 ) {
 	val registry = LocalContext.current.app.registry
 	val profile by registry.profile(profileId).collectAsState(initial = null)
@@ -133,21 +153,55 @@ fun ProfileScreen(
 	val schedulesOrNull by vm.schedules.collectAsState()
 	val typesOrNull by vm.recordTypes.collectAsState()
 	val recordsOrNull by vm.records.collectAsState()
+	val dosesOrNull by vm.doses.collectAsState()
 	val recordFilter by vm.recordFilter.collectAsState()
 	val plan by vm.plan.collectAsState()
 	val manual by vm.manualToday.collectAsState()
+	val dueRecords by vm.dueRecordTypes.collectAsState()
+	val visibleOrNull by vm.visibleTabs.collectAsState()
+	val appSettings by LocalContext.current.app.settings.settings.collectAsState(initial = AppSettings())
+	// Вкладки: свой порядок профиля, если он задан; иначе общий из настроек
+	val ownTabs = visibleOrNull?.takeIf { it != ProfileTabs.DEFAULT }
+	val visible = (ownTabs ?: appSettings.visibleTabs).map { ProfileSection.valueOf(it.name) }
 
 	val medications = medicationsOrNull.orEmpty()
 	val medicationById = remember(medications) { medications.associateBy { it.id } }
 	val types = typesOrNull.orEmpty()
+	val activeTypesOrNull by vm.activeRecordTypes.collectAsState()
+	val activeTypes = activeTypesOrNull.orEmpty()
 	val typesById = remember(types) { types.associateBy { it.id } }
 	// Дозировка графика — подсказка для ручной отметки «выпил»
 	val dosageHints = remember(schedulesOrNull) { schedulesOrNull.orEmpty().groupBy { it.medicationId }.mapValues { (_, list) -> list.first().dosage } }
 
-	var section by rememberSaveable { mutableIntStateOf(0) }
-	val current = ProfileSection.entries[section]
+	var sectionName by rememberSaveable { mutableStateOf(ProfileSection.TODAY.name) }
+	val current = visible.firstOrNull { it.name == sectionName } ?: visible.first()
 	var sheet by remember { mutableStateOf<Sheet?>(null) }
+	var introAsked by rememberSaveable { mutableStateOf(false) }
+	val context = LocalContext.current
+	LaunchedEffect(profileId) { registry.markOpened(profileId) }
+	// Переход из уведомления: «Сегодня» для приёма, лист ввода значения для записи (ждём загрузки видов)
+	LaunchedEffect(deepLink, typesOrNull) {
+		val link = deepLink ?: return@LaunchedEffect
+		when (link.target) {
+			DeepLink.Target.DOSE -> sectionName = if (ProfileSection.TODAY in visible) ProfileSection.TODAY.name else visible.first().name
+			DeepLink.Target.RECORD -> {
+				if (typesOrNull == null) return@LaunchedEffect
+				val type = typesOrNull?.firstOrNull { it.id == link.typeId }
+				sheet = if (type != null && type.active) Sheet.RecordEdit(type, null) else Sheet.RecordTypeList
+			}
+		}
+		onDeepLinkHandled()
+	}
+	// Первый вход в профиль без видов записей: предлагаем выбрать, что вести
+	LaunchedEffect(typesOrNull) {
+		if (typesOrNull?.isEmpty() == true && !introAsked) {
+			introAsked = true
+			sheet = Sheet.RecordTypeList
+		}
+	}
 	var fabExpanded by rememberSaveable { mutableStateOf(false) }
+	// Нижний отступ содержимого (с нижней панелью): по нему ставится «+», который вынесен поверх панелей
+	var fabBottom by remember { mutableStateOf(0.dp) }
 	val fab = rememberFabVisibility()
 	val haptics = rememberHaptics()
 	val snackbar = remember { SnackbarHostState() }
@@ -157,6 +211,7 @@ fun ProfileScreen(
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	val undoLabel = stringResource(R.string.undo)
+	val editLabel = stringResource(R.string.profile_edit_title)
 	val scheduleDeleted = stringResource(R.string.schedule_deleted)
 	val recordDeleted = stringResource(R.string.record_deleted)
 	val doseDeleted = stringResource(R.string.dose_deleted)
@@ -182,6 +237,11 @@ fun ProfileScreen(
 		offerUndo(recordDeleted) { vm.restoreRecord(record) }
 	}
 
+	/** Запись открывается, если есть активный вид; иначе сначала нужно включить вид в списке. */
+	fun openRecord(type: RecordType?) {
+		sheet = if (activeTypes.isEmpty()) Sheet.RecordTypeList else Sheet.RecordEdit(type, null)
+	}
+
 	fun deleteDose(event: DoseEvent) {
 		vm.deleteManualDose(event)
 		offerUndo(doseDeleted) { vm.restoreManualDose(event) }
@@ -190,11 +250,11 @@ fun ProfileScreen(
 	Row(Modifier.fillMaxSize()) {
 		if (wide) {
 			WideNavigationRail {
-				ProfileSection.entries.forEachIndexed { i, s ->
+				visible.forEach { s ->
 					WideNavigationRailItem(
 						railExpanded = false,
-						selected = i == section,
-						onClick = { haptics.tick(); section = i },
+						selected = s == current,
+						onClick = { haptics.tick(); sectionName = s.name },
 						icon = { Icon(s.icon, contentDescription = null) },
 						label = { Text(stringResource(s.title)) },
 					)
@@ -212,6 +272,19 @@ fun ProfileScreen(
 						title = { Text(title) },
 						subtitle = { Text(stringResource(current.title)) },
 						navigationIcon = { BackButton(onBack) },
+						actions = {
+							TooltipIconButton(stringResource(R.string.tabs_title), Icons.Default.Tune, { sheet = Sheet.TabsEdit })
+							// Аватар профиля: касание открывает лист профиля (название и фото)
+							Box(
+								Modifier
+									.padding(end = 8.dp)
+									.clip(CircleShape)
+									.clickable { sheet = Sheet.ProfileEdit }
+									.semantics { contentDescription = editLabel },
+							) {
+								ProfileAvatar(profile?.name.orEmpty(), profile?.avatarPath, 36.dp)
+							}
+						},
 						scrollBehavior = scrollBehavior,
 					)
 				}
@@ -219,10 +292,10 @@ fun ProfileScreen(
 			bottomBar = {
 				if (!wide) {
 					ShortNavigationBar {
-						ProfileSection.entries.forEachIndexed { i, s ->
+						visible.forEach { s ->
 							ShortNavigationBarItem(
-								selected = i == section,
-								onClick = { haptics.tick(); section = i },
+								selected = s == current,
+								onClick = { haptics.tick(); sectionName = s.name },
 								icon = { Icon(s.icon, contentDescription = null) },
 								label = { Text(stringResource(s.title)) },
 							)
@@ -230,19 +303,10 @@ fun ProfileScreen(
 					}
 				}
 			},
-			floatingActionButton = {
-				ProfileFab(
-					visible = fab.visible,
-					expanded = fabExpanded,
-					onExpandedChange = { fabExpanded = it },
-					onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
-					onRecord = { fabExpanded = false; sheet = Sheet.RecordEdit(null, null) },
-					onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null) },
-				)
-			},
 			snackbarHost = { SnackbarHost(snackbar) },
 			containerColor = MaterialTheme.colorScheme.background,
 		) { padding ->
+			SideEffect { fabBottom = padding.calculateBottomPadding() }
 			Box(Modifier.fillMaxSize().nestedScroll(fab.connection)) {
 				Crossfade(targetState = current, label = "profile section") { tab ->
 					when (tab) {
@@ -255,6 +319,8 @@ fun ProfileScreen(
 							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
 							onEditDose = { sheet = Sheet.DoseEdit(it) },
 							onDeleteDose = { deleteDose(it) },
+							dueRecords = dueRecords,
+							onRecordDue = { sheet = Sheet.RecordEdit(it, null) },
 						)
 						ProfileSection.MEDICATIONS -> MedicationsTab(
 							medications = medicationsOrNull,
@@ -273,30 +339,53 @@ fun ProfileScreen(
 							onDelete = { deleteSchedule(it) },
 						)
 						ProfileSection.RECORDS -> RecordsTab(
-							types = typesOrNull,
+							types = activeTypesOrNull,
 							typesById = typesById,
 							records = recordsOrNull,
+							doses = dosesOrNull,
+							plan = plan,
+							medications = medicationById,
 							filter = recordFilter,
 							padding = padding,
 							onFilter = { vm.filterRecords(it) },
-							onAdd = { sheet = Sheet.RecordEdit(typesById[recordFilter], null) },
+							onAdd = { openRecord(typesById[recordFilter]?.takeIf { it.active }) },
 							onEdit = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
 							onDelete = { deleteRecord(it) },
 							onManageTypes = { sheet = Sheet.RecordTypeList },
+							onMark = { dose, status -> mark(dose, status) },
+							onEditDose = { sheet = Sheet.DoseEdit(it) },
+							onDeleteDose = { deleteDose(it) },
 						)
 					}
 				}
-				// Затемнение под открытым меню «+»: касание вне меню закрывает его
-				if (fabExpanded) {
-					Box(
-						Modifier
-							.fillMaxSize()
-							.background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-							.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fabExpanded = false },
-					)
-				}
 			}
 		}
+	}
+
+	// Затемнение и «+» рисуются поверх верхней и нижней панелей: внутри Scaffold их перекрывают панели.
+	// Касание вне меню закрывает его.
+	if (fabExpanded) {
+		Box(
+			Modifier
+				.fillMaxSize()
+				.background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
+				.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fabExpanded = false },
+		)
+	}
+	Box(
+		Modifier.fillMaxSize().padding(end = 16.dp, bottom = fabBottom + 16.dp),
+		contentAlignment = Alignment.BottomEnd,
+	) {
+		ProfileFab(
+			section = current,
+			visible = fab.visible,
+			expanded = fabExpanded,
+			onExpandedChange = { fabExpanded = it },
+			onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
+			onRecord = { fabExpanded = false; openRecord(typesById[recordFilter]?.takeIf { it.active }) },
+			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null) },
+			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
+		)
 	}
 
 	when (val open = sheet) {
@@ -304,16 +393,22 @@ fun ProfileScreen(
 		is Sheet.MedicationEdit -> MedicationSheet(
 			existing = open.medication,
 			onDismiss = { sheet = null },
-			onSave = { vm.saveMedication(it); sheet = null },
+			onSave = { medication, withSchedule ->
+				vm.saveMedication(medication)
+				// Из мастера сразу можно перейти к графику этого препарата
+				sheet = if (withSchedule) Sheet.ScheduleEdit(null, medication.id) else null
+			},
 		)
 		is Sheet.ScheduleEdit -> ScheduleSheet(
 			existing = open.schedule,
+			presetMedicationId = open.medicationId,
 			medications = medications,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveSchedule(it); sheet = null },
 		)
 		is Sheet.RecordEdit -> RecordSheet(
-			types = types,
+			// Правка уже сохранённой записи: виды и выключенные, иначе — только активные
+			types = if (open.entry != null) types else activeTypes,
 			initialType = open.type,
 			existing = open.entry,
 			onDismiss = { sheet = null },
@@ -332,6 +427,8 @@ fun ProfileScreen(
 			onAdd = { sheet = Sheet.RecordTypeEdit(null) },
 			onEdit = { sheet = Sheet.RecordTypeEdit(it) },
 			onDelete = { vm.deleteRecordType(it.id) },
+			onActivateTemplate = { vm.activateTemplate(it) },
+			onSetActive = { type, active -> vm.setRecordTypeActive(type, active) },
 		)
 		is Sheet.RecordTypeEdit -> RecordTypeSheet(
 			existing = open.type,
@@ -339,26 +436,66 @@ fun ProfileScreen(
 			onDismiss = { sheet = Sheet.RecordTypeList },
 			onSave = { vm.saveRecordType(it); sheet = Sheet.RecordTypeList },
 		)
+		Sheet.TabsEdit -> ProfileTabsSheet(
+			visible = visible.map { ProfileTab.valueOf(it.name) },
+			onDismiss = { sheet = null },
+			onSave = { vm.saveVisibleTabs(it); sheet = null },
+		)
+		Sheet.ProfileEdit -> profile?.let { current ->
+			ProfileEditSheet(
+				profile = current,
+				registry = registry,
+				context = context,
+				onRename = { name ->
+					scope.launch { registry.rename(profileId, name) }
+					sheet = null
+				},
+				onDismiss = { sheet = null },
+			)
+		}
 	}
 }
 
-/** Кнопка «+» с меню: препарат, запись, отметка приёма. Прячется при прокрутке вниз. */
+
+/**
+ * Кнопка «+». На «Сегодня» — одно действие «Добавить запись». В «Записях» — запись и отметка приёма вне графика.
+ * На «Препаратах» и «Графиках» — одно действие без меню. Прячется при прокрутке вниз.
+ */
 @Composable
 private fun ProfileFab(
+	section: ProfileSection,
 	visible: Boolean,
 	expanded: Boolean,
 	onExpandedChange: (Boolean) -> Unit,
 	onMedication: () -> Unit,
 	onRecord: () -> Unit,
 	onDose: () -> Unit,
+	onSchedule: () -> Unit,
 ) {
 	val haptics = rememberHaptics()
 	BackHandler(enabled = expanded) { onExpandedChange(false) }
-	AnimatedVisibility(
-		visible = visible || expanded,
-		enter = scaleIn(Motion.spatialFast(), transformOrigin = TransformOrigin(1f, 1f)) + fadeIn(Motion.effects()),
-		exit = scaleOut(Motion.exit(), transformOrigin = TransformOrigin(1f, 1f)) + fadeOut(Motion.exit()),
-	) {
+	val enter = scaleIn(Motion.spatialFast(), transformOrigin = TransformOrigin(1f, 1f)) + fadeIn(Motion.effects())
+	val exit = scaleOut(Motion.exit(), transformOrigin = TransformOrigin(1f, 1f)) + fadeOut(Motion.exit())
+	val recordAction = Triple(stringResource(R.string.fab_add_record), Icons.Filled.EditNote, onRecord)
+	val doseAction = Triple(stringResource(R.string.fab_dose), Icons.Filled.Check, onDose)
+	val actions = when (section) {
+		ProfileSection.TODAY -> listOf(recordAction)
+		ProfileSection.RECORDS -> listOf(recordAction, doseAction)
+		ProfileSection.MEDICATIONS -> listOf(Triple(stringResource(R.string.fab_add_medication), Icons.Filled.Medication, onMedication))
+		ProfileSection.SCHEDULES -> listOf(Triple(stringResource(R.string.fab_add_schedule), Icons.Filled.Schedule, onSchedule))
+	}
+	if (actions.size == 1) {
+		val (label, icon, action) = actions.single()
+		AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
+			ExtendedFloatingActionButton(
+				onClick = { haptics.tick(); action() },
+				icon = { Icon(icon, contentDescription = null) },
+				text = { Text(label) },
+			)
+		}
+		return
+	}
+	AnimatedVisibility(visible = visible || expanded, enter = enter, exit = exit) {
 		FloatingActionButtonMenu(
 			expanded = expanded,
 			button = {
@@ -383,21 +520,13 @@ private fun ProfileFab(
 				}
 			},
 		) {
-			FloatingActionButtonMenuItem(
-				onClick = { haptics.tick(); onMedication() },
-				text = { Text(stringResource(R.string.fab_medication)) },
-				icon = { Icon(Icons.Filled.Medication, null) },
-			)
-			FloatingActionButtonMenuItem(
-				onClick = { haptics.tick(); onRecord() },
-				text = { Text(stringResource(R.string.fab_record)) },
-				icon = { Icon(Icons.Filled.EditNote, null) },
-			)
-			FloatingActionButtonMenuItem(
-				onClick = { haptics.tick(); onDose() },
-				text = { Text(stringResource(R.string.fab_dose)) },
-				icon = { Icon(Icons.Filled.Check, null) },
-			)
+			actions.forEach { (label, icon, action) ->
+				FloatingActionButtonMenuItem(
+					onClick = { haptics.tick(); onExpandedChange(false); action() },
+					text = { Text(label) },
+					icon = { Icon(icon, null) },
+				)
+			}
 		}
 	}
 }
