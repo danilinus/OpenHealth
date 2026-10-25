@@ -7,7 +7,10 @@ import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.ScheduleCalculator
 import com.example.openhealth.domain.StockCalculator
 import java.math.BigDecimal
+import com.example.openhealth.domain.DoseAttribution
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 /** Плановый приём на день: график, препарат и отметка, если она уже есть. */
@@ -19,8 +22,44 @@ data class PlannedDose(
 	val event: DoseEvent?,
 )
 
+/**
+ * Что показать на карточке приёма. UPCOMING — время ещё не наступило, DUE — пора принять, SNOOZED — отложен,
+ * MISSED — порог ночи прошёл без отметки (или отмечен автоматически), TAKEN и SKIPPED — отмечены пользователем.
+ */
+enum class DoseState { UPCOMING, DUE, SNOOZED, TAKEN, SKIPPED, MISSED }
+
 /** Чистая логика экрана «Сегодня» и остатков: без Compose и Room, покрыта юнит-тестами. */
 object DoseLogic {
+	/**
+	 * Состояние приёма с отметкой [event] и плановым моментом [planned] на момент [now].
+	 * Без итоговой отметки приём пропущен, только когда прошёл порог [cutoff] (см. [DoseAttribution.deadline]).
+	 * Отложенный приём, срок отсрочки которого наступил, снова «пора принять».
+	 */
+	fun state(
+		event: DoseEvent?,
+		planned: LocalDateTime,
+		now: LocalDateTime,
+		cutoff: LocalTime,
+		zone: ZoneId = ZoneId.systemDefault(),
+	): DoseState = when (event?.status) {
+		DoseStatus.TAKEN -> DoseState.TAKEN
+		DoseStatus.SKIPPED -> DoseState.SKIPPED
+		DoseStatus.MISSED -> DoseState.MISSED
+		null, DoseStatus.PLANNED, DoseStatus.SNOOZED -> when {
+			!now.isBefore(DoseAttribution.deadline(planned, cutoff)) -> DoseState.MISSED
+			event?.status == DoseStatus.SNOOZED && event.snoozedUntil != null &&
+				now.atZone(zone).toInstant().toEpochMilli() < event.snoozedUntil -> DoseState.SNOOZED
+			planned.isAfter(now) -> DoseState.UPCOMING
+			else -> DoseState.DUE
+		}
+	}
+
+	/** Приём ещё ждёт действия пользователя: его можно принять, пропустить или отложить. */
+	fun isOpen(state: DoseState): Boolean = state == DoseState.UPCOMING || state == DoseState.DUE || state == DoseState.SNOOZED
+
+	/** День, приёмы которого показываются как «сегодня»: до ночного порога — ещё вчерашний. */
+	fun logicalDay(now: LocalDateTime, cutoff: LocalTime): LocalDate = DoseAttribution.plannedDay(now, cutoff)
+
 	/**
 	 * Плановые приёмы на [day] по графикам. Отметка сопоставляется по паре (график, плановый момент).
 	 * Графики удалённых препаратов отбрасываются.

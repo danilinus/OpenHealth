@@ -51,10 +51,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
  */
 @Composable
 fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave: (List<ProfileTab>) -> Unit) {
-	// «Графики» объединены с «Препараты», отдельной строки для них нет
-	val visible = visibleIn.filterNot { it == ProfileTab.SCHEDULES }
+	// «Графики» объединены с «Препаратами», «Записи» — с «Дневником»: отдельных строк для них нет
+	val merged = setOf(ProfileTab.SCHEDULES, ProfileTab.RECORDS)
+	val visible = visibleIn.filterNot { it in merged }
 	// Сначала видимые в их порядке, затем скрытые в порядке по умолчанию
-	var order by remember { mutableStateOf(visible + ProfileTabs.DEFAULT.filterNot { it in visible || it == ProfileTab.SCHEDULES }) }
+	var order by remember { mutableStateOf(visible + ProfileTabs.DEFAULT.filterNot { it in visible || it in merged }) }
 	var shown by remember { mutableStateOf(visible.toSet()) }
 	var dragging by remember { mutableStateOf<ProfileTab?>(null) }
 	var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -67,7 +68,7 @@ fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave:
 		saveEnabled = shown.size >= ProfileTabs.MIN_VISIBLE,
 		onDismiss = onDismiss,
 		onSave = { onSave(order.filter { it in shown }) },
-		dirty = order != visible + ProfileTabs.DEFAULT.filterNot { it in visible || it == ProfileTab.SCHEDULES } || shown != visible.toSet(),
+		dirty = order != visible + ProfileTabs.DEFAULT.filterNot { it in visible || it in merged } || shown != visible.toSet(),
 	) {
 		Text(stringResource(R.string.tabs_hint), style = MaterialTheme.typography.bodySmall)
 		Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {

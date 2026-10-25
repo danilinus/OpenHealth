@@ -26,9 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.openhealth.app
-import com.example.openhealth.ui.labs.LabsScreen
 import com.example.openhealth.ui.profile.ProfileScreen
-import com.example.openhealth.ui.summary.SummaryScreen
 import com.example.openhealth.ui.profiles.ProfilesScreen
 import com.example.openhealth.ui.settings.SettingsScreen
 
@@ -36,12 +34,8 @@ private object Routes {
 	const val PROFILES = "profiles"
 	const val SETTINGS = "settings"
 	const val PROFILE = "profile/{id}"
-	const val LABS = "labs/{id}"
-	const val SUMMARY = "summary/{id}"
 
 	fun profile(id: String) = "profile/$id"
-	fun labs(id: String) = "labs/$id"
-	fun summary(id: String) = "summary/$id"
 }
 
 /** Навигация разрешена только с верхнего экрана стека: двойной тап не открывает/закрывает два экрана. */
@@ -104,6 +98,7 @@ fun AppNavigation() {
 				NavScreen(motion) {
 					ProfilesScreen(
 						onOpen = { id -> nav.navigateFrom(entry, Routes.profile(id)) },
+						onCreated = { id -> nav.navigateFrom(entry, Routes.profile(id)) },
 						onSettings = { nav.navigateFrom(entry, Routes.SETTINGS) },
 					)
 				}
@@ -118,23 +113,7 @@ fun AppNavigation() {
 						onBack = { nav.popFrom(entry) },
 						onSchedulesChanged = { reminders.rescheduleAll() },
 						onMedicationChanged = { medicationId -> reminders.checkLowStock(id, medicationId) },
-						onOpenLabs = { nav.navigateFrom(entry, Routes.labs(id)) },
-						onOpenSummary = { nav.navigateFrom(entry, Routes.summary(id)) },
 					)
-				}
-			}
-			composable(Routes.LABS, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-				val id = entry.arguments?.getString("id").orEmpty()
-				val repository = remember(id) { app.registry.repository(id) }
-				NavScreen(motion) {
-					LabsScreen(repository = repository, onBack = { nav.popFrom(entry) })
-				}
-			}
-			composable(Routes.SUMMARY, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
-				val id = entry.arguments?.getString("id").orEmpty()
-				val repository = remember(id) { app.registry.repository(id) }
-				NavScreen(motion) {
-					SummaryScreen(repository = repository, onBack = { nav.popFrom(entry) })
 				}
 			}
 			composable(Routes.SETTINGS) { entry ->

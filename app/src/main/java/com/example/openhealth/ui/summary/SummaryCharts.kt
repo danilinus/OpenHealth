@@ -1,122 +1,71 @@
 package com.example.openhealth.ui.summary
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.openhealth.R
-import com.example.openhealth.domain.DaySummary
-import com.example.openhealth.domain.SummaryPeriod
+import com.example.openhealth.domain.DayMark
+import com.example.openhealth.domain.FieldSeries
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Кольцо выполнения: дуга — доля принятых приёмов, в центре — процент (или «—», если приёмов не было). */
-@Composable
-internal fun PercentRing(percent: Int?, modifier: Modifier = Modifier) {
-	val track = MaterialTheme.colorScheme.surfaceContainerHighest
-	val progress = MaterialTheme.colorScheme.primary
-	Box(modifier, contentAlignment = Alignment.Center) {
-		Canvas(Modifier.fillMaxSize()) {
-			val stroke = 14.dp.toPx()
-			val inset = stroke / 2
-			val arc = Size(size.width - stroke, size.height - stroke)
-			drawArc(
-				color = track, startAngle = -90f, sweepAngle = 360f, useCenter = false,
-				topLeft = Offset(inset, inset), size = arc, style = Stroke(width = stroke, cap = StrokeCap.Round),
-			)
-			if (percent != null && percent > 0) {
-				drawArc(
-					color = progress, startAngle = -90f, sweepAngle = 360f * percent / 100f, useCenter = false,
-					topLeft = Offset(inset, inset), size = arc, style = Stroke(width = stroke, cap = StrokeCap.Round),
-				)
-			}
-		}
-		Column(horizontalAlignment = Alignment.CenterHorizontally) {
-			Text(
-				percent?.let { "$it%" } ?: stringResource(R.string.summary_percent_none),
-				style = MaterialTheme.typography.headlineMediumEmphasized,
-				color = MaterialTheme.colorScheme.onSurface,
-			)
-			Text(
-				stringResource(R.string.summary_done),
-				style = MaterialTheme.typography.labelMedium,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-			)
-		}
-	}
-}
-
 /**
- * Столбцы по дням периода: снизу принятые (primary), выше пропущенные и просроченные (error),
- * сверху ещё не отмеченные. Высота — относительно самого загруженного дня.
+ * Сетка дней препарата: кружок на каждый день периода. Галочка — всё принято, крестик — пропуск, половина — часть,
+ * пустой контур — день ещё идёт, точка — по графику приёма не было. [columns] — дней в строке.
  */
 @Composable
-internal fun DayBars(days: List<DaySummary>, period: SummaryPeriod, modifier: Modifier = Modifier) {
-	val taken = MaterialTheme.colorScheme.primary
-	val failed = MaterialTheme.colorScheme.error
-	val pending = MaterialTheme.colorScheme.surfaceContainerHighest
-	val maxPlanned = days.maxOf { it.planned }.coerceAtLeast(1)
-	Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		Canvas(Modifier.fillMaxWidth().height(160.dp)) {
-			val slot = size.width / days.size
-			val barWidth = (slot * 0.6f).coerceAtMost(28.dp.toPx())
-			val unit = size.height / maxPlanned
-			val radius = CornerRadius(4.dp.toPx())
-			days.forEachIndexed { i, day ->
-				val left = i * slot + (slot - barWidth) / 2
-				var bottom = size.height
-				listOf(
-					day.taken to taken,
-					(day.skipped + day.missed) to failed,
-					(day.planned - day.taken - day.skipped - day.missed) to pending,
-				).forEach { (count, color) ->
-					if (count > 0) {
-						val h = count * unit
-						drawRoundRect(
-							color = color,
-							topLeft = Offset(left, bottom - h),
-							size = Size(barWidth, h),
-							cornerRadius = radius,
-						)
-						bottom -= h
-					}
-				}
-			}
-		}
-		Row(Modifier.fillMaxWidth()) {
-			days.forEachIndexed { i, day ->
-				Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-					barLabel(day.date, period)?.let {
-						Text(
-							it,
-							style = MaterialTheme.typography.labelSmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							maxLines = 1,
-							softWrap = false,
-						)
+internal fun DayGrid(days: List<Pair<LocalDate, DayMark>>, columns: Int, showLabels: Boolean, modifier: Modifier = Modifier) {
+	val rows = days.chunked(columns)
+	BoxWithConstraints(modifier.fillMaxWidth()) {
+		val gap = 6.dp
+		val cell = ((maxWidth - gap * (columns - 1)) / columns).coerceAtMost(44.dp)
+		Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+			rows.forEach { row ->
+				Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+					row.forEach { (date, mark) ->
+						Column(horizontalAlignment = Alignment.CenterHorizontally) {
+							DayCell(mark, cell)
+							if (showLabels) {
+								Text(
+									date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+									style = MaterialTheme.typography.labelSmall,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+									textAlign = TextAlign.Center,
+									modifier = Modifier.width(cell),
+								)
+							}
+						}
 					}
 				}
 			}
@@ -124,38 +73,88 @@ internal fun DayBars(days: List<DaySummary>, period: SummaryPeriod, modifier: Mo
 	}
 }
 
-/** Легенда под столбцами: что означают цвета. */
 @Composable
-internal fun BarLegend(modifier: Modifier = Modifier) {
-	Row(modifier, horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-		LegendItem(MaterialTheme.colorScheme.primary, stringResource(R.string.summary_taken))
-		LegendItem(MaterialTheme.colorScheme.error, stringResource(R.string.summary_skipped))
-		LegendItem(MaterialTheme.colorScheme.surfaceContainerHighest, stringResource(R.string.summary_pending))
+private fun DayCell(mark: DayMark, size: Dp) {
+	val colors = MaterialTheme.colorScheme
+	val iconSize = size * 0.6f
+	Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+		when (mark) {
+			DayMark.TAKEN -> Box(Modifier.size(size).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
+				Icon(Icons.Default.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(iconSize))
+			}
+			DayMark.MISSED -> Box(Modifier.size(size).clip(CircleShape).background(colors.errorContainer), contentAlignment = Alignment.Center) {
+				Icon(Icons.Default.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(iconSize))
+			}
+			DayMark.PARTIAL -> Canvas(Modifier.size(size)) {
+				drawCircle(colors.errorContainer)
+				drawArc(colors.primary, startAngle = 90f, sweepAngle = 180f, useCenter = true)
+			}
+			DayMark.PENDING -> Box(Modifier.size(size).border(2.dp, colors.outline, CircleShape))
+			DayMark.NONE -> Box(Modifier.size(size / 5).clip(CircleShape).background(colors.outlineVariant))
+		}
 	}
 }
 
+/** Цвета рядов: первый — основной, затем вторичный и третичный (давление: верхнее, нижнее, пульс). */
 @Composable
-private fun LegendItem(color: Color, label: String) {
-	Row(verticalAlignment = Alignment.CenterVertically) {
-		Surface(Modifier.size(10.dp), shape = CircleShape, color = color) {}
-		Spacer(Modifier.width(6.dp))
-		Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-	}
-}
+internal fun seriesColors(): List<Color> = MaterialTheme.colorScheme.let { listOf(it.primary, it.tertiary, it.secondary, it.error) }
 
 /**
- * Дни периода [from]..[to] подряд: дни без приёмов получают нули, чтобы столбцы стояли на всех датах.
+ * График записей за период [fromMillis]..[toMillis]: по линии на каждое числовое поле, точки на моментах записей,
+ * пунктир — нижняя и верхняя граница оси. BigDecimal переводится во Float только для отрисовки.
  */
-internal fun fillDays(from: LocalDate, to: LocalDate, days: List<DaySummary>): List<DaySummary> {
-	val byDate = days.associateBy { it.date }
-	return generateSequence(from) { it.plusDays(1) }
-		.takeWhile { !it.isAfter(to) }
-		.map { byDate[it] ?: DaySummary(date = it, planned = 0, taken = 0, skipped = 0, missed = 0) }
-		.toList()
+@Composable
+internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: Long, modifier: Modifier = Modifier) {
+	val colors = seriesColors()
+	val grid = MaterialTheme.colorScheme.outlineVariant
+	val background = MaterialTheme.colorScheme.surfaceContainer
+	val range = remember(series) {
+		val all = series.flatMap { s -> s.points.map { it.value.toFloat() } }
+		var lo = all.minOrNull() ?: 0f
+		var hi = all.maxOrNull() ?: 1f
+		if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }
+		val pad = (hi - lo) * 0.12f
+		(lo - pad) to (hi + pad)
+	}
+	Canvas(modifier.fillMaxWidth().height(160.dp)) {
+		val (lo, hi) = range
+		val span = (toMillis - fromMillis).coerceAtLeast(1L).toFloat()
+		val padX = 8.dp.toPx()
+		fun x(at: Long) = padX + (at - fromMillis) / span * (size.width - 2 * padX)
+		fun y(v: Float) = (hi - v) / (hi - lo) * size.height
+		val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+		listOf(0.25f, 0.5f, 0.75f).forEach { k ->
+			drawLine(grid, Offset(0f, size.height * k), Offset(size.width, size.height * k), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+		}
+		series.forEachIndexed { i, s ->
+			val color = colors[i % colors.size]
+			val pts = s.points.map { Offset(x(it.at), y(it.value.toFloat())) }
+			if (pts.size > 1) {
+				val path = Path().apply {
+					moveTo(pts[0].x, pts[0].y)
+					pts.drop(1).forEach { lineTo(it.x, it.y) }
+				}
+				drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+			}
+			pts.forEach { p ->
+				drawCircle(color, radius = 5.dp.toPx(), center = p)
+				drawCircle(background, radius = 2.dp.toPx(), center = p)
+			}
+		}
+	}
 }
 
-/** Подпись столбца: день недели для недели, каждый пятый день для месяца (и первый). `null` — подписи не будет. */
-private fun barLabel(date: LocalDate, period: SummaryPeriod): String? = when (period) {
-	SummaryPeriod.WEEK -> date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-	SummaryPeriod.MONTH -> if (date.dayOfMonth == 1 || date.dayOfMonth % 5 == 0) date.dayOfMonth.toString() else null
+/** Легенда рядов: цветная точка и подпись поля. */
+@Composable
+internal fun SeriesLegend(labels: List<String>) {
+	val colors = seriesColors()
+	Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+		labels.forEachIndexed { i, label ->
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i % colors.size]))
+				Spacer(Modifier.width(6.dp))
+				Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
+		}
+	}
 }

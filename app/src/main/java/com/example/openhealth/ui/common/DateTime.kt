@@ -43,6 +43,9 @@ fun Long.toLocalDateTime(zone: ZoneId = ZoneId.systemDefault()): LocalDateTime =
 
 fun formatDate(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
+/** Короткая дата без года: «19 окт.». */
+fun formatShortDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM"))
+
 fun formatTime(time: LocalTime): String = time.format(DateTimeFormatter.ofPattern("HH:mm"))
 
 /** DatePicker хранит дату как полночь UTC. */

@@ -3,6 +3,7 @@
 package com.example.openhealth.ui.common
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -68,9 +69,9 @@ fun ConfirmDialog(
 	)
 }
 
-/** Выбор времени суток в диалоге: часы и минуты. */
+/** Выбор времени суток в диалоге: часы и минуты. [onDelete] — кнопка «Удалить» (для уже добавленного времени). */
 @Composable
-fun TimeDialog(initial: LocalTime, onConfirm: (LocalTime) -> Unit, onDismiss: () -> Unit) {
+fun TimeDialog(initial: LocalTime, onConfirm: (LocalTime) -> Unit, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null) {
 	val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
 	AlertDialog(
 		onDismissRequest = onDismiss,
@@ -79,7 +80,16 @@ fun TimeDialog(initial: LocalTime, onConfirm: (LocalTime) -> Unit, onDismiss: ()
 				Text(stringResource(R.string.ok))
 			}
 		},
-		dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+		dismissButton = {
+			Row {
+				if (onDelete != null) {
+					TextButton(shapes = ButtonDefaults.shapes(), onClick = onDelete) {
+						Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+					}
+				}
+				TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+			}
+		},
 		text = { Column(Modifier.fillMaxWidth().padding(top = 8.dp)) { TimePicker(state) } },
 	)
 }

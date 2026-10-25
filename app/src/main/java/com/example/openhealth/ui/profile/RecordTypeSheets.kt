@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
@@ -45,6 +46,7 @@ import com.example.openhealth.ui.common.ConfirmDialog
 import com.example.openhealth.ui.common.ConnectedChoice
 import com.example.openhealth.ui.common.EditSheet
 import com.example.openhealth.ui.common.HapticSwitch
+import com.example.openhealth.ui.common.ItemIcon
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.formatAmount
@@ -74,7 +76,7 @@ fun RecordTypesSheet(
 ) {
 	var deleting by remember { mutableStateOf<RecordType?>(null) }
 	val own = types.filter { it.builtinKey == null && !it.deleted }.sortedBy { it.sortOrder }
-	ModalBottomSheet(onDismissRequest = onDismiss) {
+	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -82,13 +84,17 @@ fun RecordTypesSheet(
 			Text(stringResource(R.string.record_types), style = MaterialTheme.typography.headlineSmall)
 			Text(stringResource(R.string.record_type_builtin_section), style = MaterialTheme.typography.labelLarge)
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-				val templates = BuiltinRecordTypes.templates
+				// «Приём лекарства» дублирует отметки приёма: показываем его, только если он уже включён
+				val templates = BuiltinRecordTypes.templates.filter { template ->
+					template.key != BuiltinRecordType.MEDICATION_INTAKE || types.any { it.builtinKey == template.key && it.active }
+				}
 				templates.forEachIndexed { index, template ->
 					val type = types.firstOrNull { it.builtinKey == template.key }
 					val active = type?.active == true
 					TypeRow(
 						name = template.name,
-						supporting = stringResource(R.string.record_type_builtin),
+						icon = recordIcon(type ?: RecordType(id = "", name = template.name, builtinKey = template.key, fields = emptyList())),
+						supporting = fieldsSummary(template.fields),
 						active = active,
 						index = index,
 						count = templates.size,
@@ -104,7 +110,8 @@ fun RecordTypesSheet(
 					own.forEachIndexed { index, type ->
 						TypeRow(
 							name = type.name,
-							supporting = stringResource(R.string.record_type_fields_count, type.fields.size),
+							icon = recordIcon(type),
+							supporting = fieldsSummary(type.fields),
 							active = type.active,
 							index = index,
 							count = own.size,
@@ -118,8 +125,13 @@ fun RecordTypesSheet(
 					}
 				}
 			}
-			Button(shapes = ButtonDefaults.shapes(), onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
-				Text(stringResource(R.string.record_type_new))
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = onAdd, modifier = Modifier.weight(1f)) {
+					Text(stringResource(R.string.record_type_new))
+				}
+				Button(shapes = ButtonDefaults.shapes(), onClick = onDismiss, modifier = Modifier.weight(1f)) {
+					Text(stringResource(R.string.ok))
+				}
 			}
 		}
 	}
@@ -138,6 +150,7 @@ fun RecordTypesSheet(
 @Composable
 private fun TypeRow(
 	name: String,
+	icon: androidx.compose.ui.graphics.vector.ImageVector,
 	supporting: String,
 	active: Boolean,
 	index: Int,
@@ -151,8 +164,9 @@ private fun TypeRow(
 		onClick = onOpen ?: onToggle,
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
+		leadingContent = { ItemIcon(icon) },
 		supportingContent = {
-			Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
 		},
 		trailingContent = {
 			Row(verticalAlignment = Alignment.CenterVertically) {
@@ -393,4 +407,10 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 			HapticSwitch(checked = required, onCheckedChange = { required = it })
 		}
 	}
+}
+
+/** Поля вида одной строкой: «Систолическое, Диастолическое, Пульс · мм рт. ст.». */
+private fun fieldsSummary(fields: List<RecordField>): String {
+	val units = fields.mapNotNull { it.unit }.distinct()
+	return (listOf(fields.joinToString(", ") { it.label }) + units).joinToString(" · ")
 }

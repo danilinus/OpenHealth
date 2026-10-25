@@ -22,10 +22,18 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,8 +55,19 @@ class ProfileViewModel(
 	private val onMedicationChanged: (medicationId: String) -> Unit = {},
 ) : ViewModel() {
 	private val zone: ZoneId = ZoneId.systemDefault()
-	private val today: LocalDate = LocalDate.now()
 	private val started = SharingStarted.WhileSubscribed(5_000)
+
+	/** Текущее время с точностью до минуты: от него зависят состояния приёмов и «сегодня» после полуночи. */
+	val now: StateFlow<LocalDateTime> = flow {
+		while (true) {
+			val current = LocalDateTime.now(zone)
+			emit(current.truncatedTo(ChronoUnit.MINUTES))
+			delay(60_000L - (current.second * 1000L + current.nano / 1_000_000))
+		}
+	}.stateIn(viewModelScope, started, LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES))
+
+	/** Списание остатка — чтение и запись под одним замком: две быстрые отметки не теряют списание. */
+	private val stockLock = Mutex()
 
 	/** `null` — данные ещё читаются. */
 	val medications: StateFlow<List<Medication>?> = repo.observeMedications().stateIn(viewModelScope, started, null)
@@ -59,11 +78,13 @@ class ProfileViewModel(
 	/** Только активные виды: для выбора при записи. */
 	val activeRecordTypes: StateFlow<List<RecordType>?> = repo.observeRecordTypes(activeOnly = true).stateIn(viewModelScope, started, null)
 
-	/** Все отметки приёма (по графику и вручную), без удалённых: для ленты «Записи». */
-	val doses: StateFlow<List<DoseEvent>?> = repo.observeDoseEvents(Long.MIN_VALUE, Long.MAX_VALUE).stateIn(viewModelScope, started, null)
-
 	/** Ночной порог профиля; `null` — ещё читается. */
 	val nightThreshold: StateFlow<LocalTime?> = repo.observeNightThreshold().stateIn(viewModelScope, started, null)
+
+	/** День, приёмы которого показываются на «Сегодня»: до ночного порога это ещё вчера. */
+	val today: StateFlow<LocalDate?> = combine(now, nightThreshold) { time, threshold ->
+		threshold?.let { DoseLogic.logicalDay(time, it) }
+	}.distinctUntilChanged().stateIn(viewModelScope, started, null)
 
 	/** Видимые вкладки нижней панели в порядке показа; `null` — ещё читаются. */
 	val visibleTabs: StateFlow<List<ProfileTab>?> = repo.observeVisibleTabs().stateIn(viewModelScope, started, null)
@@ -71,11 +92,11 @@ class ProfileViewModel(
 	val allRecords: StateFlow<List<RecordEntry>?> = repo.observeRecords().stateIn(viewModelScope, started, null)
 
 	/** Виды, по которым сегодня пора сделать запись (напоминание о записи вида). */
-	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords) { types, records ->
-		if (types == null || records == null) null else types.filter { isDueToday(it, records) }
+	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords, now) { types, records, time ->
+		if (types == null || records == null) null else types.filter { isDueToday(it, records, time.toLocalDate()) }
 	}.stateIn(viewModelScope, started, null)
 
-	private fun isDueToday(type: RecordType, records: List<RecordEntry>): Boolean {
+	private fun isDueToday(type: RecordType, records: List<RecordEntry>, today: LocalDate): Boolean {
 		if (type.reminder.enabled.not()) return false
 		val last = records.filter { it.typeId == type.id }.maxOfOrNull { it.recordedAt }
 		val anchor = RecordReminders.anchor(last, type.activatedAt) ?: return false
@@ -89,42 +110,53 @@ class ProfileViewModel(
 		repo.saveVisibleTabs(ProfileTabs.validate(tabs))
 	}
 
-	private val todayEvents: StateFlow<List<DoseEvent>?> = repo
-		.observeDoseEvents(today.startOfDayMillis(zone), today.plusDays(1).startOfDayMillis(zone))
+	/** Выбранный в ленте дат день; `null` — «сегодня» (следует за сменой дня). */
+	private val chosenDay = MutableStateFlow<LocalDate?>(null)
+
+	/** День «Дневника»: выбранный в ленте дат, а без выбора — логический сегодняшний. */
+	val selectedDay: StateFlow<LocalDate?> = combine(chosenDay, today) { chosen, current -> chosen ?: current }
+		.distinctUntilChanged()
 		.stateIn(viewModelScope, started, null)
 
-	/** Ручные отметки «выпил» за сегодня: без графика. */
-	val manualToday: StateFlow<List<DoseEvent>?> = todayEvents
-		.map { events -> events?.filter { it.scheduleId == null } }
-		.stateIn(viewModelScope, started, null)
-
-	/** Плановые приёмы на сегодня с отметками. Вычисления — на Default. */
-	val plan: StateFlow<List<PlannedDose>?> = combine(medications, schedules, todayEvents) { meds, scheds, events ->
-		if (meds == null || scheds == null || events == null) {
-			null
-		} else {
-			DoseLogic.plan(today, scheds, meds.associateBy { it.id }, events, zone)
-		}
-	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
-
-	private val typeFilter = MutableStateFlow<String?>(null)
-
-	/** Выбранный вид записей; `null` — все записи. */
-	val recordFilter: StateFlow<String?> = typeFilter.asStateFlow()
+	/** Выбрать день в ленте. Сегодняшний день сбрасывает выбор: дальше «Дневник» сам перейдёт на следующий день. */
+	fun selectDay(day: LocalDate) {
+		chosenDay.value = day.takeIf { it != today.value }
+	}
 
 	@OptIn(ExperimentalCoroutinesApi::class)
-	val records: StateFlow<List<RecordEntry>?> = typeFilter
-		.flatMapLatest { repo.observeRecords(it) }
+	private val dayEvents: StateFlow<List<DoseEvent>?> = selectedDay
+		.flatMapLatest { day ->
+			if (day == null) flowOf(null) else repo.observeDoseEvents(day.startOfDayMillis(zone), day.plusDays(1).startOfDayMillis(zone))
+		}
 		.stateIn(viewModelScope, started, null)
 
-	fun filterRecords(typeId: String?) {
-		typeFilter.value = typeId
-	}
+	/** Ручные отметки «выпил» за выбранный день: без графика. */
+	val manualDoses: StateFlow<List<DoseEvent>?> = dayEvents
+		.map { events -> events?.filter { it.scheduleId == null && it.status == DoseStatus.TAKEN } }
+		.stateIn(viewModelScope, started, null)
+
+	/** Записи (вес, давление…) за выбранный день, новые сверху. */
+	@OptIn(ExperimentalCoroutinesApi::class)
+	val dayRecords: StateFlow<List<RecordEntry>?> = selectedDay
+		.flatMapLatest { day ->
+			if (day == null) flowOf(null) else repo.observeRecords(null, day.startOfDayMillis(zone), day.plusDays(1).startOfDayMillis(zone))
+		}
+		.stateIn(viewModelScope, started, null)
+
+	/** Плановые приёмы выбранного дня с отметками. Вычисления — на Default. */
+	val plan: StateFlow<List<PlannedDose>?> = combine(medications, schedules, dayEvents, selectedDay) { meds, scheds, events, day ->
+		if (meds == null || scheds == null || events == null || day == null) {
+			null
+		} else {
+			DoseLogic.plan(day, scheds, meds.associateBy { it.id }, events, zone)
+		}
+	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
 
 	fun newId(): String = UUID.randomUUID().toString()
 
 	fun saveMedication(medication: Medication) = viewModelScope.launch {
-		repo.saveMedication(medication.copy(updatedAt = now()))
+		val now = now()
+		stockLock.withLock { repo.saveMedication(medication.copy(createdAt = created(medication.createdAt, now), updatedAt = now)) }
 		onMedicationChanged(medication.id)
 	}
 
@@ -134,7 +166,8 @@ class ProfileViewModel(
 	}
 
 	fun saveSchedule(schedule: Schedule) = viewModelScope.launch {
-		repo.saveSchedule(schedule.copy(updatedAt = now()))
+		val now = now()
+		repo.saveSchedule(schedule.copy(createdAt = created(schedule.createdAt, now), updatedAt = now))
 		onSchedulesChanged()
 	}
 
@@ -180,7 +213,7 @@ class ProfileViewModel(
 
 	/** Ручная отметка «выпил» (или её правка): [previous] — прежняя версия, `null` для новой. */
 	fun saveManualDose(previous: DoseEvent?, event: DoseEvent) = viewModelScope.launch {
-		saveDose(previous, event.copy(status = DoseStatus.TAKEN, deleted = false))
+		saveDose(previous, event.copy(status = DoseStatus.TAKEN, deleted = false, createdAt = created(event.createdAt, now())))
 	}
 
 	fun deleteManualDose(event: DoseEvent) = viewModelScope.launch { deleteDose(event) }
@@ -192,7 +225,9 @@ class ProfileViewModel(
 
 	fun saveRecordType(type: RecordType) = viewModelScope.launch {
 		val now = now()
-		repo.saveRecordType(type.copy(updatedAt = now, activatedAt = type.activatedAt ?: now.takeIf { type.active }))
+		repo.saveRecordType(
+			type.copy(createdAt = created(type.createdAt, now), updatedAt = now, activatedAt = type.activatedAt ?: now.takeIf { type.active }),
+		)
 	}
 
 	/** Включает или выключает вид; выключенный хранится, но не показывается при записи. */
@@ -208,11 +243,11 @@ class ProfileViewModel(
 
 	fun deleteRecordType(id: String) = viewModelScope.launch {
 		repo.deleteRecordType(id)
-		if (typeFilter.value == id) typeFilter.value = null
 	}
 
 	fun saveRecord(record: RecordEntry) = viewModelScope.launch {
-		repo.saveRecord(record.copy(updatedAt = now()))
+		val now = now()
+		repo.saveRecord(record.copy(createdAt = created(record.createdAt, now), updatedAt = now))
 	}
 
 	fun deleteRecord(record: RecordEntry) = viewModelScope.launch { repo.deleteRecord(record.id) }
@@ -241,14 +276,20 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
+	/** Пересчёт остатка по свежему препарату из базы, а не по кэшу экрана: кэш может отставать на одну отметку. */
 	private suspend fun updateStock(medicationId: String, previous: DoseEvent?, next: DoseEvent?) {
-		val medication = medications.value?.firstOrNull { it.id == medicationId } ?: return
-		val updated = DoseLogic.stockAfter(medication, previous, next)
-		if (!DoseLogic.sameAmount(updated.stockAmount, medication.stockAmount)) {
+		val changed = stockLock.withLock {
+			val medication = repo.observeMedications().first().firstOrNull { it.id == medicationId } ?: return@withLock false
+			val updated = DoseLogic.stockAfter(medication, previous, next)
+			if (DoseLogic.sameAmount(updated.stockAmount, medication.stockAmount)) return@withLock false
 			repo.saveMedication(updated.copy(updatedAt = now()))
-			onMedicationChanged(medicationId)
+			true
 		}
+		if (changed) onMedicationChanged(medicationId)
 	}
 
 	private fun now(): Long = System.currentTimeMillis()
+
+	/** Момент создания: у нового объекта (0) — сейчас, у существующего — прежний. */
+	private fun created(createdAt: Long, now: Long): Long = if (createdAt > 0) createdAt else now
 }

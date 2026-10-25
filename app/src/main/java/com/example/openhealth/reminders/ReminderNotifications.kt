@@ -48,6 +48,8 @@ internal class ReminderNotifications(private val context: Context) {
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			// Постоянное: не смахивается, пока приём не отмечен или не пропущен автоматически (см. cancelDose)
 			.setOngoing(true)
+			// Повторный показ при перепланировании (например, запуск приложения) не звенит и не всплывает заново
+			.setOnlyAlertOnce(true)
 			.setContentIntent(openProfile(DeepLink(alarm.profileId, DeepLink.Target.DOSE), requestCode = alarm.key))
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
 			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))

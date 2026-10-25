@@ -1,7 +1,7 @@
 # Модель данных
 
 Все сущности профиля лежат в `profile_<id>.db`. Общие поля каждой сущности: `id` (строковый UUID), `createdAt`, `updatedAt` (epoch millis), `deleted` (мягкое удаление).
-Дозировки, остатки и числовые значения записей — `BigDecimal` (в Room и JSON — десятичная строка).
+Дозировки, остатки и числовые значения — `BigDecimal` (в Room и JSON — десятичная строка). Ввод принимает и запятую, и точку.
 Даты: `LocalDate` ↔ epochDay (Long). Время: epoch millis (Long). Часовой пояс — системный на момент записи.
 
 ## Профиль (registry.db)
@@ -11,36 +11,41 @@
 | `name` | текст | Имя профиля |
 | `storageMode` | LOCAL / REMOTE | Где хранятся данные |
 | `serverUrl` | текст, nullable | Ссылка на сервер для REMOTE |
+| `avatarPath` | текст, nullable | Фото в filesDir; без него — инициалы |
+| `lastOpenedAt` | epoch millis, nullable | Для «открывать последний профиль» |
 | `createdAt`, `updatedAt`, `deleted` | | общие поля |
 
 ## Medication — препарат
 | Поле | Тип | Описание |
 |---|---|---|
 | `name` | текст | Название |
-| `form` | enum | TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OTHER |
-| `strength` | текст | Например «500 мг» |
-| `unit` | текст | Единица учёта, например «таб.» |
+| `form` | enum | TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, OTHER — только значок |
+| `strength` | текст | Дозировка в упаковке, например «500 мг» |
+| `unit` | enum `DoseUnit` | Единица приёма (таб., капс., мл, капли…); подбирается по форме |
 | `note` | текст | Заметка |
-| `stockAmount` | BigDecimal, nullable | Остаток |
-| `stockUnit` | текст | Единица остатка |
-| `lowStockThreshold` | BigDecimal, nullable | Порог, при котором уведомить |
-| `lowStockNotify` | bool | Уведомлять о низком остатке (по желанию пользователя) |
+| `stockAmount` | BigDecimal, nullable | Остаток в единицах приёма; `null` — остаток не ведётся |
+| `stockUnit` | enum `DoseUnit` | Равна `unit`: приём списывает ровно свою дозу |
+| `lowStockThreshold` | BigDecimal, nullable | Порог уведомления |
+| `lowStockNotify` | bool | Уведомлять о низком остатке (по желанию, только если остаток ведётся) |
+| `expiryDate` | LocalDate, nullable | Срок годности; за 30 дней и после — предупреждение в карточке |
+| `imagePath` | текст, nullable | Картинка; без неё — значок формы |
 
 ## Schedule — график приёма
 | Поле | Тип | Описание |
 |---|---|---|
-| `medicationId` | UUID | Препарат |
-| `dosage` | BigDecimal | Дозировка одного приёма |
-| `dosageUnit` | текст | Единица дозировки |
-| `times` | JSON-массив строк `HH:mm` | Несколько приёмов в сутки с одинаковой дозировкой |
+| `medicationId` | UUID | Препарат; у препарата графиков может быть сколько угодно |
+| `dosage` | BigDecimal | Доза одного приёма |
+| `dosageUnit` | enum `DoseUnit` | Единица дозы |
+| `times` | JSON-массив `HH:mm` | Несколько приёмов в сутки с одинаковой дозой |
 | `periodType` | enum | DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE |
 | `periodN` | число | Для EVERY_N_DAYS |
 | `weekdayMask` | число (7 бит) | Для WEEKDAYS |
 | `takeDays`, `pauseDays` | числа | Для CYCLE |
 | `startDate` | LocalDate | Начало |
-| `endDate` | LocalDate, nullable | Конец; null = бессрочно |
+| `endDate` | LocalDate, nullable | Конец включительно; null = бессрочно |
 | `remindersEnabled` | bool | Напоминать |
-| `note` | текст | Заметка |
+| `timingNote` | enum | Когда принимать: BY_TIME, до/после/во время еды, натощак, утром, вечером, перед сном, при необходимости, OTHER |
+| `note` | текст | Свой текст (обязателен при OTHER) |
 
 ### Периоды приёма
 | `periodType` | Когда приём происходит |
@@ -52,67 +57,89 @@
 
 В день приёма по каждому времени из `times` создаётся плановый приём. Вне диапазона `startDate..endDate` приёмов нет.
 
-## DoseEvent — факт приёма
+## DoseEvent — отметка приёма
 | Поле | Тип | Описание |
 |---|---|---|
 | `medicationId` | UUID | Препарат |
-| `scheduleId` | UUID, nullable | null — ручная запись «выпил» без графика |
-| `plannedAt` | epoch millis, nullable | Плановое время; null для ручной записи |
-| `takenAt` | epoch millis | Когда отмечено |
-| `status` | enum | TAKEN, SKIPPED, MISSED |
-| `dosage` | BigDecimal, nullable | Фактическая дозировка |
+| `scheduleId` | UUID, nullable | null — ручная отметка «выпил» вне графика |
+| `plannedAt` | epoch millis, nullable | Плановый момент; null для ручной отметки |
+| `takenAt` | epoch millis | Фактическое время приёма (можно задним числом) |
+| `status` | enum | TAKEN, SKIPPED, MISSED — итоговые; PLANNED (отредактирован заранее), SNOOZED (отложен) — ожидающие |
+| `snoozedUntil` | epoch millis, nullable | Для SNOOZED: до какого момента отложен |
+| `dosage` | BigDecimal, nullable | Фактическая доза |
 | `note` | текст | Заметка |
+
+Отметка по графику одна на пару (график, плановый момент).
 
 ## RecordType — вид записи
 | Поле | Тип | Описание |
 |---|---|---|
 | `name` | текст | Название |
-| `builtinKey` | enum, nullable | WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE; null — пользовательский |
+| `builtinKey` | enum, nullable | WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE; null — свой вид |
 | `iconKey` | текст | Ключ значка |
-| `fieldsJson` | JSON-массив | Описание полей (ниже) |
-| `sortOrder` | число | Порядок в списке |
+| `fields` | JSON-массив | Поля (ниже) |
+| `sortOrder` | число | Порядок |
+| `active`, `activatedAt` | bool, epoch millis | Включён ли вид; момент включения — отсчёт для напоминания |
+| `reminder*` | | Напоминание: включено, раз в N дней, время |
 
-Поле вида (элемент `fieldsJson`): `key`, `label`, `kind` (NUMBER, TEXT, BOOLEAN, SCALE), `unit` (nullable), `min`, `max` (nullable).
+Поле вида: `key`, `label`, `kind` (NUMBER, TEXT, BOOLEAN, SCALE), `unit`, `min`, `max`, `required`.
 
 ### Встроенные виды
-Создаются вместе с профилем.
+Создаются из шаблона при включении (по умолчанию выключены).
 
 | `builtinKey` | Поля |
 |---|---|
-| WEIGHT | `weight` NUMBER, «кг» |
-| BLOOD_PRESSURE | `systolic` NUMBER «мм рт. ст.», `diastolic` NUMBER «мм рт. ст.», `pulse` NUMBER «уд/мин» (необязательное) |
-| PULSE | `pulse` NUMBER, «уд/мин» |
+| WEIGHT | `weight` NUMBER «кг» |
+| BLOOD_PRESSURE | `systolic`, `diastolic` NUMBER «мм рт. ст.», `pulse` NUMBER «уд/мин» (необязательное) |
+| PULSE | `pulse` NUMBER «уд/мин» |
 | MOOD | `score` SCALE 1..5, `note` TEXT |
 | EXERCISE | `name` TEXT, `durationMin` NUMBER «мин» |
-
-Пользователь создаёт свои виды (например «Самочувствие», «Сахар в крови») с произвольным набором полей.
+| MEDICATION_INTAKE | устаревший: дублирует отметки приёма, в списке видов показывается, только если уже включён |
 
 ## RecordEntry — запись
 | Поле | Тип | Описание |
 |---|---|---|
 | `typeId` | UUID | Вид записи |
 | `recordedAt` | epoch millis | Когда произошло |
-| `valuesJson` | JSON-объект | `fieldKey -> значение`; числа — строкой BigDecimal |
+| `values` | JSON-объект | `fieldKey -> значение`; числа — строкой BigDecimal |
 | `note` | текст | Заметка |
 
-Один механизм для веса, давления, пульса, настроения, упражнений и любых пользовательских записей.
+## Анализы
+| Сущность | Поля |
+|---|---|
+| `LabPanel` — набор (сдача анализов) | `date`, `name`, `laboratory`, `note` |
+| `LabValue` — значение параметра | `panelId`, `parameterName`, `value` BigDecimal, `unit`, `refMin`/`refMax` (необязательные) |
+
+Положение относительно нормы — `LabTrends.flag` (ниже / норма / выше / без нормы); тренд параметра — по датам наборов,
+названия сравниваются без учёта регистра.
 
 ## Правила домена
 Пакет `com.example.openhealth.domain`, чистый Kotlin, юнит-тесты на выдуманных данных.
 
 | Компонент | Что делает |
 |---|---|
-| `ScheduleCalculator` | `occursOn(schedule, date)`, `plannedMoments(schedule, from, to)` — плановые приёмы (дата + время) с учётом периода, `startDate`, `endDate`, `times` |
-| `NextReminder` | Следующий момент уведомления после заданного времени для графика |
-| `StockCalculator` | Списание остатка при отметке приёма (вычитает `dosage`); прогноз «на сколько дней хватит» (`dailyUsage` = дозировка × приёмов в день с учётом периода); признак «пора уведомить» (остаток ≤ порога и `lowStockNotify`) |
-| `RecordValidation` | Проверка значений по полям вида: тип, обязательность, диапазон `min`/`max` |
+| `ScheduleCalculator` | `occursOn`, `plannedMoments` — плановые приёмы с учётом периода и дат |
+| `NextReminder` | Следующий момент уведомления по графику |
+| `DoseActions` | Переходы статусов отметки: принять, пропустить, отложить, снять отсрочку |
+| `DoseAttribution` | Ночной порог (по умолчанию 05:00): отметка до порога — к вчерашнему дню; срок, после которого приём пропущен |
+| `MissedDoses` | Просроченные слоты для автопропуска и уведомлений |
+| `StockCalculator` | Списание остатка, суточный расход, «на сколько дней хватит», признак низкого остатка |
+| `RecordValidation` | Проверка значений записи по полям вида |
+| `RecordReminders`, `RecordReminderPlanner` | Напоминание о записи вида раз в N дней |
+| `ReminderPlanner`, `SnoozePolicy` | Что снять и что поставить в AlarmManager; длительности отсрочки |
+| `PeriodOverview` | Сводка за период: отметка каждого дня у препарата (всё / часть / пропуск / ещё идёт) и числовые ряды записей |
+| `LabTrends` | Положение значения относительно нормы, ряды параметров |
+| `ProfileTabs` | Набор и порядок вкладок профиля |
+
+Состояние карточки приёма в «Дневнике» (`ui/profile/DoseLogic.state`): впереди, пора принять, отложен, принят, пропущен,
+не отмечен (порог прошёл). Без отметки приём считается пропущенным только после ночного порога.
 
 ### Остатки
-- Отметка TAKEN уменьшает `stockAmount` на `dosage` приёма; SKIPPED и MISSED остаток не меняют.
-- Отмена или удаление отметки TAKEN возвращает остаток.
+- Отметка TAKEN уменьшает `stockAmount` на дозу отметки; SKIPPED и MISSED остаток не меняют.
+- Отмена, правка или удаление отметки TAKEN сначала возвращает прежнее списание.
 - Остаток не уходит ниже нуля. `stockAmount = null` — остаток не ведётся, прогноз и уведомление не считаются.
 - Все сравнения `BigDecimal` — через `compareTo`, не `equals`.
 
 ### Распределение по профилям
-Каждый профиль — отдельная БД; препараты, графики, отметки и записи принадлежат ровно одному профилю и не пересекаются.
-Удаление профиля = удаление файла `profile_<id>.db`. Настройки темы — общие для приложения, не профильные.
+Каждый профиль — отдельная БД; препараты, графики, отметки, записи и анализы принадлежат ровно одному профилю.
+Удаление профиля = удаление файла `profile_<id>.db`. Тема и отсрочка — общие для приложения; ночной порог и вкладки — свои у профиля.

@@ -1,7 +1,14 @@
 package com.example.openhealth.ui.common
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import com.example.openhealth.domain.Medication
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -42,4 +49,16 @@ fun MedicationFormIcon(
 		modifier = modifier.size(size),
 		tint = tint,
 	)
+}
+
+/** Значок препарата в начале строки: его картинка, а без неё — иконка формы в круге (как [ItemIcon]). */
+@Composable
+fun MedicationIcon(medication: Medication, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+	LocalImage(medication.imagePath, size, modifier) {
+		Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxSize()) {
+			Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+				MedicationFormIcon(medication.form, size = size / 2, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+			}
+		}
+	}
 }

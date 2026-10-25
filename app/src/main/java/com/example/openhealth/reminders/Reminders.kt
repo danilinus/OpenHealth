@@ -109,10 +109,13 @@ class Reminders(private val app: App) {
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.findSchedule(alarm.scheduleId) ?: return
 		val closed = repo.doseFor(alarm.scheduleId, alarm.atMillis)?.let { it.status in closedDoseStatuses } == true
-		if (!SnoozePolicy.allowed(true, schedule.remindersEnabled, closed)) return
-		// Отсрочка записывается в приём (SNOOZED): домен держит её до snoozedUntil, перепланирование её не трогает
+		if (closed) return
+		// Отсрочка записывается в приём (SNOOZED) всегда — её видно на экране, даже если график не напоминает.
+		// Повторное уведомление ставится, только если напоминания графика включены.
 		repo.snoozeDose(DoseKey(schedule.id, schedule.medicationId, alarm.atMillis), atMillis)
-		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
+		if (SnoozePolicy.allowed(true, schedule.remindersEnabled, false)) {
+			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
+		}
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */

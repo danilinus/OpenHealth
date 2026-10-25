@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -68,13 +69,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import com.example.openhealth.R
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.ui.common.ActionIcons
-import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.MedicationIcon
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatAmount
@@ -156,14 +156,14 @@ fun DoseDetailSheet(
 		if (editingAmount) amountFocus.requestFocus()
 	}
 
-	ModalBottomSheet(onDismissRequest = onDismiss) {
+	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp),
 			verticalArrangement = Arrangement.spacedBy(Gap),
 		) {
 			// Шапка: иконка, название и плановое время; отсрочка — отдельной строкой
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-				ItemIcon(formIcon(dose.medication.form))
+				MedicationIcon(dose.medication)
 				Column {
 					Text(dose.medication.name, style = MaterialTheme.typography.headlineSmall)
 					Text(
@@ -181,9 +181,17 @@ fun DoseDetailSheet(
 					}
 				}
 			}
-			// Ряд 1: время, затем количество справа от него
+			// Выбор отсрочки — прямо в листе: всплывающее меню оказалось бы под окном листа
+			if (choosing) {
+				SnoozeOptions(
+					items = snoozeMenu(defaultMinutes = snoozeMinutes, onPick = onSnooze, onCustom = { customTime = true }),
+					onBack = { choosing = false },
+				)
+				return@Column
+			}
+			// Ряд 1: фактическое время приёма, затем количество справа от него
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap)) {
-				Pill(text = formatTime(intake.toLocalTime())) { editingIntake = true }
+				Pill(text = formatTime(intake.toLocalTime()), icon = ActionIcons.history) { editingIntake = true }
 				Row(
 					Modifier
 						.height(PillHeight)
@@ -270,15 +278,18 @@ fun DoseDetailSheet(
 			// Отложить и пропустить — только для ожидающего приёма; у отмеченного остаётся «Принять»
 			if (pending) {
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-					OutlinedButton(
-						shape = CircleShape,
-						onClick = { choosing = true },
-						contentPadding = PaddingValues(horizontal = 8.dp),
-						modifier = Modifier.weight(1f).height(ButtonHeight),
-					) {
-						Icon(ActionIcons.postpone, contentDescription = null, modifier = Modifier.size(20.dp))
-						Spacer(Modifier.width(6.dp))
-						Text(stringResource(R.string.dose_snooze), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+					// Отложить можно только то, время чего уже наступило
+					if (dose.plannedAt <= System.currentTimeMillis()) {
+						OutlinedButton(
+							shape = CircleShape,
+							onClick = { choosing = true },
+							contentPadding = PaddingValues(horizontal = 8.dp),
+							modifier = Modifier.weight(1f).height(ButtonHeight),
+						) {
+							Icon(ActionIcons.postpone, contentDescription = null, modifier = Modifier.size(20.dp))
+							Spacer(Modifier.width(6.dp))
+							Text(stringResource(R.string.dose_snooze), style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+						}
 					}
 					OutlinedButton(
 						shape = CircleShape,
@@ -317,17 +328,6 @@ fun DoseDetailSheet(
 		}
 	}
 
-	if (choosing) {
-		SnoozeMenu(
-			items = snoozeMenu(
-				defaultMinutes = snoozeMinutes,
-				onPick = onSnooze,
-				onCustom = { customTime = true },
-			),
-			onDismiss = { choosing = false },
-		)
-	}
-
 	if (editingIntake) {
 		// Дата остаётся прежней, меняется только время
 		TimeDialog(
@@ -353,66 +353,51 @@ fun DoseDetailSheet(
 	}
 }
 
-/**
- * Меню «Отложить» поверх затемнения всего экрана, включая верхнюю и нижнюю панели. Касание вне карточки закрывает
- * меню и снимает затемнение; касание внутри карточки на пункт не действует, пока не нажат сам пункт.
- */
+/** Варианты отсрочки внутри листа приёма: строки с длительностью, внизу — «Назад» к странице приёма. */
 @Composable
-private fun SnoozeMenu(items: List<MenuAction>, onDismiss: () -> Unit) {
-	Popup(
-		onDismissRequest = onDismiss,
-		properties = PopupProperties(focusable = true, clippingEnabled = false),
-	) {
-		Box(
-			Modifier
-				.fillMaxSize()
-				.background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f))
-				.clickable(onClick = onDismiss),
-			contentAlignment = Alignment.Center,
-		) {
-			Surface(
-				shape = MaterialTheme.shapes.extraLarge,
-				color = MaterialTheme.colorScheme.surfaceContainerHigh,
-				modifier = Modifier.width(280.dp).clickable(onClick = {}),
-			) {
-				Column(Modifier.padding(vertical = 8.dp)) {
-					items.forEach { action ->
-						Row(
-							Modifier
-								.fillMaxWidth()
-								.height(56.dp)
-								.clickable {
-									onDismiss()
-									action.onClick()
-								}
-								.padding(horizontal = 16.dp),
-							verticalAlignment = Alignment.CenterVertically,
-							horizontalArrangement = Arrangement.spacedBy(12.dp),
-						) {
-							Icon(action.icon, contentDescription = null, modifier = Modifier.size(20.dp))
-							Column(Modifier.weight(1f)) {
-								Text(action.label, style = MaterialTheme.typography.bodyLarge)
-								action.supporting?.let {
-									Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-								}
-							}
+private fun SnoozeOptions(items: List<MenuAction>, onBack: () -> Unit) {
+	Text(stringResource(R.string.dose_snooze_title), style = MaterialTheme.typography.titleMedium)
+	Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+		Column(Modifier.padding(vertical = 8.dp)) {
+			items.forEach { action ->
+				Row(
+					Modifier
+						.fillMaxWidth()
+						.height(56.dp)
+						.clickable { onBack(); action.onClick() }
+						.padding(horizontal = 16.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+				) {
+					Icon(action.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+					Column(Modifier.weight(1f)) {
+						Text(action.label, style = MaterialTheme.typography.bodyLarge)
+						action.supporting?.let {
+							Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 						}
 					}
 				}
 			}
 		}
 	}
+	TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth().height(ButtonHeight)) {
+		Text(stringResource(R.string.back))
+	}
 }
 
 /** Таблетка с текстом: та же высота и форма, что у остальных элементов страницы. */
 @Composable
-private fun Pill(text: String, onClick: () -> Unit) {
+private fun Pill(text: String, icon: ImageVector? = null, onClick: () -> Unit) {
 	OutlinedButton(
 		shape = CircleShape,
 		onClick = onClick,
 		contentPadding = PaddingValues(horizontal = 16.dp),
 		modifier = Modifier.height(PillHeight),
 	) {
+		if (icon != null) {
+			Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+			Spacer(Modifier.width(6.dp))
+		}
 		Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
 	}
 }

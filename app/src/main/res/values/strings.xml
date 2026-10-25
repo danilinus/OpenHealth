@@ -30,7 +30,7 @@
 	<string name="wizard_step">Шаг %1$d из %2$d</string>
 	<string name="next_step">Далее</string>
 	<string name="med_page_basic">Основное</string>
-	<string name="med_page_note">Заметки и срок</string>
+	<string name="med_page_note">Дополнительно</string>
 	<string name="med_page_stock">Остаток</string>
 	<string name="med_expiry_enable">Указать срок годности</string>
 	<string name="med_expiry">Срок годности</string>
@@ -38,7 +38,9 @@
 	<string name="med_photo_remove">Убрать картинку</string>
 	<string name="med_stock_hint">Остаток можно не вести: включите уведомление о низком остатке или пропустите шаг.</string>
 	<string name="med_skip_stock">Пропустить</string>
-	<string name="med_save_with_schedule">Сохранить и добавить график</string>
+	<string name="med_save_with_schedule">Сохранить и назначить приём</string>
+	<string name="med_track_stock">Вести остаток</string>
+	<string name="med_track_stock_hint">Каждый приём списывает дозу, видно, на сколько дней хватит</string>
 	<string name="sched_page_medication">Препарат и доза</string>
 	<string name="sched_page_times">Время и заметка</string>
 	<string name="sched_page_period">Период</string>
@@ -140,6 +142,7 @@
 	<!-- Общее -->
 	<string name="actions">Действия</string>
 	<string name="cancel">Отмена</string>
+	<string name="close">Закрыть</string>
 	<string name="create">Создать</string>
 	<string name="delete">Удалить</string>
 	<string name="edit">Изменить</string>
@@ -165,9 +168,13 @@
 	<string name="delete_profile_title">Удалить профиль «%1$s»?</string>
 	<string name="delete_profile_text">Все препараты, графики и записи профиля будут удалены без возможности восстановления.</string>
 	<string name="storage_local">Хранится на устройстве</string>
+	<string name="profile_opened">Открывали %1$s</string>
 
 	<!-- Разделы профиля и кнопка «+» -->
 	<string name="section_today">Сегодня</string>
+	<string name="section_diary">Дневник</string>
+	<string name="day_empty_title">В этот день ничего нет</string>
+	<string name="day_empty_text">Приёмов по графику, отметок и записей за этот день нет.</string>
 	<string name="section_medications">Препараты</string>
 	<string name="section_schedules">Графики</string>
 	<string name="section_records">Записи</string>
@@ -178,6 +185,12 @@
 
 	<!-- Сегодня -->
 	<string name="today_planned">По графику</string>
+	<string name="today_due_now">Пора принять</string>
+	<string name="today_later">Позже</string>
+	<string name="today_all_done">Все приёмы выполнены</string>
+	<string name="today_next">Дальше: %1$s · %2$s</string>
+	<string name="dose_missed">Не отмечено</string>
+	<string name="section_summary">Сводка</string>
 	<string name="today_manual">Вне графика</string>
 	<string name="today_empty_title">На сегодня приёмов нет</string>
 	<string name="today_empty_text">Добавьте препарат и график приёма или отметьте приём вручную.</string>
@@ -202,15 +215,20 @@
 	<string name="medication_new">Новый препарат</string>
 	<string name="medication_edit">Препарат</string>
 	<string name="medication_form">Форма</string>
-	<string name="medication_strength">Дозировка в упаковке (например, 500 мг)</string>
-	<string name="medication_unit">Единица приёма (например, таб.)</string>
+	<string name="medication_strength">Дозировка</string>
+	<string name="medication_strength_hint">Например, 500 мг</string>
+	<string name="medication_unit">Единица приёма</string>
 	<string name="medication_stock">Остаток</string>
 	<string name="medication_stock_unit">Единица остатка</string>
-	<string name="medication_threshold">Порог низкого остатка</string>
-	<string name="medication_low_notify">Уведомлять о низком остатке</string>
+	<string name="medication_threshold">Напомнить при остатке</string>
+	<string name="medication_low_notify">Напомнить, когда заканчивается</string>
 	<string name="med_stock_none">Остаток не ведётся</string>
 	<string name="med_stock">Остаток: %1$s %2$s</string>
 	<string name="med_stock_days">Остаток: %1$s %2$s, хватит на %3$d дн.</string>
+	<string name="med_expired">Срок годности истёк %1$s</string>
+	<string name="med_expires">Годен до %1$s</string>
+	<string name="schedule_add_first">Назначить приём</string>
+	<string name="schedule_no_reminders">Без напоминаний</string>
 	<string name="med_low_stock">Остаток ниже порога — пора купить</string>
 	<string name="delete_medication_title">Удалить препарат «%1$s»?</string>
 	<string name="delete_medication_text">Графики этого препарата тоже будут удалены. Отметки приёма сохранятся.</string>
@@ -252,6 +270,7 @@
 	<string name="schedule_edit">График приёма</string>
 	<string name="schedule_medication">Препарат</string>
 	<string name="schedule_dosage">Доза</string>
+	<string name="schedule_dosage_one">На один приём</string>
 	<string name="schedule_dosage_unit">Единица дозы</string>
 	<string name="schedule_times">Время приёма</string>
 	<string name="schedule_time_add">Добавить время</string>
@@ -292,6 +311,10 @@
 	<string name="record_edit">Запись</string>
 	<string name="record_all_types">Все</string>
 	<string name="record_types">Виды записей</string>
+	<string name="record_types_short">Виды</string>
+	<string name="records_setup_title">Что будете записывать?</string>
+	<string name="records_setup_text">Включите вес, давление, пульс или создайте свой вид — например «Сахар в крови».</string>
+	<string name="records_setup_action">Выбрать виды</string>
 	<string name="record_type_new">Новый вид</string>
 	<string name="record_type_edit">Вид записи</string>
 	<string name="record_type_name">Название вида</string>
@@ -338,7 +361,20 @@
 	<string name="error_min_max">Минимум должен быть меньше максимума</string>
 	<string name="error_scale">Шкала: целые границы, минимум меньше максимума, не больше 10 значений</string>
 	<string name="labs_title">Анализы</string>
-	<string name="labs_add_panel">Новый набор анализов</string>
+	<string name="labs_add_panel">Новые анализы</string>
+	<plurals name="labs_values_count">
+		<item quantity="one">%1$d показатель</item>
+		<item quantity="few">%1$d показателя</item>
+		<item quantity="many">%1$d показателей</item>
+		<item quantity="other">%1$d показателя</item>
+	</plurals>
+	<plurals name="labs_outside_count">
+		<item quantity="one">%1$d вне нормы</item>
+		<item quantity="few">%1$d вне нормы</item>
+		<item quantity="many">%1$d вне нормы</item>
+		<item quantity="other">%1$d вне нормы</item>
+	</plurals>
+	<string name="labs_save_more">Ещё</string>
 	<string name="labs_empty_title">Анализов пока нет</string>
 	<string name="labs_empty_text">Добавьте набор: дату, лабораторию и значения параметров. Потом здесь появятся тренды.</string>
 	<string name="labs_panels_title">Наборы</string>
@@ -390,5 +426,9 @@
 	<string name="summary_pending">Без отметки</string>
 	<string name="summary_by_day">По дням</string>
 	<string name="summary_empty_title">Приёмов нет</string>
-	<string name="summary_empty">За этот период по графикам приёмов нет</string>
+	<string name="summary_empty">За этот период нет приёмов по графику и записей</string>
+	<string name="summary_days">%1$d дн.</string>
+	<string name="summary_taken_of">Принято %1$d из %2$d</string>
+	<string name="summary_missed_count">Пропусков: %1$d</string>
+	<string name="summary_records_count">Записей: %1$d</string>
 </resources>

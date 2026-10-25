@@ -2,6 +2,13 @@
 
 package com.example.openhealth.ui.common
 
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +56,8 @@ fun EditSheet(
 	onDismiss: () -> Unit,
 	onSave: () -> Unit,
 	dirty: Boolean = false,
+	/** Дополнительная кнопка слева, например «Ещё» — сохранить и сразу ввести следующее. */
+	extraAction: Pair<String, () -> Unit>? = null,
 	content: @Composable () -> Unit,
 ) {
 	var confirmDiscard by remember { mutableStateOf(false) }
@@ -73,6 +82,9 @@ fun EditSheet(
 				content()
 			}
 			Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+				extraAction?.let { (label, action) ->
+					TextButton(shapes = ButtonDefaults.shapes(), onClick = action, enabled = saveEnabled) { OneLine(label) }
+				}
 				Spacer(Modifier.weight(1f))
 				TextButton(shapes = ButtonDefaults.shapes(), onClick = requestClose) { OneLine(stringResource(R.string.cancel)) }
 				Spacer(Modifier.width(8.dp))
@@ -107,6 +119,8 @@ private fun OneLine(text: String) = Text(text, maxLines = 1, softWrap = false)
 @Composable
 fun NameSheet(title: String, initial: String, saveLabel: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
 	var name by remember { mutableStateOf(initial) }
+	val focus = remember { FocusRequester() }
+	LaunchedEffect(Unit) { focus.requestFocus() }
 	EditSheet(
 		title = title,
 		saveLabel = saveLabel,
@@ -120,7 +134,9 @@ fun NameSheet(title: String, initial: String, saveLabel: String, onDismiss: () -
 			onValueChange = { name = it },
 			singleLine = true,
 			label = { Text(stringResource(R.string.name)) },
-			modifier = Modifier.fillMaxWidth(),
+			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+			keyboardActions = KeyboardActions(onDone = { if (name.isNotBlank()) onSave(name.trim()) }),
+			modifier = Modifier.fillMaxWidth().focusRequester(focus),
 		)
 	}
 }

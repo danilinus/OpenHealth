@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import com.example.openhealth.data.AppSettings
 import com.example.openhealth.reminders.DeepLinks
 import com.example.openhealth.ui.AppNavigation
 import com.example.openhealth.ui.theme.OpenHealthTheme
@@ -18,9 +17,12 @@ class MainActivity : ComponentActivity() {
 		enableEdgeToEdge()
 		handleDeepLink(intent)
 		setContent {
-			val settings by app.settings.settings.collectAsState(initial = AppSettings())
-			OpenHealthTheme(settings) {
-				AppNavigation()
+			// Пока настройки не прочитаны, ничего не рисуем: иначе первый кадр мигнул бы темой по умолчанию
+			val settings by app.settings.settings.collectAsState(initial = null)
+			settings?.let { loaded ->
+				OpenHealthTheme(loaded) {
+					AppNavigation()
+				}
 			}
 		}
 	}

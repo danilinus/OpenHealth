@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -26,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.LabPanel
+import com.example.openhealth.domain.LabTrends
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.EditSheet
@@ -94,17 +98,26 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 
 /**
  * Лист значения параметра: название, результат, единица и границы референса (необязательные).
- * Для нового значения сверху предлагаются параметры, которые уже вводились.
+ * Для нового значения сверху — параметры, которые уже вводились: выбор подставляет их единицу и норму.
+ * «Ещё» сохраняет значение и сразу открывает следующее для того же набора.
  */
 @Composable
 internal fun ValueEditSheet(
 	panelId: String,
 	initial: LabValue?,
-	knownNames: List<String>,
+	knownValues: List<LabValue>,
 	onDismiss: () -> Unit,
-	onSave: (LabValue) -> Unit,
+	/** Сохранить значение; `more` — сразу открыть ввод следующего значения этого набора. */
+	onSave: (LabValue, more: Boolean) -> Unit,
 ) {
+	val knownNames = remember(knownValues) { LabTrends.parameterNames(knownValues) }
+	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
+	val lastByName = remember(knownValues) {
+		knownValues.sortedBy { it.updatedAt }.associateBy { it.parameterName.trim().lowercase() }
+	}
 	var name by remember { mutableStateOf(initial?.parameterName.orEmpty()) }
+	val nameFocus = remember { FocusRequester() }
+	LaunchedEffect(Unit) { if (initial == null) nameFocus.requestFocus() }
 	var value by remember { mutableStateOf(initial?.value?.let { formatAmount(it) }.orEmpty()) }
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
@@ -117,34 +130,46 @@ internal fun ValueEditSheet(
 	val maxOk = refMax.isBlank() || parsedMax != null
 	val orderOk = parsedMin == null || parsedMax == null || parsedMin <= parsedMax
 
+	fun build(): LabValue? {
+		val result = parsedValue ?: return null
+		val now = System.currentTimeMillis()
+		return LabValue(
+			id = initial?.id ?: UUID.randomUUID().toString(),
+			panelId = panelId,
+			parameterName = name.trim(),
+			value = result,
+			unit = unit.trim(),
+			refMin = parsedMin,
+			refMax = parsedMax,
+			createdAt = initial?.createdAt ?: now,
+			updatedAt = now,
+		)
+	}
+
+	fun pick(known: String) {
+		name = known
+		lastByName[known.trim().lowercase()]?.let { last ->
+			if (unit.isBlank()) unit = last.unit
+			if (refMin.isBlank()) refMin = formatAmount(last.refMin)
+			if (refMax.isBlank()) refMax = formatAmount(last.refMax)
+		}
+	}
+
 	EditSheet(
 		title = stringResource(if (initial == null) R.string.labs_value_new else R.string.labs_value_edit),
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = name.isNotBlank() && parsedValue != null && minOk && maxOk && orderOk,
 		onDismiss = onDismiss,
-		onSave = {
-			val result = parsedValue ?: return@EditSheet
-			val now = System.currentTimeMillis()
-			onSave(
-				LabValue(
-					id = initial?.id ?: UUID.randomUUID().toString(),
-					panelId = panelId,
-					parameterName = name.trim(),
-					value = result,
-					unit = unit.trim(),
-					refMin = parsedMin,
-					refMax = parsedMax,
-					createdAt = initial?.createdAt ?: now,
-					updatedAt = now,
-				),
-			)
-		},
+		onSave = { build()?.let { onSave(it, false) } },
 		dirty = rememberDirty(name, value, unit, refMin, refMax),
+		extraAction = if (initial != null) null else stringResource(R.string.labs_save_more) to { build()?.let { onSave(it, true) } },
 	) {
-		if (initial == null && knownNames.isNotEmpty()) {
+		val typed = name.trim().lowercase()
+		val suggestions = knownNames.filter { typed.isEmpty() || (it.lowercase().contains(typed) && it.lowercase() != typed) }
+		if (initial == null && suggestions.isNotEmpty()) {
 			Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-				knownNames.forEach { known ->
-					SuggestionChip(onClick = { name = known }, label = { Text(known) })
+				suggestions.forEach { known ->
+					SuggestionChip(onClick = { pick(known) }, label = { Text(known) })
 					Spacer(Modifier.width(8.dp))
 				}
 			}
@@ -154,7 +179,7 @@ internal fun ValueEditSheet(
 			onValueChange = { name = it },
 			singleLine = true,
 			label = { Text(stringResource(R.string.labs_param)) },
-			modifier = Modifier.fillMaxWidth(),
+			modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
 		)
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			OutlinedTextField(

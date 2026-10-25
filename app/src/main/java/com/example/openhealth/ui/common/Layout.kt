@@ -116,6 +116,11 @@ class FabVisibility {
 	var visible by mutableStateOf(true)
 		private set
 
+	/** Вернуть кнопку: например, при смене раздела, где список короткий и прокрутить вверх нечем. */
+	fun show() {
+		visible = true
+	}
+
 	val connection = object : NestedScrollConnection {
 		override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
 			if (available.y < -12f) visible = false else if (available.y > 12f) visible = true

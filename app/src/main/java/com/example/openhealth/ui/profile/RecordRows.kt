@@ -1,0 +1,115 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.openhealth.ui.profile
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bloodtype
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Medication
+import androidx.compose.material.icons.filled.Mood
+import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Scale
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.openhealth.R
+import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.FieldKind
+import com.example.openhealth.domain.RecordEntry
+import com.example.openhealth.domain.RecordField
+import com.example.openhealth.domain.RecordType
+import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.MenuAction
+import com.example.openhealth.ui.common.RowActions
+import com.example.openhealth.ui.common.formatTime
+import com.example.openhealth.ui.common.rememberHaptics
+import com.example.openhealth.ui.common.rowColors
+import com.example.openhealth.ui.common.toLocalDateTime
+
+/** Строка записи дня: значения крупно, ниже вид и время; касание — правка, удержание или ⋮ — меню. */
+@Composable
+internal fun RecordRow(
+	record: RecordEntry,
+	type: RecordType?,
+	index: Int,
+	count: Int,
+	onEdit: (RecordEntry) -> Unit,
+	onDelete: (RecordEntry) -> Unit,
+	modifier: Modifier,
+) {
+	val haptics = rememberHaptics()
+	var menu by remember { mutableStateOf(false) }
+	val yes = stringResource(R.string.yes)
+	val no = stringResource(R.string.no)
+	val time = formatTime(record.recordedAt.toLocalDateTime().toLocalTime())
+	val values = type?.let { formatRecordValues(it.fields, record.values, yes, no) }.orEmpty()
+	SegmentedListItem(
+		onClick = { onEdit(record) },
+		onLongClick = { haptics.longPress(); menu = true },
+		onLongClickLabel = stringResource(R.string.actions),
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		modifier = modifier,
+		leadingContent = { ItemIcon(recordIcon(type)) },
+		supportingContent = {
+			Column {
+				Text(
+					listOfNotNull(type?.name, time).joinToString(" · "),
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				if (record.note.isNotBlank()) Text(record.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
+			}
+		},
+		trailingContent = {
+			RowActions(
+				groups = listOf(
+					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit) { onEdit(record) }),
+					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { onDelete(record) }),
+				),
+				open = menu,
+				onOpenChange = { menu = it },
+			)
+		},
+	) {
+		Text(values.ifBlank { type?.name.orEmpty() }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2)
+	}
+}
+
+/** Значения записи одной строкой: «72 кг», «Да», «4», текст как есть. Поля без значения пропускаются. */
+internal fun formatRecordValues(fields: List<RecordField>, values: Map<String, String>, yes: String, no: String): String =
+	fields.mapNotNull { field ->
+		val raw = values[field.key]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+		when (field.kind) {
+			FieldKind.BOOLEAN -> if (raw == "true") yes else no
+			FieldKind.NUMBER -> listOfNotNull(raw, field.unit).joinToString(" ")
+			FieldKind.SCALE, FieldKind.TEXT -> raw
+		}
+	}.joinToString(" · ")
+
+/** Значок вида: встроенные — свой, пользовательские — общий. */
+internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey) {
+	BuiltinRecordType.WEIGHT -> Icons.Default.Scale
+	BuiltinRecordType.BLOOD_PRESSURE -> Icons.Default.Bloodtype
+	BuiltinRecordType.PULSE -> Icons.Default.MonitorHeart
+	BuiltinRecordType.MOOD -> Icons.Default.Mood
+	BuiltinRecordType.EXERCISE -> Icons.Default.FitnessCenter
+	BuiltinRecordType.MEDICATION_INTAKE -> Icons.Default.Medication
+	null -> Icons.Default.EditNote
+}

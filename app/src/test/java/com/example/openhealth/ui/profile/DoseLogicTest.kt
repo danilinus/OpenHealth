@@ -102,4 +102,47 @@ class DoseLogicTest {
 		assertTrue(DoseLogic.sameAmount(null, null))
 		assertFalse(DoseLogic.sameAmount(null, BigDecimal.ONE))
 	}
+
+	private val cutoff = LocalTime.of(5, 0)
+	private fun at(hour: Int, minute: Int = 0, plusDays: Long = 0) = day.plusDays(plusDays).atTime(hour, minute)
+
+	@Test
+	fun futureDoseIsUpcomingNotMissed() {
+		assertEquals(DoseState.UPCOMING, DoseLogic.state(null, at(20), at(10), cutoff, zone))
+	}
+
+	@Test
+	fun pastDoseBeforeCutoffIsDue() {
+		assertEquals(DoseState.DUE, DoseLogic.state(null, at(8), at(10), cutoff, zone))
+		// после полуночи вчерашний вечерний приём ещё можно принять
+		assertEquals(DoseState.DUE, DoseLogic.state(null, at(20), at(2, plusDays = 1), cutoff, zone))
+	}
+
+	@Test
+	fun doseWithoutMarkAfterCutoffIsMissed() {
+		assertEquals(DoseState.MISSED, DoseLogic.state(null, at(20), at(5, plusDays = 1), cutoff, zone))
+		val planned = DoseEvent(id = "e", medicationId = "m1", takenAt = 0, status = DoseStatus.PLANNED)
+		assertEquals(DoseState.MISSED, DoseLogic.state(planned, at(20), at(6, plusDays = 1), cutoff, zone))
+	}
+
+	@Test
+	fun snoozedUntilLaterIsSnoozedThenDue() {
+		val until = at(11).atZone(zone).toInstant().toEpochMilli()
+		val snoozed = DoseEvent(id = "e", medicationId = "m1", takenAt = 0, status = DoseStatus.SNOOZED, snoozedUntil = until)
+		assertEquals(DoseState.SNOOZED, DoseLogic.state(snoozed, at(8), at(10), cutoff, zone))
+		assertEquals(DoseState.DUE, DoseLogic.state(snoozed, at(8), at(11, 1), cutoff, zone))
+	}
+
+	@Test
+	fun marksWin() {
+		assertEquals(DoseState.TAKEN, DoseLogic.state(taken("2"), at(20), at(10), cutoff, zone))
+		val skipped = taken(null).copy(status = DoseStatus.SKIPPED)
+		assertEquals(DoseState.SKIPPED, DoseLogic.state(skipped, at(8), at(10), cutoff, zone))
+	}
+
+	@Test
+	fun logicalDayBeforeCutoffIsYesterday() {
+		assertEquals(day, DoseLogic.logicalDay(at(2, plusDays = 1), cutoff))
+		assertEquals(day.plusDays(1), DoseLogic.logicalDay(at(5, plusDays = 1), cutoff))
+	}
 }

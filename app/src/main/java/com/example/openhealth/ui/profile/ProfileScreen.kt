@@ -110,12 +110,10 @@ import kotlinx.coroutines.launch
 
 /** Разделы профиля: вкладки нижней панели, а не маршруты (docs/ARCHITECTURE.md). */
 enum class ProfileSection(@StringRes val title: Int, val icon: ImageVector) {
-	TODAY(R.string.section_today, Icons.Filled.Today),
+	TODAY(R.string.section_diary, Icons.Filled.Today),
 	MEDICATIONS(R.string.section_medications, Icons.Filled.Medication),
-	SCHEDULES(R.string.section_schedules, Icons.Filled.Schedule),
-	RECORDS(R.string.section_records, Icons.Filled.MonitorHeart),
 	LABS(R.string.labs_title, ActionIcons.analysis),
-	SUMMARY(R.string.summary_title, ActionIcons.chart),
+	SUMMARY(R.string.section_summary, ActionIcons.chart),
 }
 
 /**
@@ -147,9 +145,6 @@ fun ProfileScreen(
 	/** Переход из уведомления в этот профиль; `null` — обычное открытие. */
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
-	/** Открыть экраны анализов и сводки этого профиля. */
-	onOpenLabs: () -> Unit = {},
-	onOpenSummary: () -> Unit = {},
 ) {
 	val registry = LocalContext.current.app.registry
 	val repository = remember(profileId) { registry.repository(profileId) }
@@ -163,14 +158,14 @@ fun ProfileScreen(
 	val medicationsOrNull by vm.medications.collectAsState()
 	val schedulesOrNull by vm.schedules.collectAsState()
 	val typesOrNull by vm.recordTypes.collectAsState()
-	val recordsOrNull by vm.records.collectAsState()
-	val dosesOrNull by vm.doses.collectAsState()
-	val allRecordsOrNull by vm.allRecords.collectAsState()
+	val dayRecords by vm.dayRecords.collectAsState()
+	val selectedDay by vm.selectedDay.collectAsState()
 	val nightThresholdOrNull by vm.nightThreshold.collectAsState()
-	val recordFilter by vm.recordFilter.collectAsState()
 	val plan by vm.plan.collectAsState()
-	val manual by vm.manualToday.collectAsState()
+	val manual by vm.manualDoses.collectAsState()
 	val dueRecords by vm.dueRecordTypes.collectAsState()
+	val now by vm.now.collectAsState()
+	val today by vm.today.collectAsState()
 	val visibleOrNull by vm.visibleTabs.collectAsState()
 	val appSettings by LocalContext.current.app.settings.settings.collectAsState(initial = AppSettings())
 	// Вкладки: свой порядок профиля, если он задан; иначе общий из настроек
@@ -188,17 +183,20 @@ fun ProfileScreen(
 
 	var sectionName by rememberSaveable { mutableStateOf(ProfileSection.TODAY.name) }
 	val current = visible.firstOrNull { it.name == sectionName } ?: visible.first()
-	// Анализы и сводка выводят собственную верхнюю панель: профильную здесь не показываем
-	val hideTopBar = current == ProfileSection.LABS || current == ProfileSection.SUMMARY
 	var sheet by remember { mutableStateOf<Sheet?>(null) }
-	var introAsked by rememberSaveable { mutableStateOf(false) }
+	// Новый набор анализов открывает кнопка «+» профиля, а сам лист живёт в разделе анализов
+	var creatingLabPanel by remember { mutableStateOf(false) }
 	val context = LocalContext.current
 	LaunchedEffect(profileId) { registry.markOpened(profileId) }
 	// Переход из уведомления: «Сегодня» для приёма, лист ввода значения для записи (ждём загрузки видов)
 	LaunchedEffect(deepLink, typesOrNull) {
 		val link = deepLink ?: return@LaunchedEffect
 		when (link.target) {
-			DeepLink.Target.DOSE -> sectionName = if (ProfileSection.TODAY in visible) ProfileSection.TODAY.name else visible.first().name
+			DeepLink.Target.DOSE -> {
+				sectionName = if (ProfileSection.TODAY in visible) ProfileSection.TODAY.name else visible.first().name
+				// уведомление — о сегодняшних приёмах: «Дневник» возвращается на сегодня
+				today?.let { vm.selectDay(it) }
+			}
 			DeepLink.Target.RECORD -> {
 				if (typesOrNull == null) return@LaunchedEffect
 				val type = typesOrNull?.firstOrNull { it.id == link.typeId }
@@ -207,17 +205,11 @@ fun ProfileScreen(
 		}
 		onDeepLinkHandled()
 	}
-	// Первый вход в профиль без видов записей: предлагаем выбрать, что вести
-	LaunchedEffect(typesOrNull) {
-		if (typesOrNull?.isEmpty() == true && !introAsked) {
-			introAsked = true
-			sheet = Sheet.RecordTypeList
-		}
-	}
 	var fabExpanded by rememberSaveable { mutableStateOf(false) }
 	// Нижний отступ содержимого (с нижней панелью): по нему ставится «+», который вынесен поверх панелей
 	var fabBottom by remember { mutableStateOf(0.dp) }
 	val fab = rememberFabVisibility()
+	LaunchedEffect(current) { fab.show() }
 	val haptics = rememberHaptics()
 	val snackbar = remember { SnackbarHostState() }
 	val scope = rememberCoroutineScope()
@@ -280,7 +272,6 @@ fun ProfileScreen(
 			modifier = Modifier.weight(1f).nestedScroll(scrollBehavior.nestedScrollConnection),
 			topBar = {
 				val title = profile?.name.orEmpty()
-				if (hideTopBar) Unit else
 				if (short) {
 					TopAppBar(title = { Text(title) }, navigationIcon = { BackButton(onBack) })
 				} else {
@@ -328,6 +319,15 @@ fun ProfileScreen(
 					when (tab) {
 						ProfileSection.TODAY -> TodayTab(
 							nightThreshold = nightThresholdOrNull,
+							now = now,
+							day = selectedDay,
+							today = today,
+							onSelectDay = { vm.selectDay(it) },
+							records = dayRecords,
+							recordTypes = typesById,
+							onEditRecord = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
+							onDeleteRecord = { deleteRecord(it) },
+							onManageTypes = { sheet = Sheet.RecordTypeList },
 							plan = plan,
 							manual = manual,
 							medications = medicationById,
@@ -345,44 +345,18 @@ fun ProfileScreen(
 							padding = padding,
 							onAdd = { sheet = Sheet.MedicationEdit(null) },
 							onEdit = { sheet = Sheet.MedicationEdit(it) },
-							onAddSchedule = { sheet = Sheet.ScheduleEdit(null) },
+							onAddSchedule = { sheet = Sheet.ScheduleEdit(null, it?.id) },
 							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
 							onDeleteSchedule = { deleteSchedule(it) },
 							onDelete = { vm.deleteMedication(it.id) },
 						)
-						ProfileSection.SCHEDULES -> SchedulesTab(
-							schedules = schedulesOrNull,
-							medications = medicationById,
+						ProfileSection.LABS -> LabsScreen(
+							repository = repository,
 							padding = padding,
-							onAdd = { sheet = Sheet.ScheduleEdit(null) },
-							onEdit = { sheet = Sheet.ScheduleEdit(it) },
-							onDelete = { deleteSchedule(it) },
+							creatingPanel = creatingLabPanel,
+							onCreatingPanelChange = { creatingLabPanel = it },
 						)
-						ProfileSection.LABS -> Box(Modifier.padding(bottom = padding.calculateBottomPadding())) {
-							LabsScreen(repository = repository, onBack = { sectionName = ProfileSection.TODAY.name })
-						}
-						ProfileSection.SUMMARY -> Box(Modifier.padding(bottom = padding.calculateBottomPadding())) {
-							SummaryScreen(repository = repository, onBack = { sectionName = ProfileSection.TODAY.name })
-						}
-						ProfileSection.RECORDS -> RecordsTab(
-							types = activeTypesOrNull,
-							typesById = typesById,
-							records = recordsOrNull,
-							doses = dosesOrNull,
-							plan = plan,
-							medications = medicationById,
-							filter = recordFilter,
-							padding = padding,
-							onFilter = { vm.filterRecords(it) },
-							onAdd = { openRecord(typesById[recordFilter]?.takeIf { it.active }) },
-							onEdit = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
-							onDelete = { deleteRecord(it) },
-							onManageTypes = { sheet = Sheet.RecordTypeList },
-							allRecords = allRecordsOrNull,
-							onMark = { dose, status -> mark(dose, status) },
-							onEditDose = { sheet = Sheet.DoseEdit(it) },
-							onDeleteDose = { deleteDose(it) },
-						)
+						ProfileSection.SUMMARY -> SummaryScreen(repository = repository, padding = padding)
 					}
 				}
 			}
@@ -409,9 +383,10 @@ fun ProfileScreen(
 			expanded = fabExpanded,
 			onExpandedChange = { fabExpanded = it },
 			onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
-			onRecord = { fabExpanded = false; openRecord(typesById[recordFilter]?.takeIf { it.active }) },
+			onRecord = { fabExpanded = false; openRecord(null) },
 			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null) },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
+			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
 		)
 	}
 
@@ -506,8 +481,8 @@ fun ProfileScreen(
 
 
 /**
- * Кнопка «+». На «Сегодня» — одно действие «Добавить запись». В «Записях» — запись и отметка приёма вне графика.
- * На «Препаратах» и «Графиках» — одно действие без меню. Прячется при прокрутке вниз.
+ * Кнопка «+». В «Дневнике» — меню: отметка приёма вне графика и запись. На «Препаратах» и «Анализах» —
+ * одно действие без меню. Прячется при прокрутке вниз.
  */
 @Composable
 private fun ProfileFab(
@@ -519,6 +494,7 @@ private fun ProfileFab(
 	onRecord: () -> Unit,
 	onDose: () -> Unit,
 	onSchedule: () -> Unit,
+	onLabPanel: () -> Unit,
 ) {
 	val haptics = rememberHaptics()
 	BackHandler(enabled = expanded) { onExpandedChange(false) }
@@ -527,12 +503,11 @@ private fun ProfileFab(
 	val recordAction = Triple(stringResource(R.string.fab_add_record), Icons.Filled.EditNote, onRecord)
 	val doseAction = Triple(stringResource(R.string.fab_dose), Icons.Filled.Check, onDose)
 	val actions = when (section) {
-		ProfileSection.TODAY -> listOf(recordAction)
-		ProfileSection.RECORDS -> listOf(recordAction, doseAction)
+		ProfileSection.TODAY -> listOf(doseAction, recordAction)
 		ProfileSection.MEDICATIONS -> listOf(Triple(stringResource(R.string.fab_add_medication), Icons.Filled.Medication, onMedication))
-		ProfileSection.SCHEDULES -> listOf(Triple(stringResource(R.string.fab_add_schedule), Icons.Filled.Schedule, onSchedule))
-		// Анализы и сводка добавляют записи в своих экранах: кнопки «+» здесь нет
-		ProfileSection.LABS, ProfileSection.SUMMARY -> emptyList()
+		ProfileSection.LABS -> listOf(Triple(stringResource(R.string.labs_add_panel), ActionIcons.analysis, onLabPanel))
+		// Сводка только показывает итоги
+		ProfileSection.SUMMARY -> emptyList()
 	}
 	if (actions.isEmpty()) return
 	if (actions.size == 1) {
@@ -585,13 +560,14 @@ private fun ProfileFab(
 	}
 }
 
-/** Раздел для вкладки из настроек. «Графики» объединены с «Препараты»: график живёт в разделе препаратов. */
+/** Раздел для вкладки из настроек. «Графики» объединены с «Препараты»: график живёт в карточке препарата. */
 fun ProfileTab.toSection(): ProfileSection = when (this) {
 	ProfileTab.TODAY -> ProfileSection.TODAY
 	ProfileTab.MEDICATIONS -> ProfileSection.MEDICATIONS
 	// «Графики» объединены с «Препараты»
 	ProfileTab.SCHEDULES -> ProfileSection.MEDICATIONS
-	ProfileTab.RECORDS -> ProfileSection.RECORDS
+	// «Записи» объединены с «Дневником»: записи показываются за выбранный день
+	ProfileTab.RECORDS -> ProfileSection.TODAY
 	ProfileTab.LABS -> ProfileSection.LABS
 	ProfileTab.SUMMARY -> ProfileSection.SUMMARY
 }

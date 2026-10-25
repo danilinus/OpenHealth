@@ -56,6 +56,8 @@ import com.example.openhealth.ui.common.NameSheet
 import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.common.listPadding
+import com.example.openhealth.ui.common.formatDate
+import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
 import kotlinx.coroutines.flow.SharingStarted
@@ -67,7 +69,8 @@ class ProfilesViewModel(private val registry: ProfileRegistry) : ViewModel() {
 	/** `null` — список ещё читается. */
 	val profiles = registry.profiles.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-	fun create(name: String) = viewModelScope.launch { registry.create(name) }
+	/** Создаёт профиль и передаёт его id в [onCreated] — экран сразу открывает новый профиль. */
+	fun create(name: String, onCreated: (String) -> Unit) = viewModelScope.launch { onCreated(registry.create(name)) }
 
 	fun rename(id: String, name: String) = viewModelScope.launch { registry.rename(id, name) }
 
@@ -76,7 +79,7 @@ class ProfilesViewModel(private val registry: ProfileRegistry) : ViewModel() {
 
 /** Список профилей: касание открывает профиль, удержание — меню «Переименовать» и «Удалить». */
 @Composable
-fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
+fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: (String) -> Unit = onOpen) {
 	val registry = LocalContext.current.app.registry
 	val vm: ProfilesViewModel = viewModel(factory = viewModelFactory { initializer { ProfilesViewModel(registry) } })
 	val profilesOrNull by vm.profiles.collectAsState()
@@ -146,7 +149,7 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
 			initial = "",
 			saveLabel = stringResource(R.string.create),
 			onDismiss = { creating = false },
-			onSave = { name -> vm.create(name); creating = false },
+			onSave = { name -> vm.create(name, onCreated); creating = false },
 		)
 	}
 	renaming?.let { profile ->
@@ -189,7 +192,10 @@ private fun ProfileRow(
 		colors = rowColors(),
 		modifier = modifier,
 		leadingContent = { ProfileAvatar(profile.name, profile.avatarPath, 48.dp) },
-		supportingContent = { Text(stringResource(R.string.storage_local)) },
+		supportingContent = {
+				val opened = profile.lastOpenedAt?.let { formatDate(it.toLocalDateTime().toLocalDate()) }
+				Text(if (opened != null) stringResource(R.string.profile_opened, opened) else stringResource(R.string.storage_local))
+			},
 		trailingContent = {
 			RowActions(
 				groups = listOf(

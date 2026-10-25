@@ -2,50 +2,52 @@
 
 package com.example.openhealth.ui.profile
 
+import java.time.temporal.ChronoUnit
+import com.example.openhealth.domain.RecordEntry
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.Role
-import com.example.openhealth.ui.theme.Motion
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Event
-import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,100 +56,129 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
-import com.example.openhealth.domain.MissedDoses
-import java.time.LocalDateTime
-import java.time.LocalTime
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.DoseAttribution
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordType
+import com.example.openhealth.domain.TimingNote
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
 import com.example.openhealth.ui.common.ItemIcon
 import com.example.openhealth.ui.common.LoadingPane
+import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.SectionHeader
-import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.formatTime
 import com.example.openhealth.ui.common.listPadding
 import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
 import com.example.openhealth.ui.common.toLocalDateTime
+import com.example.openhealth.ui.theme.Motion
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Приём вместе с его состоянием на текущую минуту. */
+private class DoseItem(val dose: PlannedDose, val state: DoseState) {
+	val key = "${dose.schedule.id}@${dose.plannedAt}"
+}
 
 /**
- * Вкладка «Сегодня»: прогресс дня, приёмы карточками с состоянием, выполненные — под переключателем,
- * записи, которые пора внести, и ручные отметки «выпил». Касание приёма открывает страницу приёма.
+ * Вкладка «Дневник»: сверху лента дат, ниже — выбранный день: приёмы по группам «Пора принять»,
+ * «Позже» и свёрнутые «Выполненные», отметки вне графика и записи дня (вес, давление…). Для сегодняшнего дня —
+ * ещё и записи, которые пора внести. Состояния считаются от [now] (раз в минуту), поэтому просрочка появляется сама.
+ * В будущие дни приём отметить нельзя — только посмотреть план.
  */
 @Composable
 fun TodayTab(
 	plan: List<PlannedDose>?,
 	manual: List<DoseEvent>?,
+	records: List<RecordEntry>?,
+	recordTypes: Map<String, RecordType>,
 	medications: Map<String, Medication>,
 	padding: PaddingValues,
+	now: LocalDateTime,
+	/** Выбранный день и логический «сегодня» (до ночного порога — ещё вчера). */
+	day: LocalDate?,
+	today: LocalDate?,
+	onSelectDay: (LocalDate) -> Unit,
 	onMark: (PlannedDose, DoseStatus?) -> Unit,
 	onOpenDose: (PlannedDose) -> Unit,
 	onEditDose: (DoseEvent) -> Unit,
 	onDeleteDose: (DoseEvent) -> Unit,
+	onEditRecord: (RecordEntry) -> Unit,
+	onDeleteRecord: (RecordEntry) -> Unit,
+	onManageTypes: () -> Unit,
 	/** Виды, по которым сегодня пора сделать запись (напоминания о записи). */
 	dueRecords: List<RecordType>? = null,
 	onRecordDue: (RecordType) -> Unit = {},
-	/** Ночной порог профиля: приём без отметки, просроченный по нему, показывается как пропущенный. */
+	/** Ночной порог профиля: приём без отметки после него считается пропущенным. */
 	nightThreshold: LocalTime? = null,
 ) {
+	if (plan == null || day == null || today == null || records == null) {
+		LoadingPane(padding)
+		return
+	}
 	val manualDoses = manual.orEmpty()
-	val due = dueRecords.orEmpty()
+	val due = if (day == today) dueRecords.orEmpty() else emptyList()
 	var showDone by rememberSaveable { mutableStateOf(false) }
-	when {
-		plan == null -> LoadingPane(padding)
-		plan.isEmpty() && manualDoses.isEmpty() && due.isEmpty() -> ContentWidth {
-			EmptyState(
-				icon = Icons.Default.Event,
-				title = stringResource(R.string.today_empty_title),
-				text = stringResource(R.string.today_empty_text),
-				modifier = Modifier.padding(padding),
-			)
-		}
-		else -> ContentWidth {
-
-			val done = plan.count { it.event?.status == DoseStatus.TAKEN || it.event?.status == DoseStatus.SKIPPED }
-			// Пропущенные (по порогу или отмеченные так) остаются в списке: их не «выполнили»
-			val visible = if (showDone) plan else plan.filter {
-					it.event == null || it.event.status == DoseStatus.MISSED || it.event.status == DoseStatus.SNOOZED
-				}
+	val cutoff = nightThreshold ?: DoseAttribution.DEFAULT_THRESHOLD
+	val canMark = !day.isAfter(today)
+	val items = remember(plan, now, cutoff) {
+		plan.map { DoseItem(it, DoseLogic.state(it.event, it.plannedAt.toLocalDateTime(), now, cutoff)) }
+	}
+	val active = items.filter { it.state == DoseState.DUE || it.state == DoseState.SNOOZED }
+	val later = items.filter { it.state == DoseState.UPCOMING }
+	val done = items.filter { !DoseLogic.isOpen(it.state) }
+	ContentWidth {
+		Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+			DateStrip(selected = day, today = today, onSelect = onSelectDay)
 			LazyColumn(
 				Modifier.fillMaxSize(),
-				contentPadding = listPadding(padding),
-				verticalArrangement = Arrangement.spacedBy(12.dp),
+				contentPadding = listPadding(PaddingValues(bottom = padding.calculateBottomPadding())),
+				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
+				if (items.isEmpty() && manualDoses.isEmpty() && records.isEmpty() && due.isEmpty()) {
+					item(key = "empty") {
+						EmptyState(
+							icon = Icons.Default.Event,
+							title = stringResource(if (day == today) R.string.today_empty_title else R.string.day_empty_title),
+							text = stringResource(if (day == today) R.string.today_empty_text else R.string.day_empty_text),
+						)
+					}
+				}
 				if (due.isNotEmpty()) {
 					item(key = "due") { SectionHeader(stringResource(R.string.today_records_due)) }
 					itemsIndexed(due, key = { _, type -> "due-${type.id}" }) { index, type ->
 						DueRecordRow(type, index, due.size, onRecordDue, Modifier.animateItem())
 					}
 				}
-				if (visible.isNotEmpty()) {
-					item(key = "planned") { SectionHeader(stringResource(R.string.today_planned)) }
-					itemsIndexed(visible, key = { _, dose -> "${dose.schedule.id}@${dose.plannedAt}" }) { _, dose ->
-						DoseCard(dose = dose, cutoff = nightThreshold ?: LocalTime.of(5, 0), onMark = onMark, onOpen = onOpenDose, modifier = Modifier.animateItem())
-					}
-				}
-				// Выполненные прячутся по умолчанию; переключатель — текстовой кнопкой внизу списка
-				if (done > 0) {
+				doseGroup(R.string.today_due_now, "active", active, canMark, onMark, onOpenDose)
+				doseGroup(if (day == today) R.string.today_later else R.string.today_planned, "later", later, canMark, onMark, onOpenDose)
+				if (done.isNotEmpty()) {
 					item(key = "done-toggle") {
-						TextButton(
-							onClick = { showDone = !showDone },
-							shapes = ButtonDefaults.shapes(),
-							modifier = Modifier.fillMaxWidth(),
-						) {
-							Text(stringResource(if (showDone) R.string.today_hide_done else R.string.today_show_done, done))
+						DoneToggle(count = done.size, open = showDone, onToggle = { showDone = !showDone }, modifier = Modifier.animateItem())
+					}
+					if (showDone) {
+						itemsIndexed(done, key = { _, item -> item.key }) { index, item ->
+							DoseCard(item, index, done.size, canMark, onMark, onOpenDose, Modifier.animateItem())
 						}
 					}
 				}
@@ -165,100 +196,243 @@ fun TodayTab(
 						)
 					}
 				}
+				if (records.isNotEmpty()) {
+					item(key = "records") {
+						SectionHeader(stringResource(R.string.section_records), action = stringResource(R.string.record_types_short) to onManageTypes)
+					}
+					itemsIndexed(records, key = { _, r -> "rec-${r.id}" }) { index, record ->
+						RecordRow(
+							record = record,
+							type = recordTypes[record.typeId],
+							index = index,
+							count = records.size,
+							onEdit = onEditRecord,
+							onDelete = onDeleteRecord,
+							modifier = Modifier.animateItem(),
+						)
+					}
+				}
 			}
 		}
 	}
 }
 
+/** Сколько дней назад и вперёд от сегодняшнего показывает лента дат. */
+private const val STRIP_DAYS_BACK = 365L
+private const val STRIP_DAYS_FORWARD = 60L
+
 /**
- * Карточка приёма. Не отмеченный приём после своего времени — «Пора принять» (красный). Если порог ночи прошёл
- * без отметки или приём отмечен как пропущенный — «Пропущено» (серый, с красным крестиком).
- * Круг справа отмечает «принял» только при нажатии на сам круг; касание карточки открывает страницу приёма.
+ * Лента дат: день недели и число в кружке. Выбранный день — заливка, сегодняшний — обводка. Над лентой — выбранная
+ * дата словами и кнопка «Сегодня», если выбран другой день. Лента прокручивается к выбранному дню.
+ */
+@Composable
+private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	val haptics = rememberHaptics()
+	val first = remember(today) { today.minusDays(STRIP_DAYS_BACK) }
+	val count = (STRIP_DAYS_BACK + STRIP_DAYS_FORWARD + 1).toInt()
+	val selectedIndex = ChronoUnit.DAYS.between(first, selected).toInt().coerceIn(0, count - 1)
+	val state = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
+	// Выбор дня вне видимой части (например, «Сегодня») прокручивает к нему
+	LaunchedEffect(selectedIndex) {
+		val visible = state.layoutInfo.visibleItemsInfo
+		if (visible.none { it.index == selectedIndex }) state.animateScrollToItem((selectedIndex - 3).coerceAtLeast(0))
+	}
+	val title = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
+		.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+	Column(Modifier.fillMaxWidth()) {
+		Row(
+			Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).height(40.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Text(title, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
+			if (selected != today) {
+				TextButton(onClick = { haptics.tick(); onSelect(today) }, shapes = ButtonDefaults.shapes()) {
+					Text(stringResource(R.string.day_today))
+				}
+			}
+		}
+		LazyRow(
+			state = state,
+			contentPadding = PaddingValues(horizontal = 12.dp),
+			horizontalArrangement = Arrangement.spacedBy(4.dp),
+			modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+		) {
+			items(count, key = { it }) { index ->
+				val date = first.plusDays(index.toLong())
+				val isSelected = date == selected
+				val isToday = date == today
+				Column(
+					Modifier
+						.width(48.dp)
+						.clip(MaterialTheme.shapes.large)
+						.clickable { haptics.tick(); onSelect(date) }
+						.padding(vertical = 6.dp),
+					horizontalAlignment = Alignment.CenterHorizontally,
+					verticalArrangement = Arrangement.spacedBy(4.dp),
+				) {
+					Text(
+						date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+						style = MaterialTheme.typography.labelMedium,
+						color = if (isSelected || isToday) colors.primary else colors.onSurfaceVariant,
+					)
+					Box(
+						Modifier
+							.size(38.dp)
+							.clip(CircleShape)
+							.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
+							.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+						contentAlignment = Alignment.Center,
+					) {
+						Text(
+							date.dayOfMonth.toString(),
+							style = MaterialTheme.typography.titleMedium,
+							color = when {
+								isSelected -> colors.onPrimary
+								date.isAfter(today) -> colors.onSurfaceVariant
+								else -> colors.onSurface
+							},
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
+/** Группа карточек с заголовком; пустая группа не показывается. */
+private fun LazyListScope.doseGroup(
+	title: Int,
+	key: String,
+	items: List<DoseItem>,
+	canMark: Boolean,
+	onMark: (PlannedDose, DoseStatus?) -> Unit,
+	onOpen: (PlannedDose) -> Unit,
+) {
+	if (items.isEmpty()) return
+	item(key = "group-$key") { SectionHeader(stringResource(title), modifier = Modifier.animateItem()) }
+	itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+		DoseCard(item, index, items.size, canMark, onMark, onOpen, Modifier.animateItem())
+	}
+}
+
+/** Переключатель «Выполненные · N»: свёрнут по умолчанию, чтобы список дня был коротким. */
+@Composable
+private fun DoneToggle(count: Int, open: Boolean, onToggle: () -> Unit, modifier: Modifier) {
+	Row(
+		modifier
+			.fillMaxWidth()
+			.padding(top = 8.dp)
+			.clip(MaterialTheme.shapes.large)
+			.clickable(onClick = onToggle)
+			.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Text(
+			stringResource(R.string.today_show_done, count),
+			style = MaterialTheme.typography.titleMediumEmphasized,
+			color = MaterialTheme.colorScheme.primary,
+			modifier = Modifier.weight(1f),
+		)
+		Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+	}
+}
+
+/**
+ * Карточка приёма. «Пора принять» выделена контейнером ошибки, отложенный и предстоящий — спокойные.
+ * Круг справа отмечает «принял» (повторное касание снимает отметку); касание карточки открывает страницу приёма.
  */
 @Composable
 private fun DoseCard(
-	dose: PlannedDose,
-	cutoff: LocalTime,
+	item: DoseItem,
+	index: Int,
+	count: Int,
+	canMark: Boolean,
 	onMark: (PlannedDose, DoseStatus?) -> Unit,
 	onOpen: (PlannedDose) -> Unit,
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val status = dose.event?.status
-	val now = LocalDateTime.now()
-	val planned = dose.plannedAt.toLocalDateTime()
-	val missed = status == DoseStatus.MISSED || (status == null && !MissedDoses.isPending(planned, now, cutoff))
-	val overdue = status == null && !missed && System.currentTimeMillis() >= dose.plannedAt
-	// Отложенный приём показывает отложенное время, остальные — плановое
-		val snoozedUntil = dose.event?.snoozedUntil.takeIf { status == DoseStatus.SNOOZED }
-		val time = formatTime(DoseActions.displayAt(dose.plannedAt, snoozedUntil).toLocalDateTime().toLocalTime())
-	val dosage = listOf(formatAmount(dose.schedule.dosage), stringResource(doseUnitRes(dose.schedule.dosageUnit))).joinToString(" ")
-	val stateText = when {
-		status == DoseStatus.TAKEN -> stringResource(R.string.dose_taken, formatTime(dose.event!!.takenAt.toLocalDateTime().toLocalTime()))
-		// Нейтральный цвет: отсрочка — не просрочка
-			status == DoseStatus.SNOOZED -> stringResource(R.string.dose_snoozed_until, time)
-			missed -> stringResource(R.string.dose_skipped)
-		overdue -> stringResource(R.string.dose_due)
-		status == DoseStatus.SKIPPED -> stringResource(R.string.dose_skipped)
-		else -> stringResource(R.string.dose_pending)
+	val dose = item.dose
+	val state = item.state
+	val snoozedUntil = dose.event?.snoozedUntil.takeIf { state == DoseState.SNOOZED }
+	val time = formatTime(DoseActions.displayAt(dose.plannedAt, snoozedUntil).toLocalDateTime().toLocalTime())
+	val amount = dose.event?.dosage?.takeIf { state == DoseState.TAKEN } ?: dose.schedule.dosage
+	val dosage = "${formatAmount(amount)} ${stringResource(doseUnitRes(dose.schedule.dosageUnit))}"
+	val timing = dose.schedule.timingNote.takeIf { it != TimingNote.BY_TIME }?.let {
+		if (it == TimingNote.OTHER) dose.schedule.note.takeIf { n -> n.isNotBlank() } else stringResource(timingLabel(it))
 	}
-	val container = when {
-		overdue -> colors.errorContainer
-		missed -> colors.surfaceVariant
+	val stateText = when (state) {
+		DoseState.TAKEN -> stringResource(R.string.dose_taken, formatTime(dose.event!!.takenAt.toLocalDateTime().toLocalTime()))
+		DoseState.SNOOZED -> stringResource(R.string.dose_snoozed_until, time)
+		DoseState.SKIPPED -> stringResource(R.string.dose_skipped)
+		DoseState.MISSED -> stringResource(R.string.dose_missed)
+		DoseState.DUE -> stringResource(R.string.dose_due)
+		DoseState.UPCOMING -> null
+	}
+	val container = when (state) {
+		DoseState.DUE -> colors.errorContainer
 		else -> colors.surfaceContainer
 	}
-	val secondary = if (overdue) colors.onErrorContainer else colors.onSurfaceVariant
-	val stateColor = when {
-		status == DoseStatus.TAKEN -> colors.primary
-		missed || status == DoseStatus.SKIPPED -> colors.error
-		overdue -> colors.onErrorContainer
+	val content = if (state == DoseState.DUE) colors.onErrorContainer else colors.onSurface
+	val secondary = if (state == DoseState.DUE) colors.onErrorContainer else colors.onSurfaceVariant
+	val stateColor = when (state) {
+		DoseState.TAKEN -> colors.primary
+		DoseState.SKIPPED, DoseState.MISSED -> colors.error
+		DoseState.DUE -> colors.onErrorContainer
 		else -> colors.onSurfaceVariant
 	}
-	Surface(
-		onClick = { onOpen(dose) },
-		shape = MaterialTheme.shapes.extraLarge,
-		color = container,
-		modifier = modifier.fillMaxWidth(),
-	) {
-		Row(
-			Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.spacedBy(14.dp),
-		) {
-			ItemIcon(formIcon(dose.medication.form), Modifier.size(48.dp))
-			Column(Modifier.weight(1f)) {
+	val faded = state == DoseState.TAKEN || state == DoseState.SKIPPED || state == DoseState.MISSED
+	SegmentedListItem(
+		onClick = { if (canMark) onOpen(dose) },
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = ListItemDefaults.segmentedColors(containerColor = container),
+		modifier = modifier,
+		leadingContent = { MedicationIcon(dose.medication, Modifier.graphicsLayer { alpha = if (faded) 0.6f else 1f }) },
+		supportingContent = {
+			Column {
 				Text(
-					dose.medication.name,
-					style = MaterialTheme.typography.titleMediumEmphasized,
-					color = if (overdue) colors.onErrorContainer else colors.onSurface,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
-				)
-				Text(
-					listOf(time, dosage).filter { it.isNotBlank() }.joinToString(" · "),
-					style = MaterialTheme.typography.bodySmall,
+					listOfNotNull(time, dosage, timing).joinToString(" · "),
+					style = MaterialTheme.typography.bodyMedium,
 					color = secondary,
 					maxLines = 1,
 					overflow = TextOverflow.Ellipsis,
 				)
-				Text(stateText, style = MaterialTheme.typography.labelLarge, color = stateColor)
+				if (stateText != null) Text(stateText, style = MaterialTheme.typography.labelLarge, color = stateColor)
 			}
-			val checkStatus = if (missed && status == null) DoseStatus.SKIPPED else status
-			DoseCheckbox(status = checkStatus, onClick = { onMark(dose, if (status == DoseStatus.TAKEN) null else DoseStatus.TAKEN) })
-		}
+		},
+		trailingContent = {
+			val checkStatus = when (state) {
+				DoseState.TAKEN -> DoseStatus.TAKEN
+				DoseState.SKIPPED, DoseState.MISSED -> DoseStatus.SKIPPED
+				else -> null
+			}
+			// в будущий день отмечать нечего: только план
+			if (canMark) DoseCheckbox(status = checkStatus, onClick = { onMark(dose, if (state == DoseState.TAKEN) null else DoseStatus.TAKEN) })
+		},
+	) {
+		Text(
+			dose.medication.name,
+			style = MaterialTheme.typography.titleMediumEmphasized,
+			color = content,
+			maxLines = 1,
+			overflow = TextOverflow.Ellipsis,
+		)
 	}
 }
 
 /**
- * Крупный круглый чекбокс приёма. Пусто — ожидает; мягкая заливка с галочкой — принято; с крестиком —
- * пропущено (в том числе просроченное по порогу). Заливка и значок меняются плавно. Нажимается только сам круг.
+ * Крупный круглый чекбокс приёма. Пусто — ожидает; заливка с галочкой — принято; с крестиком — пропущено.
+ * Заливка и значок меняются плавно. Нажимается только сам круг.
  */
 @Composable
 private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
+	val haptics = rememberHaptics()
+	val label = stringResource(if (status == DoseStatus.TAKEN) R.string.dose_reset else R.string.dose_take)
 	val fill by animateColorAsState(
 		targetValue = when (status) {
-			DoseStatus.TAKEN -> colors.primaryContainer
+			DoseStatus.TAKEN -> colors.primary
 			DoseStatus.SKIPPED, DoseStatus.MISSED -> colors.errorContainer
 			else -> colors.surface
 		},
@@ -274,21 +448,22 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 		animationSpec = Motion.effects(),
 		label = "dose checkbox ring",
 	)
-	val pop by animateFloatAsState(targetValue = if (status == null) 0.94f else 1f, animationSpec = Motion.spatial(), label = "dose checkbox pop")
+	val pop by animateFloatAsState(targetValue = if (status == null) 0.92f else 1f, animationSpec = Motion.spatial(), label = "dose checkbox pop")
 	Box(
 		Modifier
-			.size(52.dp)
+			.size(48.dp)
 			.graphicsLayer { scaleX = pop; scaleY = pop }
 			.clip(CircleShape)
 			.background(fill)
 			.border(2.dp, ring, CircleShape)
-			.clickable(role = Role.Checkbox, onClick = onClick),
+			.clickable(role = Role.Checkbox, onClick = { haptics.confirm(); onClick() })
+			.semantics { contentDescription = label },
 		contentAlignment = Alignment.Center,
 	) {
 		AnimatedContent(targetState = status, label = "dose checkbox icon") { shown ->
 			when (shown) {
-				DoseStatus.TAKEN -> Icon(Icons.Default.Check, contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(28.dp))
-				DoseStatus.SKIPPED, DoseStatus.MISSED -> Icon(Icons.Default.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(26.dp))
+				DoseStatus.TAKEN -> Icon(Icons.Default.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(28.dp))
+				DoseStatus.SKIPPED, DoseStatus.MISSED -> Icon(Icons.Default.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(24.dp))
 				else -> Spacer(Modifier.size(0.dp))
 			}
 		}
@@ -301,14 +476,14 @@ private fun DueRecordRow(type: RecordType, index: Int, count: Int, onOpen: (Reco
 	SegmentedListItem(
 		onClick = { onOpen(type) },
 		shapes = ListItemDefaults.segmentedShapes(index, count),
-		colors = rowColors(),
+		colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
 		modifier = modifier,
 		leadingContent = { ItemIcon(recordIcon(type)) },
 		supportingContent = {
-			Text(stringResource(R.string.today_record_due_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			Text(stringResource(R.string.today_record_due_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
 		},
 	) {
-		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized)
+		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onTertiaryContainer)
 	}
 }
 
@@ -334,7 +509,7 @@ private fun ManualDoseRow(
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		modifier = modifier,
-		leadingContent = { ItemIcon(Icons.Default.Medication) },
+		leadingContent = { if (medication != null) MedicationIcon(medication) else ItemIcon(ActionIcons.medication) },
 		supportingContent = {
 			Text(
 				listOfNotNull(stringResource(R.string.dose_manual_at, time), dosage).joinToString(" · "),

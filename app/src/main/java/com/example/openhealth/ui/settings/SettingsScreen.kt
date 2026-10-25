@@ -151,7 +151,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 			}
 			item { SectionHeader(stringResource(R.string.profile_tabs_block)) }
 			item {
-				val tabsText = settings.visibleTabs.map { stringResource(it.toSection().title) }.joinToString(" · ")
+				val tabsText = settings.visibleTabs.map { it.toSection() }.distinct().map { stringResource(it.title) }.joinToString(" · ")
 				SegmentedListItem(
 					onClick = { editingTabs = true },
 					shapes = ListItemDefaults.segmentedShapes(0, 1),

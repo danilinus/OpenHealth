@@ -71,8 +71,9 @@ class LocalHealthRepository(
 		dao.upsertDoseEvent(
 			DoseEvent(
 				id = existing?.id ?: newId(), medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt,
-				takenAt = time, status = DoseStatus.PLANNED, dosage = dosage, note = note,
-				createdAt = existing?.createdAt ?: time, updatedAt = time,
+				// отложенный приём остаётся отложенным: правка дозы отсрочку не снимает
+				takenAt = time, status = existing?.status ?: DoseStatus.PLANNED, dosage = dosage, note = note,
+				snoozedUntil = existing?.snoozedUntil, createdAt = existing?.createdAt ?: time, updatedAt = time,
 			).toEntity(),
 		)
 	}

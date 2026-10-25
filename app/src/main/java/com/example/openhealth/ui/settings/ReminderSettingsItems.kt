@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.settings
 
+import androidx.compose.material3.rememberModalBottomSheetState
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,7 +125,7 @@ private fun SnoozeRow(index: Int, count: Int) {
 	) { Text(stringResource(R.string.reminders_snooze), style = MaterialTheme.typography.titleMedium) }
 
 	if (choosing) {
-		ModalBottomSheet(onDismissRequest = { choosing = false }) {
+		ModalBottomSheet(onDismissRequest = { choosing = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 			Text(
 				stringResource(R.string.reminders_snooze),
 				style = MaterialTheme.typography.titleMedium,
