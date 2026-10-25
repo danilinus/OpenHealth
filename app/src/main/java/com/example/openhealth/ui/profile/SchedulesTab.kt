@@ -86,7 +86,7 @@ fun SchedulesTab(
 }
 
 @Composable
-private fun ScheduleRow(
+internal fun ScheduleRow(
 	schedule: Schedule,
 	medicationName: String,
 	index: Int,

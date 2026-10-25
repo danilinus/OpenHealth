@@ -3,21 +3,24 @@
 package com.example.openhealth.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -34,7 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.ui.common.ActionIcons
@@ -50,13 +53,16 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** Варианты отложить, в минутах. Своё время — отдельно. */
+/** Варианты отложить, в минутах. 60 подписывается как «1 час». Своё время — отдельной кнопкой. */
 private val SnoozeChoices = listOf(5, 10, 15, 30, 60)
 
+/** Высота у «Отложить» и «Пропустить» одинаковая. */
+private val SecondaryButtonHeight = 48.dp
+
 /**
- * Страница приёма: время, доза и заметка меняются до отметки. Внизу в один ряд — «Пропустить» (крестик),
- * «Отложить» (по умолчанию из настроек, подпись с минутами; остальные варианты — в выборе), «Принять».
- * [onReset] есть, только если приём уже отмечен: тогда отметку можно снять.
+ * Страница приёма: время, доза и заметка меняются до отметки. Сверху два одинаковых по размеру кнопки:
+ * «Отложить» (открывает выбор срока) и «Пропустить» с крестиком. Внизу — «Принять» на всю ширину.
+ * [onReset] есть, только если приём уже отмечен.
  */
 @Composable
 fun DoseDetailSheet(
@@ -65,8 +71,8 @@ fun DoseDetailSheet(
 	onDismiss: () -> Unit,
 	onTake: (dosage: BigDecimal, note: String) -> Unit,
 	onSkip: (note: String) -> Unit,
-	/** Отложить на минуты; `null` — на минуты из настроек. */
-	onSnooze: (minutes: Int?) -> Unit,
+	/** Отложить на минуты (из выбора). */
+	onSnooze: (minutes: Int) -> Unit,
 	/** Отложить до точного времени (epoch millis). */
 	onSnoozeAt: (atMillis: Long) -> Unit,
 	onReset: (() -> Unit)?,
@@ -83,7 +89,7 @@ fun DoseDetailSheet(
 	ModalBottomSheet(onDismissRequest = onDismiss) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp),
-			verticalArrangement = Arrangement.spacedBy(16.dp),
+			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
 				ItemIcon(formIcon(dose.medication.form))
@@ -111,44 +117,49 @@ fun DoseDetailSheet(
 				value = note,
 				onValueChange = { note = it },
 				label = { Text(stringResource(R.string.note)) },
-				minLines = 2,
+				minLines = 1,
 				modifier = Modifier.fillMaxWidth(),
 			)
-			// Три кнопки в один ряд, одинаковой ширины; подписи не переносятся
-			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+			// «Отложить» и «Пропустить»: одинаковые высота, ширина, отступы, шрифт и обводка
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
 				OutlinedButton(
 					shapes = ButtonDefaults.shapes(),
-					contentPadding = PaddingValues(horizontal = 4.dp),
-					onClick = { onSkip(note.trim()) },
-					modifier = Modifier.weight(1.25f),
-				) {
-					Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(14.dp))
-					Text(stringResource(R.string.dose_skip), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-				}
-				OutlinedButton(
-					shapes = ButtonDefaults.shapes(),
-					contentPadding = PaddingValues(horizontal = 4.dp),
 					onClick = { choosing = true },
-					modifier = Modifier.weight(1.6f),
+					contentPadding = PaddingValues(horizontal = 8.dp),
+					modifier = Modifier.weight(1f).height(SecondaryButtonHeight),
 				) {
+					Icon(ActionIcons.postpone, contentDescription = null, modifier = Modifier.size(18.dp))
 					Text(
-						stringResource(R.string.dose_snooze_minutes, snoozeMinutes),
-						style = MaterialTheme.typography.labelMedium,
+						stringResource(R.string.dose_snooze),
+						style = MaterialTheme.typography.labelLarge,
 						maxLines = 1,
 						softWrap = false,
-						overflow = TextOverflow.Ellipsis,
 						modifier = Modifier.padding(start = 6.dp),
 					)
 				}
-				Button(
+				OutlinedButton(
 					shapes = ButtonDefaults.shapes(),
-					contentPadding = PaddingValues(horizontal = 4.dp),
-					onClick = { val ok = parsed; if (ok == null) attempted = true else onTake(ok, note.trim()) },
-					modifier = Modifier.weight(1.15f),
+					onClick = { onSkip(note.trim()) },
+					contentPadding = PaddingValues(horizontal = 8.dp),
+					modifier = Modifier.weight(1f).height(SecondaryButtonHeight),
 				) {
-					Icon(ActionIcons.take, contentDescription = null, modifier = Modifier.size(16.dp))
-					Text(stringResource(R.string.dose_take), maxLines = 1, softWrap = false, )
+					Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+					Text(
+						stringResource(R.string.dose_skip),
+						style = MaterialTheme.typography.labelLarge,
+						maxLines = 1,
+						softWrap = false,
+						modifier = Modifier.padding(start = 6.dp),
+					)
 				}
+			}
+			Button(
+				shapes = ButtonDefaults.shapes(),
+				onClick = { val ok = parsed; if (ok == null) attempted = true else onTake(ok, note.trim()) },
+				modifier = Modifier.fillMaxWidth().height(60.dp),
+			) {
+				Icon(ActionIcons.take, contentDescription = null, modifier = Modifier.size(22.dp))
+				Text(stringResource(R.string.dose_take), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
 			}
 			if (onReset != null) {
 				TextButton(shapes = ButtonDefaults.shapes(), onClick = onReset, modifier = Modifier.fillMaxWidth()) {
@@ -159,7 +170,7 @@ fun DoseDetailSheet(
 	}
 
 	if (choosing) {
-		SnoozeChooser(
+		SnoozeSheet(
 			defaultMinutes = snoozeMinutes,
 			onPick = { minutes -> choosing = false; onSnooze(minutes) },
 			onCustom = { choosing = false; customTime = true },
@@ -178,25 +189,45 @@ fun DoseDetailSheet(
 	}
 }
 
-/** Выбор срока отсрочки: по умолчанию из настроек, варианты и своё время. */
+/** Выбор срока отсрочки: нижний лист с будильником и круглыми чипами; выделен срок по умолчанию из настроек. */
 @Composable
-private fun SnoozeChooser(defaultMinutes: Int, onPick: (Int) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
-	AlertDialog(
-		onDismissRequest = onDismiss,
-		title = { Text(stringResource(R.string.dose_snooze_title)) },
-		text = {
-			Column(Modifier.fillMaxWidth()) {
-				(listOf(defaultMinutes) + SnoozeChoices.filter { it != defaultMinutes }).forEach { minutes ->
-					TextButton(onClick = { onPick(minutes) }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-						val label = stringResource(R.string.dose_snooze_minutes, minutes)
-						Text(if (minutes == defaultMinutes) "$label · ${stringResource(R.string.dose_snooze_default)}" else label)
-					}
+private fun SnoozeSheet(defaultMinutes: Int, onPick: (Int) -> Unit, onCustom: () -> Unit, onDismiss: () -> Unit) {
+	ModalBottomSheet(onDismissRequest = onDismiss) {
+		Column(
+			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp),
+			verticalArrangement = Arrangement.spacedBy(16.dp),
+			horizontalAlignment = Alignment.CenterHorizontally,
+		) {
+			Icon(ActionIcons.postpone, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+			Text(stringResource(R.string.dose_snooze_title), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+			FlowRow(
+				Modifier.fillMaxWidth(),
+				horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+				verticalArrangement = Arrangement.spacedBy(10.dp),
+			) {
+				SnoozeChoices.forEach { minutes ->
+					FilterChip(
+						selected = minutes == defaultMinutes,
+						onClick = { onPick(minutes) },
+						shape = CircleShape,
+						label = {
+							Text(
+								if (minutes == 60) stringResource(R.string.dose_hour) else stringResource(R.string.dose_minutes_short, minutes),
+								maxLines = 1,
+								softWrap = false,
+							)
+						},
+					)
 				}
+				FilterChip(
+					selected = false,
+					onClick = onCustom,
+					shape = CircleShape,
+					label = { Text(stringResource(R.string.dose_snooze_custom), maxLines = 1, softWrap = false) },
+				)
 			}
-		},
-		confirmButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onCustom) { Text(stringResource(R.string.night_threshold_custom)) } },
-		dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-	)
+		}
+	}
 }
 
 /** Ближайший момент с таким временем суток: сегодня, если ещё впереди, иначе завтра. */

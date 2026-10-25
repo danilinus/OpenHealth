@@ -145,6 +145,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 			)
 
 			AnimatedContent(targetState = page, transitionSpec = wizardSlide(), label = "wizard page") { shownPage ->
+				Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 			when (shownPage) {
 				0 -> {
 					OutlinedTextField(
@@ -241,6 +242,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 				}
 			}
 
+			}
 			}
 			// Навигация мастера
 			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

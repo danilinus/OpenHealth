@@ -59,9 +59,15 @@
 	<string name="timing_other">Другое</string>
 
 	<string name="tab_drag_handle">Перетащить</string>
+	<string name="records_no_values">Записей пока нет</string>
+	<string name="dose_due">Пора принять</string>
+	<string name="today_hide_done">Скрыть выполненные</string>
 	<string name="today_progress">Принято %1$d из %2$d</string>
 	<string name="today_show_done">Выполненные · %1$d</string>
 	<string name="dose_at_time">Время приёма: %1$s</string>
+	<string name="dose_minutes_short">%1$d мин</string>
+	<string name="dose_hour">1 час</string>
+	<string name="dose_snooze_custom">Своё время</string>
 	<string name="dose_snooze">Отложить</string>
 	<string name="dose_snooze_minutes">Отложить %1$d мин</string>
 	<string name="dose_snooze_title">Отложить на</string>
@@ -108,9 +114,9 @@
 	<string name="notify_record_text">Пора внести запись</string>
 	<string name="notify_action_confirm">Подтвердить</string>
 	<string name="notify_dose_text">Пора принять: %1$s</string>
-	<string name="notify_action_taken">Принял</string>
+	<string name="notify_action_taken">Принять</string>
 	<string name="notify_action_skipped">Пропустить</string>
-	<string name="notify_action_snooze">Отложить %1$d мин</string>
+	<string name="notify_action_snooze">%1$d мин.</string>
 	<string name="notify_low_stock_text">Осталось %1$s, пора купить</string>
 
 	<!-- Общее -->

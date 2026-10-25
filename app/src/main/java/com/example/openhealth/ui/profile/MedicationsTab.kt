@@ -39,6 +39,7 @@ import com.example.openhealth.ui.common.ConfirmDialog
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
 import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.LocalImage
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.LoadingPane
@@ -58,6 +59,9 @@ fun MedicationsTab(
 	onAdd: () -> Unit,
 	onEdit: (Medication) -> Unit,
 	onDelete: (Medication) -> Unit,
+	onAddSchedule: () -> Unit = {},
+	onEditSchedule: (Schedule) -> Unit = {},
+	onDeleteSchedule: (Schedule) -> Unit = {},
 ) {
 	var deleting by remember { mutableStateOf<Medication?>(null) }
 	val schedulesByMedication = remember(schedules) { schedules.orEmpty().groupBy { it.medicationId } }
@@ -87,6 +91,25 @@ fun MedicationsTab(
 						onDelete = { deleting = medication },
 						modifier = Modifier.animateItem(),
 					)
+				}
+				// Графики приёма — внутри раздела «Препараты»: здесь же их добавляют и правят
+				val scheduleList = schedules.orEmpty()
+				if (scheduleList.isNotEmpty()) {
+					item(key = "schedules-header") {
+						SectionHeader(stringResource(R.string.section_schedules), action = stringResource(R.string.schedule_add) to onAddSchedule)
+					}
+					val names = medications.associate { it.id to it.name }
+					itemsIndexed(scheduleList, key = { _, s -> "sch-${s.id}" }) { index, schedule ->
+						ScheduleRow(
+							schedule = schedule,
+							medicationName = names[schedule.medicationId] ?: stringResource(R.string.medication_deleted),
+							index = index,
+							count = scheduleList.size,
+							onEdit = onEditSchedule,
+							onDelete = onDeleteSchedule,
+							modifier = Modifier.animateItem(),
+						)
+					}
 				}
 			}
 		}

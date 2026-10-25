@@ -50,9 +50,11 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
  * Скрытые вкладки остаются в списке, их можно вернуть. Видимых не может быть меньше [ProfileTabs.MIN_VISIBLE].
  */
 @Composable
-fun ProfileTabsSheet(visible: List<ProfileTab>, onDismiss: () -> Unit, onSave: (List<ProfileTab>) -> Unit) {
+fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave: (List<ProfileTab>) -> Unit) {
+	// «Графики» объединены с «Препараты», отдельной строки для них нет
+	val visible = visibleIn.filterNot { it == ProfileTab.SCHEDULES }
 	// Сначала видимые в их порядке, затем скрытые в порядке по умолчанию
-	var order by remember { mutableStateOf(visible + ProfileTabs.DEFAULT.filterNot { it in visible }) }
+	var order by remember { mutableStateOf(visible + ProfileTabs.DEFAULT.filterNot { it in visible || it == ProfileTab.SCHEDULES }) }
 	var shown by remember { mutableStateOf(visible.toSet()) }
 	var dragging by remember { mutableStateOf<ProfileTab?>(null) }
 	var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -65,14 +67,14 @@ fun ProfileTabsSheet(visible: List<ProfileTab>, onDismiss: () -> Unit, onSave: (
 		saveEnabled = shown.size >= ProfileTabs.MIN_VISIBLE,
 		onDismiss = onDismiss,
 		onSave = { onSave(order.filter { it in shown }) },
-		dirty = order != visible + ProfileTabs.DEFAULT.filterNot { it in visible } || shown != visible.toSet(),
+		dirty = order != visible + ProfileTabs.DEFAULT.filterNot { it in visible || it == ProfileTab.SCHEDULES } || shown != visible.toSet(),
 	) {
 		Text(stringResource(R.string.tabs_hint), style = MaterialTheme.typography.bodySmall)
 		Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 			order.forEachIndexed { index, tab ->
 				// key — строка держит своё состояние жеста, когда соседние меняются местами
 				key(tab) {
-					val section = ProfileSection.valueOf(tab.name)
+					val section = tab.toSection()
 					val isShown = tab in shown
 					val isDragged = dragging == tab
 					SegmentedListItem(

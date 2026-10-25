@@ -32,7 +32,7 @@ enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE }
 
 /** Вкладки профиля, которые можно показывать внизу. Порядок задаёт пользователь. */
-enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS }
+enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS, LABS, SUMMARY }
 
 /** Где живёт профиль. REMOTE пока не реализован, зарезервирован под синхронизацию. */
 enum class StorageMode { LOCAL, REMOTE }

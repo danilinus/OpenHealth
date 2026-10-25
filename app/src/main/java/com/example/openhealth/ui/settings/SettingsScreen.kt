@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.example.openhealth.ui.profile.ProfileSection
+import com.example.openhealth.ui.profile.toSection
 import com.example.openhealth.ui.profile.ProfileTabsSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -72,7 +73,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 	// Тот же редактор вкладок, что в профиле; здесь правится общий порядок по умолчанию
 	if (editingTabs) {
 		ProfileTabsSheet(
-			visible = settings.visibleTabs,
+			visibleIn = settings.visibleTabs,
 			onDismiss = { editingTabs = false },
 			onSave = { tabs -> scope.launch { repo.setVisibleTabs(tabs) }; editingTabs = false },
 		)
@@ -150,7 +151,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 			}
 			item { SectionHeader(stringResource(R.string.profile_tabs_block)) }
 			item {
-				val tabsText = settings.visibleTabs.map { stringResource(ProfileSection.valueOf(it.name).title) }.joinToString(" · ")
+				val tabsText = settings.visibleTabs.map { stringResource(it.toSection().title) }.joinToString(" · ")
 				SegmentedListItem(
 					onClick = { editingTabs = true },
 					shapes = ListItemDefaults.segmentedShapes(0, 1),

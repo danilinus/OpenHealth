@@ -172,6 +172,7 @@ fun ScheduleSheet(
 			)
 
 			AnimatedContent(targetState = page, transitionSpec = wizardSlide(), label = "wizard page") { shownPage ->
+				Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 			when (shownPage) {
 				0 -> {
 					if (medications.isEmpty()) {
@@ -302,6 +303,7 @@ fun ScheduleSheet(
 				}
 			}
 
+			}
 			}
 			val error = errorOf(page)
 			if (attempted && error != null) {

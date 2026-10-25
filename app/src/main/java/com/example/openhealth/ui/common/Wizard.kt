@@ -2,6 +2,8 @@ package com.example.openhealth.ui.common
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -32,9 +34,9 @@ fun WizardDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
 
 /** Переход между страницами мастера: вперёд — справа налево, назад — слева направо, с затуханием. */
 fun wizardSlide(): AnimatedContentTransitionScope<Int>.() -> ContentTransform = {
-	if (targetState > initialState) {
-		(slideInHorizontally { it / 5 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 5 } + fadeOut())
-	} else {
-		(slideInHorizontally { -it / 5 } + fadeIn()) togetherWith (slideOutHorizontally { it / 5 } + fadeOut())
-	}
+	// Сначала уходит старая страница, потом приходит новая: они не накладываются друг на друга.
+	val dir = if (targetState > initialState) 1 else -1
+	(slideInHorizontally(animationSpec = tween(260, delayMillis = 120)) { it / 6 * dir } + fadeIn(tween(260, delayMillis = 120)))
+		.togetherWith(slideOutHorizontally(animationSpec = tween(120)) { -it / 6 * dir } + fadeOut(tween(120)))
+		.using(SizeTransform(clip = true))
 }

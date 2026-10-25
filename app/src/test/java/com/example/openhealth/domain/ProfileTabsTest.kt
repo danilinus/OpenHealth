@@ -6,6 +6,14 @@ import kotlin.test.assertFailsWith
 
 class ProfileTabsTest {
 	@Test
+	fun defaultOrderIsDeclarationOrderIncludingLabsAndSummary() {
+		assertEquals(
+			listOf(ProfileTab.TODAY, ProfileTab.MEDICATIONS, ProfileTab.SCHEDULES, ProfileTab.RECORDS, ProfileTab.LABS, ProfileTab.SUMMARY),
+			ProfileTabs.DEFAULT,
+		)
+	}
+
+	@Test
 	fun validateKeepsOrderAndDropsRepeats() {
 		val tabs = listOf(ProfileTab.RECORDS, ProfileTab.TODAY, ProfileTab.RECORDS)
 		assertEquals(listOf(ProfileTab.RECORDS, ProfileTab.TODAY), ProfileTabs.validate(tabs))
@@ -18,17 +26,40 @@ class ProfileTabsTest {
 	}
 
 	@Test
-	fun encodeDecodeRoundTrip() {
-		val tabs = listOf(ProfileTab.SCHEDULES, ProfileTab.TODAY)
-		assertEquals("SCHEDULES,TODAY", ProfileTabs.encode(tabs))
+	fun encodeDecodeRoundTripKeepsHiddenTabsHidden() {
+		val tabs = listOf(ProfileTab.LABS, ProfileTab.TODAY)
+		assertEquals("v2|LABS,TODAY", ProfileTabs.encode(tabs))
 		assertEquals(tabs, ProfileTabs.decode(ProfileTabs.encode(tabs)))
 	}
 
 	@Test
-	fun brokenStoredValueFallsBackToDefault() {
+	fun oldListReadsWithNewTabsAppendedAtEnd() {
+		// старое сохранение: до появления анализов и сводки
+		assertEquals(
+			listOf(ProfileTab.RECORDS, ProfileTab.TODAY, ProfileTab.MEDICATIONS, ProfileTab.SCHEDULES, ProfileTab.LABS, ProfileTab.SUMMARY),
+			ProfileTabs.decode("RECORDS,TODAY"),
+		)
+	}
+
+	@Test
+	fun oldListWithUnknownNamesStillReads() {
+		assertEquals(
+			listOf(ProfileTab.TODAY, ProfileTab.RECORDS, ProfileTab.MEDICATIONS, ProfileTab.SCHEDULES, ProfileTab.LABS, ProfileTab.SUMMARY),
+			ProfileTabs.decode("TODAY,NOPE,RECORDS"),
+		)
+	}
+
+	@Test
+	fun newFormatDoesNotResurrectHiddenTabs() {
+		assertEquals(listOf(ProfileTab.TODAY, ProfileTab.SUMMARY), ProfileTabs.decode("v2|TODAY,SUMMARY"))
+	}
+
+	@Test
+	fun brokenOrEmptyValueFallsBackToDefault() {
 		assertEquals(ProfileTabs.DEFAULT, ProfileTabs.decode(null))
+		assertEquals(ProfileTabs.DEFAULT, ProfileTabs.decode(""))
 		assertEquals(ProfileTabs.DEFAULT, ProfileTabs.decode("TODAY"))
 		assertEquals(ProfileTabs.DEFAULT, ProfileTabs.decode("TODAY,NOPE"))
-		assertEquals(listOf(ProfileTab.TODAY, ProfileTab.RECORDS), ProfileTabs.decode("TODAY,NOPE,RECORDS"))
+		assertEquals(ProfileTabs.DEFAULT, ProfileTabs.decode("v2|NOPE"))
 	}
 }

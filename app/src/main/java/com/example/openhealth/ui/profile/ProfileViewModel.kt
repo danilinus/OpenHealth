@@ -66,7 +66,7 @@ class ProfileViewModel(
 	/** Видимые вкладки нижней панели в порядке показа; `null` — ещё читаются. */
 	val visibleTabs: StateFlow<List<ProfileTab>?> = repo.observeVisibleTabs().stateIn(viewModelScope, started, null)
 
-	private val allRecords: StateFlow<List<RecordEntry>?> = repo.observeRecords().stateIn(viewModelScope, started, null)
+	val allRecords: StateFlow<List<RecordEntry>?> = repo.observeRecords().stateIn(viewModelScope, started, null)
 
 	/** Виды, по которым сегодня пора сделать запись (напоминание о записи вида). */
 	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords) { types, records ->

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,6 +112,7 @@ fun RecordsTab(
 	onEdit: (RecordEntry) -> Unit,
 	onDelete: (RecordEntry) -> Unit,
 	onManageTypes: () -> Unit,
+	allRecords: List<RecordEntry>? = null,
 	onMark: (PlannedDose, DoseStatus?) -> Unit,
 	onEditDose: (DoseEvent) -> Unit,
 	onDeleteDose: (DoseEvent) -> Unit,
@@ -129,18 +132,31 @@ fun RecordsTab(
 			contentPadding = listPadding(padding),
 			verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 		) {
-			item(key = "filter") {
-				Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-					Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-						ConnectedChoice(
-							options = listOf<Pair<String?, String>>(null to stringResource(R.string.record_all_types)) +
-								types.map { it.id to it.name },
-							selected = filter,
-							onSelect = onFilter,
-							fillWidth = false,
-						)
-					}
-					TooltipIconButton(stringResource(R.string.record_types), Icons.Default.Tune, onManageTypes)
+			item(key = "types-header") {
+				SectionHeader(stringResource(R.string.record_types), action = stringResource(R.string.edit) to onManageTypes)
+			}
+			item(key = "type-all") {
+				TypeCard(
+					name = stringResource(R.string.record_all_types),
+					icon = Icons.Default.EditNote,
+					lastLine = null,
+					count = allRecords.orEmpty().size,
+					selected = filter == null,
+					onClick = { onFilter(null) },
+				)
+			}
+			types.forEach { type ->
+				item(key = "type-${type.id}") {
+					val own = allRecords.orEmpty().filter { it.typeId == type.id }
+					val last = own.maxByOrNull { it.recordedAt }
+					TypeCard(
+						name = type.name,
+						icon = recordIcon(type),
+						lastLine = last?.let { formatRecordValues(type.fields, it.values, yes, no) + " · " + formatDate(it.recordedAt.toLocalDateTime().toLocalDate()) },
+						count = own.size,
+						selected = filter == type.id,
+						onClick = { onFilter(type.id) },
+					)
 				}
 			}
 			if (feed.isEmpty()) {
@@ -366,4 +382,31 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.EXERCISE -> Icons.Default.FitnessCenter
 	BuiltinRecordType.MEDICATION_INTAKE -> Icons.Default.Medication
 	null -> Icons.Default.EditNote
+}
+
+/** Карточка вида записей: значок в круге, название, последнее значение и число записей. */
+@Composable
+private fun TypeCard(name: String, icon: ImageVector, lastLine: String?, count: Int, selected: Boolean, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Surface(
+		onClick = onClick,
+		shape = MaterialTheme.shapes.extraLarge,
+		color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
+		modifier = Modifier.fillMaxWidth(),
+	) {
+		Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+			ItemIcon(icon, Modifier.size(52.dp))
+			Column(Modifier.weight(1f)) {
+				Text(name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text(
+					lastLine ?: stringResource(R.string.records_no_values),
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
+			}
+			Text(count.toString(), style = MaterialTheme.typography.titleMediumEmphasized, color = colors.primary)
+		}
+	}
 }
