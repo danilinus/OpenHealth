@@ -68,6 +68,9 @@
 	<string name="dose_snoozed_until">Отложено до %1$s</string>
 	<string name="dose_intake_time">Фактическое время приёма</string>
 	<string name="dose_intake_now">Сейчас</string>
+	<string name="dose_note_add">+ Заметка</string>
+	<string name="dose_stepper_less">Меньше</string>
+	<string name="dose_stepper_more">Больше</string>
 	<string name="dose_intake_taken_at">Принято в %1$s</string>
 	<string name="dose_intake_future">Время приёма не может быть в будущем</string>
 	<string name="dose_minutes_short">%1$d мин</string>
