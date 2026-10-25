@@ -20,8 +20,6 @@
 	<string name="profile_photo_remove">Убрать фото</string>
 	<string name="tabs_title">Вкладки</string>
 	<string name="tabs_hint">Какие разделы показывать внизу и в каком порядке. Нужно минимум два.</string>
-	<string name="tab_move_up">Выше</string>
-	<string name="tab_move_down">Ниже</string>
 	<string name="fab_add_medication">Добавить препарат</string>
 	<string name="fab_add_schedule">Добавить график</string>
 	<string name="fab_add_record">Добавить запись</string>

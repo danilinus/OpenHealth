@@ -2,6 +2,13 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.rememberHaptics
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,15 +45,12 @@ import com.example.openhealth.domain.ProfileTabs
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.EditSheet
 import com.example.openhealth.ui.common.HapticSwitch
-import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.common.rowColors
 import kotlin.math.roundToInt
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 
 /**
- * Какие вкладки показывать внизу и в каком порядке. Порядок меняют перетаскиванием за ручку или стрелками.
+ * Какие вкладки показывать внизу и в каком порядке. Порядок меняют перетаскиванием за ручку: строка приподнимается,
+ * соседние уступают место с тактильным щелчком.
  * Скрытые вкладки остаются в списке, их можно вернуть. Видимых не может быть меньше [ProfileTabs.MIN_VISIBLE].
  */
 @Composable
@@ -61,6 +65,7 @@ fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave:
 	var dragOffset by remember { mutableFloatStateOf(0f) }
 	var rowHeightPx by remember { mutableFloatStateOf(0f) }
 	val gapPx = with(LocalDensity.current) { ListItemDefaults.SegmentedGap.toPx() }
+	val haptics = rememberHaptics()
 
 	EditSheet(
 		title = stringResource(R.string.tabs_title),
@@ -85,14 +90,23 @@ fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave:
 						modifier = Modifier
 							.fillMaxWidth()
 							.onSizeChanged { rowHeightPx = it.height + gapPx }
-							.offset { IntOffset(0, if (isDragged) dragOffset.roundToInt() else 0) },
+							.zIndex(if (isDragged) 1f else 0f)
+							.offset { IntOffset(0, if (isDragged) dragOffset.roundToInt() else 0) }
+							// перетаскиваемая строка приподнята над остальными
+							.graphicsLayer {
+								val lift = if (isDragged) 1f else 0f
+								scaleX = 1f + 0.03f * lift
+								scaleY = 1f + 0.03f * lift
+								shadowElevation = 8.dp.toPx() * lift
+								shape = RoundedCornerShape(16.dp)
+							},
 						leadingContent = {
 							Icon(
 								ActionIcons.dragHandle,
 								contentDescription = stringResource(R.string.tab_drag_handle),
-								modifier = Modifier.pointerInput(tab) {
+								modifier = Modifier.size(40.dp).padding(8.dp).pointerInput(tab) {
 									detectDragGestures(
-										onDragStart = { dragging = tab; dragOffset = 0f },
+										onDragStart = { haptics.longPress(); dragging = tab; dragOffset = 0f },
 										onDragEnd = { dragging = null; dragOffset = 0f },
 										onDragCancel = { dragging = null; dragOffset = 0f },
 										onDrag = { change, amount ->
@@ -104,9 +118,11 @@ fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave:
 												if (dragOffset > rowHeightPx / 2 && i < order.lastIndex) {
 													order = swap(order, i, i + 1)
 													dragOffset -= rowHeightPx
+													haptics.tick()
 												} else if (dragOffset < -rowHeightPx / 2 && i > 0) {
 													order = swap(order, i, i - 1)
 													dragOffset += rowHeightPx
+													haptics.tick()
 												}
 											}
 										},
@@ -115,18 +131,14 @@ fun ProfileTabsSheet(visibleIn: List<ProfileTab>, onDismiss: () -> Unit, onSave:
 							)
 						},
 						trailingContent = {
-							Row(verticalAlignment = Alignment.CenterVertically) {
-								TooltipIconButton(stringResource(R.string.tab_move_up), Icons.Default.KeyboardArrowUp, {
-									if (index > 0) order = swap(order, index, index - 1)
-								}, enabled = index > 0)
-								TooltipIconButton(stringResource(R.string.tab_move_down), Icons.Default.KeyboardArrowDown, {
-									if (index < order.lastIndex) order = swap(order, index, index + 1)
-								}, enabled = index < order.lastIndex)
-								HapticSwitch(checked = isShown, onCheckedChange = { shown = toggle(shown, tab) })
-							}
+							HapticSwitch(checked = isShown, onCheckedChange = { shown = toggle(shown, tab) })
 						},
 					) {
-						Text(stringResource(section.title))
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Icon(section.icon, contentDescription = null, modifier = Modifier.size(20.dp))
+							Spacer(Modifier.width(12.dp))
+							Text(stringResource(section.title))
+						}
 					}
 				}
 			}
