@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.profile
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.produceState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -125,6 +127,13 @@ fun DoseDetailSheet(
 	var intake by remember { mutableStateOf((takenAt ?: System.currentTimeMillis()).toLocalDateTime()) }
 	var intakeNow by remember { mutableStateOf(takenAt == null) }
 	val future = !intakeNow && intake.isAfter(LocalDateTime.now())
+	// Пока время не выбрано руками, показываем текущее и обновляем его каждую минуту
+	val clock by produceState(LocalTime.now()) {
+		while (true) {
+			value = LocalTime.now()
+			delay(60_000L - (value.second * 1000L + value.nano / 1_000_000))
+		}
+	}
 	val snoozedUntil = existing?.takeIf { it.status == DoseStatus.SNOOZED }?.snoozedUntil
 	val pending = existing == null || existing.status in PendingStatuses
 	// Отложить можно только то, время чего уже наступило
@@ -138,7 +147,7 @@ fun DoseDetailSheet(
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 24.dp),
-			verticalArrangement = Arrangement.spacedBy(20.dp),
+			verticalArrangement = Arrangement.spacedBy(24.dp),
 		) {
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
 				MedicationIcon(dose.medication, size = 64.dp)
@@ -162,7 +171,7 @@ fun DoseDetailSheet(
 			Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 				Tile(label = stringResource(R.string.dose_taken_at), modifier = Modifier.weight(1f), onClick = { editingIntake = true }) {
 					Text(
-						if (intakeNow) stringResource(R.string.dose_intake_now) else formatTime(intake.toLocalTime()),
+						formatTime(if (intakeNow) clock else intake.toLocalTime()),
 						style = MaterialTheme.typography.headlineSmall,
 						color = if (future) colors.error else colors.onSurface,
 					)
@@ -198,7 +207,8 @@ fun DoseDetailSheet(
 				)
 			}
 
-			Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			// Отдельный отступ: кнопки действий не прилипают к полю заметки
+			Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 				if (pending) {
 					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						if (canSnooze) {
@@ -261,7 +271,7 @@ fun DoseDetailSheet(
 
 	if (editingIntake) {
 		TimeDialog(
-			initial = intake.toLocalTime(),
+			initial = if (intakeNow) LocalTime.now() else intake.toLocalTime(),
 			onConfirm = { picked ->
 				editingIntake = false
 				intake = LocalDateTime.of(intake.toLocalDate(), picked)
@@ -288,7 +298,11 @@ private fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = nul
 		modifier = modifier.then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
 	) {
 		Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+				Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+				// Значок подсказывает, что плитку можно нажать
+				if (onClick != null) Icon(ActionIcons.edit, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+			}
 			Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) { content() }
 		}
 	}
