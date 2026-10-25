@@ -1,5 +1,7 @@
 package com.example.openhealth.ui
 
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
@@ -50,7 +52,10 @@ private fun NavHostController.navigateFrom(entry: NavBackStackEntry, route: Stri
 }
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(
+	/** Стартовый экран выбран: можно показывать окно (см. MainActivity). */
+	onReady: () -> Unit = {},
+) {
 	val nav = rememberNavController()
 	val app = LocalContext.current.app
 	val reminders = app.reminders
@@ -70,10 +75,14 @@ fun AppNavigation() {
 		value = app.registry.lastOpenedProfile()?.takeIf { openLast }?.let { Routes.profile(it.id) } ?: Routes.PROFILES
 	}
 	val start = startRoute ?: return
+	SideEffect { onReady() }
 	// Стек всегда начинается со списка профилей: назад из профиля возвращает к списку, а не закрывает приложение.
 	// Профиль, открытый при запуске, добавляется поверх списка.
 	LaunchedEffect(start) {
 		if (start != Routes.PROFILES) nav.navigate(start) { launchSingleTop = true }
+		// Стартовый стек собран: со следующего кадра переходы снова анимируются
+		withFrameNanos { }
+		motion.instant = false
 	}
 	// Уведомление, пришедшее, пока приложение открыто: переходим в профиль из него (при холодном старте маршрут уже стартовый)
 	LaunchedEffect(pending) {

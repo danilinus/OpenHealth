@@ -1,5 +1,6 @@
 package com.example.openhealth.ui
 
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.CubicBezierEasing
@@ -62,6 +63,12 @@ internal class NavMotion {
 		pop = true
 		closingId = closing
 	}
+
+	/**
+	 * Запуск приложения: первый экран (и профиль, открытый поверх списка) появляются сразу, без въезда.
+	 * Сбрасывается навигацией, когда стартовый стек собран.
+	 */
+	var instant by mutableStateOf(true)
 
 	/** Палец на экране (идёт жест «назад»). */
 	var dragging by mutableStateOf(false)
@@ -195,7 +202,13 @@ internal fun rememberNavMotion(nav: NavController): NavMotion {
 internal fun AnimatedContentScope.NavScreen(motion: NavMotion, content: @Composable () -> Unit) {
 	// 0 — экран на месте, 1 — полностью ушёл (или ещё не пришёл)
 	val offset by transition.animateFloat(
-		transitionSpec = { if (motion.pop) tween(BackMs, easing = LinearEasing) else ForwardSpring },
+		transitionSpec = {
+			when {
+				motion.instant -> snap()
+				motion.pop -> tween(BackMs, easing = LinearEasing)
+				else -> ForwardSpring
+			}
+		},
 		label = "screen offset",
 	) { state -> if (state == EnterExitState.Visible) 0f else 1f }
 	val scrim = MaterialTheme.colorScheme.scrim

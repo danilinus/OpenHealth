@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.common
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -100,13 +102,21 @@ fun RowActions(groups: List<List<MenuAction>>, open: Boolean, onOpenChange: (Boo
 	}
 }
 
-/** Заглушка на время загрузки данных. */
+/** Заглушка на время загрузки данных. Индикатор появляется не сразу: быстрая загрузка не мелькает им. */
 @Composable
 fun LoadingPane(padding: PaddingValues) {
+	var show by remember { mutableStateOf(false) }
+	LaunchedEffect(Unit) {
+		delay(LoadingDelayMs)
+		show = true
+	}
 	Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-		LoadingIndicator()
+		if (show) LoadingIndicator()
 	}
 }
+
+/** Через сколько миллисекунд загрузки показывать индикатор. */
+private const val LoadingDelayMs = 300L
 
 /**
  * Видимость плавающей кнопки: прячется при прокрутке вниз (чтобы не закрывать строки) и возвращается при прокрутке вверх.

@@ -2,7 +2,6 @@
 
 package com.example.openhealth.ui.profiles
 
-import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -108,7 +107,10 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 		},
 		containerColor = MaterialTheme.colorScheme.background,
 	) { padding ->
-		Crossfade(targetState = (profilesOrNull == null) to profiles.isEmpty(), label = "profiles state") { (loading, empty) ->
+		// Без Crossfade: список читается за доли секунды, и перетекание из индикатора выглядело как подтормаживание
+		run {
+			val loading = profilesOrNull == null
+			val empty = profiles.isEmpty()
 			when {
 				loading -> LoadingPane(padding)
 				empty -> ContentWidth {
