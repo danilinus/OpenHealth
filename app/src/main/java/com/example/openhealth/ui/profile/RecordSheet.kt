@@ -63,6 +63,8 @@ fun RecordSheet(
 	existing: RecordEntry?,
 	onDismiss: () -> Unit,
 	onSave: (RecordEntry) -> Unit,
+	/** Момент новой записи (день, выбранный в Дневнике); `null` — сейчас. */
+	initialAt: LocalDateTime? = null,
 	/** Открыть список видов: включить или выключить виды, создать свой. */
 	onManageTypes: () -> Unit = {},
 ) {
@@ -70,7 +72,7 @@ fun RecordSheet(
 	var typeId by remember { mutableStateOf(existing?.typeId ?: initialType?.id ?: types.firstOrNull()?.id) }
 	// Виды могут прийти чуть позже открытия листа (их только что включили): тогда берём первый
 	val type = types.firstOrNull { it.id == typeId } ?: types.firstOrNull() ?: return
-	val start = existing?.recordedAt?.toLocalDateTime() ?: LocalDateTime.now()
+	val start = existing?.recordedAt?.toLocalDateTime() ?: initialAt ?: LocalDateTime.now()
 	var date by remember { mutableStateOf(start.toLocalDate()) }
 	var time by remember { mutableStateOf<LocalTime>(start.toLocalTime()) }
 	var values by remember(type.id) { mutableStateOf(initialValues(type, existing)) }

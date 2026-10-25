@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.profile
 
+import java.time.LocalTime
+import java.time.LocalDateTime
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
@@ -123,8 +125,9 @@ enum class ProfileSection(@StringRes val title: Int, val icon: ImageVector) {
 private sealed interface Sheet {
 	data class MedicationEdit(val medication: Medication?) : Sheet
 	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
-	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?) : Sheet
-	data class DoseEdit(val event: DoseEvent?) : Sheet
+	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
+	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null) : Sheet
+	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
 	data class DoseDetail(val dose: PlannedDose) : Sheet
@@ -246,9 +249,18 @@ fun ProfileScreen(
 
 	/** Запись открывается, если есть активный вид; иначе сначала нужно включить вид в списке. */
 	/** Новая запись. Если ни один вид не включён, сначала включаются стандартные (вес, давление…) — лист их дождётся. */
+	/**
+	 * Момент новой записи или отметки из «+»: в Дневнике выбран другой день — этот день с текущим временем суток,
+	 * выбран сегодняшний (или другая вкладка) — просто сейчас.
+	 */
+	fun newEntryMoment(): LocalDateTime? {
+		val day = selectedDay.takeIf { current == ProfileSection.TODAY } ?: return null
+		return if (day == today) null else LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))
+	}
+
 	fun openRecord(type: RecordType?) {
 		if (activeTypesOrNull?.isEmpty() == true) vm.activateDefaultTypes()
-		sheet = Sheet.RecordEdit(type, null)
+		sheet = Sheet.RecordEdit(type, null, newEntryMoment())
 	}
 
 	fun deleteDose(event: DoseEvent) {
@@ -385,7 +397,7 @@ fun ProfileScreen(
 			onExpandedChange = { fabExpanded = it },
 			onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
 			onRecord = { fabExpanded = false; openRecord(null) },
-			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null) },
+			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null, newEntryMoment()) },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
 			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
 		)
@@ -414,12 +426,14 @@ fun ProfileScreen(
 			types = if (open.entry != null) types else activeTypes,
 			initialType = open.type,
 			existing = open.entry,
+			initialAt = open.at,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveRecord(it); sheet = null },
 			onManageTypes = { sheet = Sheet.RecordTypeList },
 		)
 		is Sheet.DoseEdit -> DoseSheet(
 			existing = open.event,
+			initialAt = open.at,
 			medications = medications,
 			dosageHints = dosageHints,
 			onDismiss = { sheet = null },

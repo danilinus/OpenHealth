@@ -47,6 +47,8 @@ import java.util.UUID
 @Composable
 fun DoseSheet(
 	existing: DoseEvent?,
+	/** Момент новой отметки (день, выбранный в Дневнике); `null` — сейчас. */
+	initialAt: LocalDateTime? = null,
 	medications: List<Medication>,
 	dosageHints: Map<String, BigDecimal>,
 	onDismiss: () -> Unit,
@@ -54,7 +56,7 @@ fun DoseSheet(
 ) {
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
 	var medicationId by remember { mutableStateOf(existing?.medicationId ?: medications.firstOrNull()?.id) }
-	val start = existing?.takenAt?.toLocalDateTime() ?: LocalDateTime.now()
+	val start = existing?.takenAt?.toLocalDateTime() ?: initialAt ?: LocalDateTime.now()
 	var date by remember { mutableStateOf(start.toLocalDate()) }
 	var time by remember { mutableStateOf<LocalTime>(start.toLocalTime()) }
 	var dosage by remember { mutableStateOf(formatAmount(existing?.dosage ?: medicationId?.let { dosageHints[it] })) }
