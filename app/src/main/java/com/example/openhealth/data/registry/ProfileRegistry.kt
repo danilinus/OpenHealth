@@ -1,5 +1,6 @@
 package com.example.openhealth.data.registry
 
+import com.example.openhealth.domain.BuiltinRecordTypes
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
@@ -114,7 +115,8 @@ class ProfileRegistry(private val context: Context) {
 	fun repository(id: String): HealthRepository = LocalHealthRepository(database(id).dao())
 
 	/**
-	 * Создаёт профиль с новым UUID. Записей по умолчанию нет: виды активируются пользователем. Возвращает id.
+	 * Создаёт профиль с новым UUID и включает стандартные виды записей (вес, давление, пульс, настроение, упражнения):
+	 * лишние пользователь выключит в листе видов. Возвращает id.
 	 * Профиль с REMOTE пока не создаётся: синхронизация не реализована.
 	 */
 	suspend fun create(name: String): String {
@@ -126,6 +128,8 @@ class ProfileRegistry(private val context: Context) {
 				deleted = false, avatarPath = null, lastOpenedAt = null,
 			),
 		)
+		val repo = repository(id)
+		BuiltinRecordTypes.defaults.forEach { repo.activateTemplate(it.key) }
 		return id
 	}
 

@@ -125,7 +125,6 @@ fun TodayTab(
 	onDeleteDose: (DoseEvent) -> Unit,
 	onEditRecord: (RecordEntry) -> Unit,
 	onDeleteRecord: (RecordEntry) -> Unit,
-	onManageTypes: () -> Unit,
 	/** Виды, по которым сегодня пора сделать запись (напоминания о записи). */
 	dueRecords: List<RecordType>? = null,
 	onRecordDue: (RecordType) -> Unit = {},
@@ -198,7 +197,7 @@ fun TodayTab(
 				}
 				if (records.isNotEmpty()) {
 					item(key = "records") {
-						SectionHeader(stringResource(R.string.section_records), action = stringResource(R.string.record_types_short) to onManageTypes)
+						SectionHeader(stringResource(R.string.section_records))
 					}
 					itemsIndexed(records, key = { _, r -> "rec-${r.id}" }) { index, record ->
 						RecordRow(

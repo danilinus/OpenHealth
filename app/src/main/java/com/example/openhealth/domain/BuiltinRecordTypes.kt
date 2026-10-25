@@ -56,6 +56,12 @@ object BuiltinRecordTypes {
 		),
 	)
 
+	/**
+	 * Виды, включённые по умолчанию в новом профиле: все встроенные, кроме «Приём лекарства» —
+	 * он дублирует отметки приёма и оставлен только для старых данных.
+	 */
+	val defaults: List<RecordTemplate> get() = templates.filter { it.key != BuiltinRecordType.MEDICATION_INTAKE }
+
 	/** Вид записи, созданный из шаблона [template] и сразу активный. [id] — новый UUID, [now] — момент активации. */
 	fun instantiate(template: RecordTemplate, id: String, now: Long): RecordType = RecordType(
 		id = id,

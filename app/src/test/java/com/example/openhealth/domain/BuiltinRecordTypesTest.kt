@@ -38,4 +38,10 @@ class BuiltinRecordTypesTest {
 		assertEquals("medication", template.iconKey)
 		assertTrue(template.fields.first { it.key == "medication" }.required)
 	}
+
+	@Test
+	fun defaultsAreAllBuiltinsExceptMedicationIntake() {
+		val keys = BuiltinRecordTypes.defaults.map { it.key }
+		assertEquals(BuiltinRecordType.entries - BuiltinRecordType.MEDICATION_INTAKE, keys)
+	}
 }

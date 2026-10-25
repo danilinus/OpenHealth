@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.domain.BuiltinRecordTypes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.openhealth.data.HealthRepository
@@ -234,6 +235,11 @@ class ProfileViewModel(
 	fun setRecordTypeActive(type: RecordType, active: Boolean) = viewModelScope.launch {
 		val now = now()
 		repo.saveRecordType(type.copy(active = active, activatedAt = type.activatedAt ?: now.takeIf { active }, updatedAt = now))
+	}
+
+	/** Включает стандартные виды записей (все встроенные, кроме устаревшего «Приём лекарства»). */
+	fun activateDefaultTypes() = viewModelScope.launch {
+		BuiltinRecordTypes.defaults.forEach { repo.activateTemplate(it.key) }
 	}
 
 	/** Включает встроенный вид по шаблону (создаёт его, если его ещё не было). */

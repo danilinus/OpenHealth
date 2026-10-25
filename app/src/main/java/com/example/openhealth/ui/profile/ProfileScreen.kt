@@ -245,8 +245,10 @@ fun ProfileScreen(
 	}
 
 	/** Запись открывается, если есть активный вид; иначе сначала нужно включить вид в списке. */
+	/** Новая запись. Если ни один вид не включён, сначала включаются стандартные (вес, давление…) — лист их дождётся. */
 	fun openRecord(type: RecordType?) {
-		sheet = if (activeTypes.isEmpty()) Sheet.RecordTypeList else Sheet.RecordEdit(type, null)
+		if (activeTypesOrNull?.isEmpty() == true) vm.activateDefaultTypes()
+		sheet = Sheet.RecordEdit(type, null)
 	}
 
 	fun deleteDose(event: DoseEvent) {
@@ -327,7 +329,6 @@ fun ProfileScreen(
 							recordTypes = typesById,
 							onEditRecord = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
 							onDeleteRecord = { deleteRecord(it) },
-							onManageTypes = { sheet = Sheet.RecordTypeList },
 							plan = plan,
 							manual = manual,
 							medications = medicationById,
@@ -415,6 +416,7 @@ fun ProfileScreen(
 			existing = open.entry,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveRecord(it); sheet = null },
+			onManageTypes = { sheet = Sheet.RecordTypeList },
 		)
 		is Sheet.DoseEdit -> DoseSheet(
 			existing = open.event,

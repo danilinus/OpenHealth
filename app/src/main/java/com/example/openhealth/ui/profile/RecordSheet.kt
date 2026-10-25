@@ -2,6 +2,13 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AssistChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -56,10 +63,13 @@ fun RecordSheet(
 	existing: RecordEntry?,
 	onDismiss: () -> Unit,
 	onSave: (RecordEntry) -> Unit,
+	/** Открыть список видов: включить или выключить виды, создать свой. */
+	onManageTypes: () -> Unit = {},
 ) {
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
 	var typeId by remember { mutableStateOf(existing?.typeId ?: initialType?.id ?: types.firstOrNull()?.id) }
-	val type = types.firstOrNull { it.id == typeId } ?: return
+	// Виды могут прийти чуть позже открытия листа (их только что включили): тогда берём первый
+	val type = types.firstOrNull { it.id == typeId } ?: types.firstOrNull() ?: return
 	val start = existing?.recordedAt?.toLocalDateTime() ?: LocalDateTime.now()
 	var date by remember { mutableStateOf(start.toLocalDate()) }
 	var time by remember { mutableStateOf<LocalTime>(start.toLocalTime()) }
@@ -93,11 +103,21 @@ fun RecordSheet(
 		},
 		dirty = rememberDirty(typeId, date, time, values, note),
 	) {
-		if (existing == null && types.size > 1) {
+		if (existing == null) {
 			FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				types.forEach { option ->
-					FilterChip(selected = option.id == typeId, onClick = { typeId = option.id }, label = { Text(option.name) })
+					FilterChip(
+						selected = option.id == type.id,
+						onClick = { typeId = option.id },
+						label = { Text(option.name) },
+						leadingIcon = { Icon(recordIcon(option), contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) },
+					)
 				}
+				AssistChip(
+					onClick = onManageTypes,
+					label = { Text(stringResource(R.string.record_types_short)) },
+					leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+				)
 			}
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
