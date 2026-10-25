@@ -1,0 +1,52 @@
+package com.example.openhealth.domain
+
+import java.math.BigDecimal
+import java.math.MathContext
+import java.math.RoundingMode
+
+/** Остаток препарата: списание при приёме, прогноз «на сколько дней хватит», признак низкого остатка. */
+object StockCalculator {
+	/** Остаток после приёма дозы [dosage]; не уходит ниже нуля. `null` — остаток не ведётся. */
+	fun afterDose(stock: BigDecimal?, dosage: BigDecimal): BigDecimal? {
+		if (stock == null) return null
+		val left = stock.subtract(dosage)
+		return if (left.signum() < 0) BigDecimal.ZERO else left
+	}
+
+	/**
+	 * Средний суточный расход графика: доза × приёмов в день × доля дней, в которые график действует.
+	 * Для CYCLE доля — takeDays / (takeDays + pauseDays), для WEEKDAYS — число выбранных дней / 7.
+	 */
+	fun dailyUsage(schedule: Schedule): BigDecimal {
+		if (schedule.deleted) return BigDecimal.ZERO
+		val perDay = schedule.dosage.multiply(BigDecimal(schedule.times.distinct().size))
+		val (numerator, denominator) = when (schedule.periodType) {
+			PeriodType.DAILY -> 1 to 1
+			PeriodType.EVERY_N_DAYS -> 1 to schedule.periodN!!
+			PeriodType.WEEKDAYS -> Integer.bitCount(schedule.weekdayMask!!) to 7
+			PeriodType.CYCLE -> schedule.takeDays!! to (schedule.takeDays + schedule.pauseDays!!)
+		}
+		return perDay.multiply(BigDecimal(numerator)).divide(BigDecimal(denominator), MathContext.DECIMAL64)
+	}
+
+	/** Суточный расход всех графиков препарата. */
+	fun dailyUsage(schedules: Collection<Schedule>): BigDecimal =
+		schedules.fold(BigDecimal.ZERO) { sum, schedule -> sum.add(dailyUsage(schedule)) }
+
+	/**
+	 * Полных дней, на которые хватит [stock] при суточном расходе [usage]. `null` — расхода нет, хватит «всегда».
+	 */
+	fun daysLeft(stock: BigDecimal, usage: BigDecimal): Int? {
+		if (usage.signum() <= 0) return null
+		if (stock.signum() <= 0) return 0
+		return stock.divide(usage, 0, RoundingMode.FLOOR).min(BigDecimal(Int.MAX_VALUE)).toInt()
+	}
+
+	/** Пора уведомить о низком остатке: остаток не выше порога и пользователь включил уведомление. */
+	fun needsLowStockNotice(medication: Medication): Boolean {
+		if (!medication.lowStockNotify || medication.deleted) return false
+		val stock = medication.stockAmount ?: return false
+		val threshold = medication.lowStockThreshold ?: return false
+		return stock.compareTo(threshold) <= 0
+	}
+}
