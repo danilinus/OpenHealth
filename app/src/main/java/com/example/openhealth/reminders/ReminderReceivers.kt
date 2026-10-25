@@ -1,0 +1,84 @@
+package com.example.openhealth.reminders
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.example.openhealth.app
+import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.ReminderAlarm
+
+/** Действия и данные намерений напоминаний. Экстры — профиль, график и плановый момент. */
+internal object ReminderIntents {
+	const val ACTION_DOSE_DUE = "com.example.openhealth.reminders.DOSE_DUE"
+	const val ACTION_TAKEN = "com.example.openhealth.reminders.TAKEN"
+	const val ACTION_SKIPPED = "com.example.openhealth.reminders.SKIPPED"
+	const val ACTION_SNOOZE = "com.example.openhealth.reminders.SNOOZE"
+	const val ACTION_SNOOZE_DUE = "com.example.openhealth.reminders.SNOOZE_DUE"
+
+	private const val EXTRA_PROFILE = "profileId"
+	private const val EXTRA_SCHEDULE = "scheduleId"
+	private const val EXTRA_AT = "atMillis"
+
+	/** Намерение будильника. Совпадает с тем, что снимается: AlarmManager сравнивает его по действию и компоненту. */
+	fun alarmIntent(context: Context, alarm: ReminderAlarm): Intent =
+		Intent(context, DoseAlarmReceiver::class.java).setAction(ACTION_DOSE_DUE).putAlarm(alarm)
+
+	/** Намерение отложенного срабатывания; в отличие от основного будильника, не совпадает с ним по действию. */
+	fun snoozeIntent(context: Context, alarm: ReminderAlarm): Intent =
+		Intent(context, DoseAlarmReceiver::class.java).setAction(ACTION_SNOOZE_DUE).putAlarm(alarm)
+
+	fun actionIntent(context: Context, action: String, alarm: ReminderAlarm): Intent =
+		Intent(context, DoseActionReceiver::class.java).setAction(action).putAlarm(alarm)
+
+	fun alarmFrom(intent: Intent): ReminderAlarm? {
+		val profileId = intent.getStringExtra(EXTRA_PROFILE) ?: return null
+		val scheduleId = intent.getStringExtra(EXTRA_SCHEDULE) ?: return null
+		if (!intent.hasExtra(EXTRA_AT)) return null
+		return ReminderAlarm(profileId, scheduleId, intent.getLongExtra(EXTRA_AT, 0))
+	}
+
+	private fun Intent.putAlarm(alarm: ReminderAlarm): Intent = this
+		.putExtra(EXTRA_PROFILE, alarm.profileId)
+		.putExtra(EXTRA_SCHEDULE, alarm.scheduleId)
+		.putExtra(EXTRA_AT, alarm.atMillis)
+}
+
+/** Срабатывание будильника приёма: показывает уведомление и ставит следующий приём графика. */
+class DoseAlarmReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		val alarm = ReminderIntents.alarmFrom(intent) ?: return
+		val reminders = context.app.reminders
+		if (intent.action == ReminderIntents.ACTION_SNOOZE_DUE) {
+			reminders.runAsync(goAsync()) { reminders.onSnoozeDue(alarm) }
+		} else {
+			reminders.runAsync(goAsync()) { reminders.onDoseDue(alarm) }
+		}
+	}
+}
+
+/** Кнопки «Принял» и «Пропустить» в уведомлении: отметка приёма без открытия приложения. */
+class DoseActionReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		val alarm = ReminderIntents.alarmFrom(intent) ?: return
+		val status = when (intent.action) {
+			ReminderIntents.ACTION_TAKEN -> DoseStatus.TAKEN
+			ReminderIntents.ACTION_SKIPPED -> DoseStatus.SKIPPED
+			ReminderIntents.ACTION_SNOOZE -> {
+				val reminders = context.app.reminders
+				reminders.runAsync(goAsync()) { reminders.snooze(alarm) }
+				return
+			}
+			else -> return
+		}
+		val reminders = context.app.reminders
+		reminders.runAsync(goAsync()) { reminders.markDose(alarm, status) }
+	}
+}
+
+/** После перезагрузки системные будильники пропадают; смена часового пояса и времени сдвигает их моменты. */
+class BootReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		val reminders = context.app.reminders
+		reminders.runAsync(goAsync()) { reminders.reschedule() }
+	}
+}
