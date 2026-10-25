@@ -112,7 +112,7 @@ fun DoseSheet(
 			DateField(stringResource(R.string.record_date), date, onChange = { date = it }, modifier = Modifier.weight(1f))
 			TimeField(stringResource(R.string.record_time), time, onChange = { time = it }, modifier = Modifier.weight(1f))
 		}
-		val unit = medication?.unit?.takeIf { it.isNotBlank() }
+		val unit = medication?.let { stringResource(doseUnitRes(it.unit)) }
 		val invalid = attempted && !isOptionalAmount(dosage)
 		OutlinedTextField(
 			value = dosage,

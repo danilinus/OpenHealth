@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import com.example.openhealth.data.SettingsRepository
 import com.example.openhealth.data.registry.ProfileRegistry
+import com.example.openhealth.reminders.DeepLink
 import com.example.openhealth.reminders.Reminders
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Ручной DI: хватает, пока граф зависимостей маленький. */
 class App : Application() {
@@ -16,6 +18,12 @@ class App : Application() {
 
 	/** Напоминания о приёме: будильники, уведомления, низкий остаток. */
 	val reminders: Reminders by lazy { Reminders(this) }
+
+	/**
+	 * Переход из уведомления, ещё не обработанный навигацией. Навигация читает его и сбрасывает в `null`.
+	 * Ставит [MainActivity] при открытии из уведомления.
+	 */
+	val pendingDeepLink = MutableStateFlow<DeepLink?>(null)
 
 	override fun onCreate() {
 		super.onCreate()

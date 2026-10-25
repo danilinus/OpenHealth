@@ -48,7 +48,8 @@ import com.example.openhealth.domain.Profile
 import com.example.openhealth.ui.common.ConfirmDialog
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
-import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.ProfileAvatar
+import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.LoadingPane
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.NameSheet
@@ -149,12 +150,12 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit) {
 		)
 	}
 	renaming?.let { profile ->
-		NameSheet(
-			title = stringResource(R.string.profile_rename_title),
-			initial = profile.name,
-			saveLabel = stringResource(R.string.save),
+		ProfileEditSheet(
+			profile = profile,
+			registry = registry,
+			context = LocalContext.current,
+			onRename = { name -> vm.rename(profile.id, name); renaming = null },
 			onDismiss = { renaming = null },
-			onSave = { name -> vm.rename(profile.id, name); renaming = null },
 		)
 	}
 	deleting?.let { profile ->
@@ -187,7 +188,7 @@ private fun ProfileRow(
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		modifier = modifier,
-		leadingContent = { ItemIcon(Icons.Default.Person) },
+		leadingContent = { ProfileAvatar(profile.name, profile.avatarPath, 48.dp) },
 		supportingContent = { Text(stringResource(R.string.storage_local)) },
 		trailingContent = {
 			RowActions(

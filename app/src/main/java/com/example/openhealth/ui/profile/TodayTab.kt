@@ -39,6 +39,7 @@ import com.example.openhealth.R
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
@@ -66,11 +67,15 @@ fun TodayTab(
 	onEditSchedule: (Schedule) -> Unit,
 	onEditDose: (DoseEvent) -> Unit,
 	onDeleteDose: (DoseEvent) -> Unit,
+	/** Виды, по которым сегодня пора сделать запись (напоминания о записи). */
+	dueRecords: List<RecordType>? = null,
+	onRecordDue: (RecordType) -> Unit = {},
 ) {
 	val manualDoses = manual.orEmpty()
+	val due = dueRecords.orEmpty()
 	when {
 		plan == null -> LoadingPane(padding)
-		plan.isEmpty() && manualDoses.isEmpty() -> ContentWidth {
+		plan.isEmpty() && manualDoses.isEmpty() && due.isEmpty() -> ContentWidth {
 			EmptyState(
 				icon = Icons.Default.Event,
 				title = stringResource(R.string.today_empty_title),
@@ -84,6 +89,12 @@ fun TodayTab(
 				contentPadding = listPadding(padding),
 				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
+				if (due.isNotEmpty()) {
+					item(key = "due") { SectionHeader(stringResource(R.string.today_records_due)) }
+					itemsIndexed(due, key = { _, type -> "due-${type.id}" }) { index, type ->
+						DueRecordRow(type, index, due.size, onRecordDue, Modifier.animateItem())
+					}
+				}
 				if (plan.isNotEmpty()) {
 					item(key = "planned") { SectionHeader(stringResource(R.string.today_planned)) }
 					itemsIndexed(plan, key = { _, dose -> "${dose.schedule.id}@${dose.plannedAt}" }) { index, dose ->
@@ -116,6 +127,23 @@ fun TodayTab(
 	}
 }
 
+/** Напоминание о записи: касание открывает ввод значения вида. */
+@Composable
+private fun DueRecordRow(type: RecordType, index: Int, count: Int, onOpen: (RecordType) -> Unit, modifier: Modifier) {
+	SegmentedListItem(
+		onClick = { onOpen(type) },
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		modifier = modifier,
+		leadingContent = { ItemIcon(recordIcon(type)) },
+		supportingContent = {
+			Text(stringResource(R.string.today_record_due_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		},
+	) {
+		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized)
+	}
+}
+
 @Composable
 private fun PlannedDoseRow(
 	dose: PlannedDose,
@@ -128,7 +156,7 @@ private fun PlannedDoseRow(
 	val taken = dose.event?.takeIf { it.status == DoseStatus.TAKEN }
 	val skipped = dose.event?.takeIf { it.status == DoseStatus.SKIPPED }
 	val time = formatTime(dose.plannedAt.toLocalDateTime().toLocalTime())
-	val dosage = listOf(formatAmount(dose.schedule.dosage), dose.schedule.dosageUnit).filter { it.isNotBlank() }.joinToString(" ")
+	val dosage = listOf(formatAmount(dose.schedule.dosage), stringResource(doseUnitRes(dose.schedule.dosageUnit))).joinToString(" ")
 	val statusText: String
 	val statusColor: Color
 	when {
@@ -186,7 +214,8 @@ private fun ManualDoseRow(
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val time = formatTime(event.takenAt.toLocalDateTime().toLocalTime())
-	val dosage = event.dosage?.let { listOf(formatAmount(it), medication?.unit.orEmpty()).joinToString(" ").trim() }
+	val unit = medication?.let { stringResource(doseUnitRes(it.unit)) }.orEmpty()
+	val dosage = event.dosage?.let { listOf(formatAmount(it), unit).joinToString(" ").trim() }
 	SegmentedListItem(
 		onClick = { onEdit(event) },
 		onLongClick = { haptics.longPress(); menu = true },

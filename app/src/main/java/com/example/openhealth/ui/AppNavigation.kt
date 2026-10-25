@@ -7,7 +7,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import com.example.openhealth.reminders.DeepLink
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
@@ -43,13 +52,36 @@ private fun NavHostController.navigateFrom(entry: NavBackStackEntry, route: Stri
 @Composable
 fun AppNavigation() {
 	val nav = rememberNavController()
-	val reminders = LocalContext.current.app.reminders
+	val app = LocalContext.current.app
+	val reminders = app.reminders
 	val motion = rememberNavMotion(nav)
+	// Переход из уведомления: ссылка приходит из MainActivity. Текущую храним здесь, пока экран профиля её не обработает.
+	val pending by app.pendingDeepLink.collectAsState()
+	var deepLink by remember { mutableStateOf<DeepLink?>(null) }
+	// Стартовый экран: профиль из уведомления, иначе последний открытый (если это включено в настройках).
+	// Пока не решено, ничего не рисуем.
+	val startRoute by produceState<String?>(initialValue = null) {
+		val fromNotification = app.pendingDeepLink.value
+		if (fromNotification != null) {
+			value = Routes.profile(fromNotification.profileId)
+			return@produceState
+		}
+		val openLast = app.settings.settings.first().openLastProfile
+		value = app.registry.lastOpenedProfile()?.takeIf { openLast }?.let { Routes.profile(it.id) } ?: Routes.PROFILES
+	}
+	val start = startRoute ?: return
+	// Уведомление, пришедшее, пока приложение открыто: переходим в профиль из него (при холодном старте маршрут уже стартовый)
+	LaunchedEffect(pending) {
+		val link = pending ?: return@LaunchedEffect
+		app.pendingDeepLink.value = null
+		deepLink = link
+		nav.navigate(Routes.profile(link.profileId)) { launchSingleTop = true }
+	}
 	// Сами переходы NavHost пустые: всё движение рисует NavScreen (см. NavMotion). Лямбды лишь сообщают направление.
 	Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
 		NavHost(
 			nav,
-			startDestination = Routes.PROFILES,
+			startDestination = start,
 			enterTransition = { motion.forward(); EnterTransition.None },
 			exitTransition = { motion.forward(); ExitTransition.KeepUntilTransitionsFinished },
 			popEnterTransition = { motion.back(initialState.id); EnterTransition.None },
@@ -70,6 +102,8 @@ fun AppNavigation() {
 				NavScreen(motion) {
 					ProfileScreen(
 						profileId = id,
+						deepLink = deepLink?.takeIf { it.profileId == id },
+						onDeepLinkHandled = { deepLink = null },
 						onBack = { nav.popFrom(entry) },
 						onSchedulesChanged = { reminders.rescheduleAll() },
 						onMedicationChanged = { medicationId -> reminders.checkLowStock(id, medicationId) },

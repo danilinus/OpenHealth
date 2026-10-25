@@ -36,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.BuiltinRecordTypes
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.RecordField
 import com.example.openhealth.domain.RecordType
@@ -56,7 +58,10 @@ import java.util.UUID
 /** Больше стольких шагов шкалы не делаем: каждый шаг — кнопка в ряду. */
 private const val SCALE_MAX_STEPS = 9
 
-/** Список видов записей: встроенные только смотрятся, свои — правятся и удаляются через меню. */
+/**
+ * Список видов записей. Встроенные шаблоны и свои виды включаются и выключаются переключателем:
+ * выключенный вид остаётся в базе, но не показывается при записи. Свои виды правятся и удаляются через меню.
+ */
 @Composable
 fun RecordTypesSheet(
 	types: List<RecordType>,
@@ -64,23 +69,53 @@ fun RecordTypesSheet(
 	onAdd: () -> Unit,
 	onEdit: (RecordType) -> Unit,
 	onDelete: (RecordType) -> Unit,
+	onActivateTemplate: (BuiltinRecordType) -> Unit,
+	onSetActive: (RecordType, Boolean) -> Unit,
 ) {
 	var deleting by remember { mutableStateOf<RecordType?>(null) }
+	val own = types.filter { it.builtinKey == null && !it.deleted }.sortedBy { it.sortOrder }
 	ModalBottomSheet(onDismissRequest = onDismiss) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
-			verticalArrangement = Arrangement.spacedBy(16.dp),
+			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
 			Text(stringResource(R.string.record_types), style = MaterialTheme.typography.headlineSmall)
+			Text(stringResource(R.string.record_type_builtin_section), style = MaterialTheme.typography.labelLarge)
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-				types.forEachIndexed { index, type ->
-					RecordTypeRow(
-						type = type,
+				val templates = BuiltinRecordTypes.templates
+				templates.forEachIndexed { index, template ->
+					val type = types.firstOrNull { it.builtinKey == template.key }
+					val active = type?.active == true
+					TypeRow(
+						name = template.name,
+						supporting = stringResource(R.string.record_type_builtin),
+						active = active,
 						index = index,
-						count = types.size,
-						onEdit = { onEdit(type) },
-						onDelete = { deleting = type },
+						count = templates.size,
+						onToggle = { if (type == null) onActivateTemplate(template.key) else onSetActive(type, !active) },
+						onOpen = null,
+						menu = null,
 					)
+				}
+			}
+			if (own.isNotEmpty()) {
+				Text(stringResource(R.string.record_type_own_section), style = MaterialTheme.typography.labelLarge)
+				Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+					own.forEachIndexed { index, type ->
+						TypeRow(
+							name = type.name,
+							supporting = stringResource(R.string.record_type_fields_count, type.fields.size),
+							active = type.active,
+							index = index,
+							count = own.size,
+							onToggle = { onSetActive(type, !type.active) },
+							onOpen = { onEdit(type) },
+							menu = listOf(
+								listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit) { onEdit(type) }),
+								listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { deleting = type }),
+							),
+						)
+					}
 				}
 			}
 			Button(shapes = ButtonDefaults.shapes(), onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
@@ -99,34 +134,34 @@ fun RecordTypesSheet(
 	}
 }
 
+/** Строка вида: переключатель «показывать в записях»; касание — [onOpen] или переключение, если открыть нельзя. */
 @Composable
-private fun RecordTypeRow(type: RecordType, index: Int, count: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
-	var menu by remember { mutableStateOf(false) }
-	val custom = type.builtinKey == null
+private fun TypeRow(
+	name: String,
+	supporting: String,
+	active: Boolean,
+	index: Int,
+	count: Int,
+	onToggle: () -> Unit,
+	onOpen: (() -> Unit)?,
+	menu: List<List<MenuAction>>?,
+) {
+	var open by remember { mutableStateOf(false) }
 	SegmentedListItem(
-		onClick = { if (custom) onEdit() },
-		enabled = custom,
+		onClick = onOpen ?: onToggle,
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		supportingContent = {
-			Text(
-				if (custom) stringResource(R.string.record_type_fields_count, type.fields.size) else stringResource(R.string.record_type_builtin),
-				style = MaterialTheme.typography.bodySmall,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-			)
+			Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		},
-		trailingContent = if (!custom) null else ({
-			RowActions(
-				groups = listOf(
-					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
-					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
-				),
-				open = menu,
-				onOpenChange = { menu = it },
-			)
-		}),
+		trailingContent = {
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				HapticSwitch(checked = active, onCheckedChange = { onToggle() })
+				if (menu != null) RowActions(groups = menu, open = open, onOpenChange = { open = it })
+			}
+		},
 	) {
-		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized)
+		Text(name, style = MaterialTheme.typography.titleMediumEmphasized)
 	}
 }
 
@@ -157,6 +192,7 @@ fun RecordTypeSheet(
 					RecordType(
 						id = id,
 						name = name.trim(),
+						active = true,
 						fields = fields,
 						sortOrder = existing?.sortOrder ?: nextSortOrder,
 						createdAt = existing?.createdAt ?: 0,

@@ -39,6 +39,8 @@ import com.example.openhealth.ui.common.ConfirmDialog
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
 import com.example.openhealth.ui.common.ItemIcon
+import com.example.openhealth.ui.common.LocalImage
+import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.LoadingPane
 import com.example.openhealth.ui.common.MenuAction
 import com.example.openhealth.ui.common.RowActions
@@ -113,11 +115,12 @@ private fun MedicationRow(
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val stock = medication.stockAmount
+	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
 	val daysLeft = stock?.let { StockCalculator.daysLeft(it, StockCalculator.dailyUsage(schedules)) }
 	val stockLine = when {
 		stock == null -> stringResource(R.string.med_stock_none)
-		daysLeft == null -> stringResource(R.string.med_stock, formatAmount(stock), medication.stockUnit).trim()
-		else -> stringResource(R.string.med_stock_days, formatAmount(stock), medication.stockUnit, daysLeft).trim()
+		daysLeft == null -> stringResource(R.string.med_stock, formatAmount(stock), stockUnit)
+		else -> stringResource(R.string.med_stock_days, formatAmount(stock), stockUnit, daysLeft)
 	}
 	val lowStock = StockCalculator.needsLowStockNotice(medication)
 	SegmentedListItem(
@@ -127,7 +130,7 @@ private fun MedicationRow(
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		modifier = modifier,
-		leadingContent = { ItemIcon(formIcon(medication.form)) },
+		leadingContent = { LocalImage(medication.imagePath, 48.dp) { ItemIcon(formIcon(medication.form)) } },
 		supportingContent = {
 			Column {
 				val strength = medication.strength.takeIf { it.isNotBlank() }
@@ -170,5 +173,9 @@ internal fun formLabel(form: MedicationForm): Int = when (form) {
 	MedicationForm.INJECTION -> R.string.form_injection
 	MedicationForm.SYRUP -> R.string.form_syrup
 	MedicationForm.POWDER -> R.string.form_powder
+	MedicationForm.OINTMENT -> R.string.form_ointment
+	MedicationForm.SPRAY -> R.string.form_spray
+	MedicationForm.INHALER -> R.string.form_inhaler
+	MedicationForm.PATCH -> R.string.form_patch
 	MedicationForm.OTHER -> R.string.form_other
 }

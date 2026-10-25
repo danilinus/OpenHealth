@@ -126,7 +126,7 @@ private fun ScheduleRow(
 /** Одна строка о графике: доза, время, период, даты. */
 @Composable
 internal fun scheduleSummary(schedule: Schedule): String {
-	val dosage = listOf(formatAmount(schedule.dosage), schedule.dosageUnit).filter { it.isNotBlank() }.joinToString(" ")
+	val dosage = listOf(formatAmount(schedule.dosage), stringResource(doseUnitRes(schedule.dosageUnit))).joinToString(" ")
 	val times = schedule.times.sorted().joinToString(", ") { formatTime(it) }
 	val from = stringResource(R.string.schedule_from, formatDate(schedule.startDate))
 	val until = schedule.endDate?.let { stringResource(R.string.schedule_until, formatDate(it)) }
