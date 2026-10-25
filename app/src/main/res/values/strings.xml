@@ -63,6 +63,9 @@
 	<string name="today_show_done">Выполненные · %1$d</string>
 	<string name="dose_at_time">Время приёма: %1$s</string>
 	<string name="dose_snooze">Отложить</string>
+	<string name="dose_snooze_minutes">Отложить %1$d мин</string>
+	<string name="dose_snooze_title">Отложить на</string>
+	<string name="dose_snooze_default">по умолчанию</string>
 	<string name="night_threshold">Ночной порог</string>
 	<string name="night_threshold_custom">Своё время</string>
 	<string name="profile_tabs_block">Вкладки профиля</string>
@@ -107,7 +110,7 @@
 	<string name="notify_dose_text">Пора принять: %1$s</string>
 	<string name="notify_action_taken">Принял</string>
 	<string name="notify_action_skipped">Пропустить</string>
-	<string name="notify_action_snooze">Отложить</string>
+	<string name="notify_action_snooze">Отложить %1$d мин</string>
 	<string name="notify_low_stock_text">Осталось %1$s, пора купить</string>
 
 	<!-- Общее -->

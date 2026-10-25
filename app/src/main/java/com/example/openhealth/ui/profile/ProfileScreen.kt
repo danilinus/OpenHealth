@@ -382,7 +382,7 @@ fun ProfileScreen(
 		)
 	}
 	Box(
-		Modifier.fillMaxSize().padding(end = 16.dp, bottom = fabBottom + 16.dp),
+		Modifier.fillMaxSize().padding(bottom = fabBottom),
 		contentAlignment = Alignment.BottomEnd,
 	) {
 		ProfileFab(
@@ -447,12 +447,19 @@ fun ProfileScreen(
 		)
 		is Sheet.DoseDetail -> DoseDetailSheet(
 			dose = open.dose,
+			snoozeMinutes = appSettings.snoozeMinutes,
 			onDismiss = { sheet = null },
 			onTake = { dosage, note -> vm.setDoseStatus(open.dose, DoseStatus.TAKEN, dosage, note); sheet = null },
 			onSkip = { note -> vm.setDoseStatus(open.dose, DoseStatus.SKIPPED, note = note); sheet = null },
 			// Отложить — тот же будильник, что и в уведомлении; отметку не создаёт
-			onSnooze = {
-				scope.launch { context.app.reminders.snooze(ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)) }
+			onSnooze = { minutes ->
+				val alarm = ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)
+				scope.launch { context.app.reminders.snooze(alarm, minutes) }
+				sheet = null
+			},
+			onSnoozeAt = { atMillis ->
+				val alarm = ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)
+				scope.launch { context.app.reminders.snoozeUntil(alarm, atMillis) }
 				sheet = null
 			},
 			onReset = if (open.dose.event == null) null else ({ vm.setDoseStatus(open.dose, null); sheet = null }),
@@ -510,11 +517,14 @@ private fun ProfileFab(
 	if (actions.size == 1) {
 		val (label, icon, action) = actions.single()
 		AnimatedVisibility(visible = visible, enter = enter, exit = exit) {
-			ExtendedFloatingActionButton(
-				onClick = { haptics.tick(); action() },
-				icon = { Icon(icon, contentDescription = null) },
-				text = { Text(label) },
-			)
+			// Отступ вокруг кнопки даёт место её тени: без него тень обрезалась по краю контейнера
+			Box(Modifier.padding(16.dp)) {
+				ExtendedFloatingActionButton(
+					onClick = { haptics.tick(); action() },
+					icon = { Icon(icon, contentDescription = null) },
+					text = { Text(label) },
+				)
+			}
 		}
 		return
 	}

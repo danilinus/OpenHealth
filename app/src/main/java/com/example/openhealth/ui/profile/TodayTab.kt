@@ -2,6 +2,22 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import com.example.openhealth.ui.theme.Motion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -157,51 +173,86 @@ private fun DayProgress(taken: Int, total: Int) {
 	}
 }
 
-/** Карточка приёма по графику: состояние цветом, быстрые кнопки «принять» и «пропустить», касание — страница приёма. */
+/** Карточка приёма по графику: иконка формы, название, время и дозировка. Круг справа отмечает «принял»; касание карточки открывает страницу приёма. */
 @Composable
 private fun DoseCard(dose: PlannedDose, onMark: (PlannedDose, DoseStatus?) -> Unit, onOpen: (PlannedDose) -> Unit, modifier: Modifier) {
-	val event = dose.event
+	val status = dose.event?.status
 	val time = formatTime(dose.plannedAt.toLocalDateTime().toLocalTime())
 	val dosage = listOf(formatAmount(dose.schedule.dosage), stringResource(doseUnitRes(dose.schedule.dosageUnit))).joinToString(" ")
-	val colors = MaterialTheme.colorScheme
-	val (stateText, stateBg, stateFg) = when (event?.status) {
-		DoseStatus.TAKEN -> Triple(
-			stringResource(R.string.dose_taken, formatTime(event.takenAt.toLocalDateTime().toLocalTime())),
-			colors.primaryContainer,
-			colors.onPrimaryContainer,
-		)
-		DoseStatus.SKIPPED -> Triple(stringResource(R.string.dose_skipped), colors.errorContainer, colors.onErrorContainer)
-		else -> Triple(stringResource(R.string.dose_pending), colors.surfaceVariant, colors.onSurfaceVariant)
+	val stateText = when (status) {
+		DoseStatus.TAKEN -> stringResource(R.string.dose_taken, formatTime(dose.event!!.takenAt.toLocalDateTime().toLocalTime()))
+		DoseStatus.SKIPPED -> stringResource(R.string.dose_skipped)
+		else -> stringResource(R.string.dose_pending)
 	}
 	Surface(
 		onClick = { onOpen(dose) },
 		shape = MaterialTheme.shapes.extraLarge,
-		color = colors.surfaceContainer,
+		color = MaterialTheme.colorScheme.surfaceContainer,
 		modifier = modifier.fillMaxWidth(),
 	) {
-		Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-			ItemIcon(formIcon(dose.medication.form))
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+		Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			ItemIcon(formIcon(dose.medication.form), Modifier.size(44.dp))
+			Column(Modifier.weight(1f)) {
 				Text(dose.medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				Text(
 					listOf(time, dosage).filter { it.isNotBlank() }.joinToString(" · "),
 					style = MaterialTheme.typography.bodySmall,
-					color = colors.onSurfaceVariant,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
 				)
-				Surface(color = stateBg, shape = RoundedCornerShape(50)) {
-					Text(
-						stateText,
-						style = MaterialTheme.typography.labelLarge,
-						color = stateFg,
-						modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-					)
-				}
+				Text(
+					stateText,
+					style = MaterialTheme.typography.labelMedium,
+					color = when (status) {
+						DoseStatus.TAKEN -> MaterialTheme.colorScheme.primary
+						DoseStatus.SKIPPED -> MaterialTheme.colorScheme.error
+						else -> MaterialTheme.colorScheme.onSurfaceVariant
+					},
+				)
 			}
-			if (event == null) {
-				TooltipIconButton(stringResource(R.string.dose_take), ActionIcons.take, { onMark(dose, DoseStatus.TAKEN) })
-				TooltipIconButton(stringResource(R.string.dose_skip), ActionIcons.skip, { onMark(dose, DoseStatus.SKIPPED) })
-			} else {
-				TooltipIconButton(stringResource(R.string.dose_reset), Icons.AutoMirrored.Filled.Undo, { onMark(dose, null) })
+			DoseCheckbox(status = status, onClick = { onMark(dose, if (status == DoseStatus.TAKEN) null else DoseStatus.TAKEN) })
+		}
+	}
+}
+
+/**
+ * Круглый чекбокс приёма: пусто — ожидает, заполнен с галочкой — принято, заполнен с крестиком — пропущено.
+ * Заполнение и крестик анимируются. Нажимается только сам круг.
+ */
+@Composable
+private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	val fill by animateColorAsState(
+		targetValue = when (status) {
+			DoseStatus.TAKEN -> colors.primary
+			DoseStatus.SKIPPED -> colors.error
+			else -> colors.surfaceContainer
+		},
+		animationSpec = Motion.effects(),
+		label = "dose checkbox fill",
+	)
+	val ring by animateColorAsState(
+		targetValue = if (status == null) colors.outline else fill,
+		animationSpec = Motion.effects(),
+		label = "dose checkbox ring",
+	)
+	val pop by animateFloatAsState(targetValue = if (status == null) 0.92f else 1f, animationSpec = Motion.spatial(), label = "dose checkbox pop")
+	Box(
+		Modifier
+			.size(44.dp)
+			.graphicsLayer { scaleX = pop; scaleY = pop }
+			.clip(CircleShape)
+			.background(fill)
+			.border(2.dp, ring, CircleShape)
+			.clickable(role = Role.Checkbox, onClick = onClick),
+		contentAlignment = Alignment.Center,
+	) {
+		AnimatedContent(targetState = status, label = "dose checkbox icon") { shown ->
+			when (shown) {
+				DoseStatus.TAKEN -> Icon(Icons.Default.Check, contentDescription = null, tint = colors.onPrimary)
+				DoseStatus.SKIPPED -> Icon(Icons.Default.Close, contentDescription = null, tint = colors.onError)
+				else -> Spacer(Modifier.size(0.dp))
 			}
 		}
 	}

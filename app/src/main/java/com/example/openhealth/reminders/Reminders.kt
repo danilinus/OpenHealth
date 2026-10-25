@@ -140,7 +140,7 @@ class Reminders(private val app: App) {
 		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
 		val medication = repo.findMedication(schedule.medicationId) ?: return
 		if (repo.doseAt(schedule.id, alarm.atMillis) != null) return
-		notifications.showDose(alarm, medication, schedule)
+		notifications.showDose(alarm, medication, schedule, snoozeMinutes())
 	}
 
 	/**
@@ -164,6 +164,7 @@ class Reminders(private val app: App) {
 	private suspend fun syncPendingDoses(nowLocal: LocalDateTime) {
 		val today = nowLocal.toLocalDate()
 		val from = today.minusDays(1)
+		val snoozeMinutes = snoozeMinutes()
 		for (profile in app.registry.profiles.first()) {
 			val repo = app.registry.repository(profile.id)
 			val threshold = repo.observeNightThreshold().first()
@@ -180,7 +181,7 @@ class Reminders(private val app: App) {
 					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
 					if (repo.doseAt(schedule.id, alarm.atMillis) != null) return@forEach notifications.cancelDose(alarm)
-					notifications.showDose(alarm, medication, schedule)
+					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
 				}
 			}
 		}
@@ -198,6 +199,9 @@ class Reminders(private val app: App) {
 	}
 
 	private fun nowLocal(): LocalDateTime = LocalDateTime.now(zone)
+
+	/** Длительность отсрочки по умолчанию — для подписи кнопки «Отложить N мин». */
+	private suspend fun snoozeMinutes(): Int = SnoozePolicy.normalize(app.settings.settings.first().snoozeMinutes)
 
 	/** Сводит будильники приёмов с графиками. Вызывать под [mutex]. */
 	private suspend fun applyDoseChanges(fired: ReminderAlarm?) {

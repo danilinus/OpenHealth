@@ -110,7 +110,8 @@ private fun ExactAlarmRow(index: Int, count: Int) {
 /** Длительность отсрочки из уведомления. Значение хранится в DataStore; выбирается в листе. */
 @Composable
 private fun SnoozeRow(index: Int, count: Int) {
-	val repo = LocalContext.current.app.settings
+	val app = LocalContext.current.app
+	val repo = app.settings
 	val settings by repo.settings.collectAsState(initial = AppSettings())
 	val scope = rememberCoroutineScope()
 	var choosing by remember { mutableStateOf(false) }
@@ -135,7 +136,11 @@ private fun SnoozeRow(index: Int, count: Int) {
 					ListItem(
 						trailingContent = { RadioButton(selected = selected, onClick = null) },
 						modifier = Modifier.selectable(selected = selected, role = Role.RadioButton) {
-							scope.launch { repo.setSnoozeMinutes(minutes) }
+							scope.launch {
+								repo.setSnoozeMinutes(minutes)
+								// Подпись «Отложить N мин» в уже показанных уведомлениях обновится при перепланировании
+								app.reminders.rescheduleAll()
+							}
 							choosing = false
 						},
 					) { Text(stringResource(R.string.reminders_snooze_value, minutes)) }

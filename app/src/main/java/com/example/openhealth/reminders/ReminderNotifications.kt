@@ -36,7 +36,8 @@ internal class ReminderNotifications(private val context: Context) {
 		)
 	}
 
-	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule) {
+	/** Уведомление о приёме. Кнопки: «Пропустить», «Отложить N мин» (N — [snoozeMinutes]), «Принять». */
+	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule, snoozeMinutes: Int) {
 		val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit)))
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
@@ -48,9 +49,9 @@ internal class ReminderNotifications(private val context: Context) {
 			// Постоянное: не смахивается, пока приём не отмечен или не пропущен автоматически (см. cancelDose)
 			.setOngoing(true)
 			.setContentIntent(openProfile(DeepLink(alarm.profileId, DeepLink.Target.DOSE), requestCode = alarm.key))
-			.addAction(0, context.getString(R.string.notify_action_taken), actionIntent(ReminderIntents.ACTION_TAKEN, alarm))
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
-			.addAction(0, context.getString(R.string.notify_action_snooze), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
+			.addAction(0, context.getString(R.string.notify_action_snooze, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
+			.addAction(0, context.getString(R.string.notify_action_taken), actionIntent(ReminderIntents.ACTION_TAKEN, alarm))
 			.build()
 		post(alarm.key.hashCode(), notification)
 	}
