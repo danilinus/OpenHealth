@@ -105,7 +105,7 @@ class ProfileRegistry(private val context: Context) {
 	@Synchronized
 	private fun database(id: String): HealthDatabase = open.getOrPut(id) {
 		Room.databaseBuilder(context, HealthDatabase::class.java, databaseName(id))
-			.addMigrations(HealthDatabase.MIGRATION_1_2)
+			.addMigrations(*HealthDatabase.MIGRATIONS)
 			.build()
 	}
 

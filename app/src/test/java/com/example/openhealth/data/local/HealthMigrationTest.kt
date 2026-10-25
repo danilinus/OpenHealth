@@ -66,6 +66,37 @@ class HealthMigrationTest {
 		assertEquals(listOf(listOf("1", null, "0", "1", "09:00")), conn.rows("SELECT active, activatedAt, reminderEnabled, reminderIntervalDays, reminderTime FROM record_types"))
 	}
 
+	/**
+	 * Открытие старой базы: Room применяет [HealthDatabase.MIGRATIONS] по цепочке от версии базы до текущей.
+	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
+	 */
+	@Test
+	fun openingVersion1RunsWholeChainToVersion3() {
+		assertEquals(listOf(1 to 2, 2 to 3), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 1)
+		var version = 1
+		while (true) {
+			val next = HealthDatabase.MIGRATIONS.firstOrNull { it.startVersion == version } ?: break
+			next.migrate(conn)
+			version = next.endVersion
+		}
+		assertEquals(3, version)
+
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 3)
+			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
+			for (table in SchemaTestUtil.tables(expected)) {
+				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
+				assertEquals(SchemaTestUtil.indexes(expected, table), SchemaTestUtil.indexes(conn, table), "индексы таблицы $table")
+			}
+		} finally {
+			expected.close()
+		}
+	}
+
 	@Test
 	fun migrate2to3AddsLabTablesAndKeepsSettings() {
 		conn = BundledSQLiteDriver().open(":memory:")

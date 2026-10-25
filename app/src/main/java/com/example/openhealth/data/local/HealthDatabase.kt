@@ -212,5 +212,8 @@ abstract class HealthDatabase : RoomDatabase() {
 				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_values_deleted` ON `lab_values` (`deleted`)")
 			}
 		}
+
+		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 	}
 }
