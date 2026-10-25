@@ -15,6 +15,7 @@ internal object ReminderIntents {
 	const val ACTION_SNOOZE = "com.example.openhealth.reminders.SNOOZE"
 	const val ACTION_SNOOZE_DUE = "com.example.openhealth.reminders.SNOOZE_DUE"
 	const val ACTION_RECORD_DUE = "com.example.openhealth.reminders.RECORD_DUE"
+	const val ACTION_MISSED_CHECK = "com.example.openhealth.reminders.MISSED_CHECK"
 
 	private const val EXTRA_PROFILE = "profileId"
 	private const val EXTRA_SCHEDULE = "scheduleId"
@@ -23,6 +24,10 @@ internal object ReminderIntents {
 	/** Намерение будильника. Совпадает с тем, что снимается: AlarmManager сравнивает его по действию и компоненту. */
 	fun alarmIntent(context: Context, alarm: ReminderAlarm): Intent =
 		Intent(context, DoseAlarmReceiver::class.java).setAction(ACTION_DOSE_DUE).putAlarm(alarm)
+
+	/** Намерение ежедневной проверки порога. Профиль нужен только для различия будильников (по одному на профиль). */
+	fun missedIntent(context: Context, profileId: String): Intent =
+		Intent(context, MissedCheckReceiver::class.java).setAction(ACTION_MISSED_CHECK).putExtra(EXTRA_PROFILE, profileId)
 
 	/** Намерение напоминания о записи. */
 	fun recordAlarmIntent(context: Context, alarm: ReminderAlarm): Intent =
@@ -58,6 +63,14 @@ class DoseAlarmReceiver : BroadcastReceiver() {
 		} else {
 			reminders.runAsync(goAsync()) { reminders.onDoseDue(alarm) }
 		}
+	}
+}
+
+/** Ночной порог: помечает пропущенные приёмы и снимает их уведомления. */
+class MissedCheckReceiver : BroadcastReceiver() {
+	override fun onReceive(context: Context, intent: Intent) {
+		val reminders = context.app.reminders
+		reminders.runAsync(goAsync()) { reminders.onMissedCheck() }
 	}
 }
 

@@ -28,6 +28,11 @@
 			android:name=".reminders.DoseAlarmReceiver"
 			android:exported="false" />
 
+		<!-- Ночной порог: пропущенные приёмы помечаются автоматически -->
+		<receiver
+			android:name=".reminders.MissedCheckReceiver"
+			android:exported="false" />
+
 		<!-- Срабатывание напоминания о записи -->
 		<receiver
 			android:name=".reminders.RecordAlarmReceiver"

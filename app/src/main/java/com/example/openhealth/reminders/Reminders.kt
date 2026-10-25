@@ -7,9 +7,11 @@ import com.example.openhealth.App
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.MissedDoses
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.ProfiledSchedule
 import com.example.openhealth.domain.RecordType
+import com.example.openhealth.domain.ScheduleCalculator
 import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.domain.ReminderChanges
 import com.example.openhealth.domain.ReminderPlanner
@@ -26,7 +28,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.UUID
 
 /**
@@ -61,8 +65,16 @@ class Reminders(private val app: App) {
 
 	/** Перепланирует все напоминания: после перезагрузки и смены часового пояса (будильники системой сбрасываются). */
 	suspend fun reschedule() = mutex.withLock {
+		syncPendingDoses(nowLocal())
 		applyDoseChanges(fired = null)
 		applyRecordChanges(fired = null)
+		scheduleMissedChecks()
+	}
+
+	/** Ежедневная проверка порога ночного приёма: помечает пропущенные и снимает их уведомления. Ставит следующую проверку. */
+	suspend fun onMissedCheck() = mutex.withLock {
+		syncPendingDoses(nowLocal())
+		scheduleMissedChecks()
 	}
 
 	/** Срабатывание будильника приёма: ставит следующий приём графика и показывает уведомление, если приём ещё не отмечен. */
@@ -78,20 +90,26 @@ class Reminders(private val app: App) {
 	}
 
 	/**
-	 * «Отложить» из уведомления: закрывает уведомление и ставит разовый будильник на [SnoozePolicy.fireAt] для того же
-	 * графика и момента. Отметку не создаёт. Отложенный будильник не входит в состояние планировщика, поэтому
-	 * перепланирование его не снимает.
+	 * «Отложить» из уведомления: закрывает уведомление и ставит разовый будильник для того же графика и момента.
+	 * [minutes] — на сколько минут; `null` — длительность по умолчанию из настроек. Отметку не создаёт.
+	 * Отложенный будильник не входит в состояние планировщика, поэтому перепланирование его не снимает.
 	 */
-	suspend fun snooze(alarm: ReminderAlarm) {
+	suspend fun snooze(alarm: ReminderAlarm, minutes: Int? = null) {
+		val at = minutes?.let { SnoozePolicy.fireAt(System.currentTimeMillis(), it) }
+			?: SnoozePolicy.fireAt(System.currentTimeMillis(), SnoozePolicy.normalize(app.settings.settings.first().snoozeMinutes))
+		snoozeUntil(alarm, at)
+	}
+
+	/** «Отложить» на свой момент [atMillis] (epoch millis). Момент в прошлом или отметка приёма отменяют отсрочку. */
+	suspend fun snoozeUntil(alarm: ReminderAlarm, atMillis: Long) {
 		notifications.cancelDose(alarm)
+		if (atMillis <= System.currentTimeMillis()) return
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.findSchedule(alarm.scheduleId)
 		val marked = repo.doseAt(alarm.scheduleId, alarm.atMillis) != null
 		if (!SnoozePolicy.allowed(schedule != null, schedule?.remindersEnabled == true, marked)) return
-		val minutes = SnoozePolicy.normalize(app.settings.settings.first().snoozeMinutes)
-		val at = SnoozePolicy.fireAt(System.currentTimeMillis(), minutes)
-		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
+		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */
@@ -137,6 +155,49 @@ class Reminders(private val app: App) {
 		if (RecordReminderPlanner.nextAt(type, last, alarm.atMillis - 1, zone) != alarm.atMillis) return
 		notifications.showRecord(alarm, type)
 	}
+
+	/**
+	 * Приёмы, ожидающие отметки, показываются постоянным уведомлением. Просроченные (порог прошёл) помечаются
+	 * пропущенными в репозитории, и их уведомления снимаются. Отметка после полуночи относится к вчерашнему приёму:
+	 * поэтому окно — вчера и сегодня. Вызывать под [mutex].
+	 */
+	private suspend fun syncPendingDoses(nowLocal: LocalDateTime) {
+		val today = nowLocal.toLocalDate()
+		val from = today.minusDays(1)
+		for (profile in app.registry.profiles.first()) {
+			val repo = app.registry.repository(profile.id)
+			val threshold = repo.observeNightThreshold().first()
+			repo.markOverdueDoses()
+			val medications = repo.observeMedications().first().associateBy { it.id }
+			for (schedule in repo.observeSchedules().first()) {
+				val medication = medications[schedule.medicationId] ?: continue
+				if (!schedule.remindersEnabled) continue
+				MissedDoses.overdueSlots(schedule, from, today, nowLocal, threshold, emptySet(), zone).forEach {
+					notifications.cancelDose(ReminderAlarm(profile.id, schedule.id, it))
+				}
+				ScheduleCalculator.plannedMoments(schedule, from, today).forEach { moment ->
+					if (!MissedDoses.isPending(moment, nowLocal, threshold)) return@forEach
+					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
+					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
+					if (repo.doseAt(schedule.id, alarm.atMillis) != null) return@forEach notifications.cancelDose(alarm)
+					notifications.showDose(alarm, medication, schedule)
+				}
+			}
+		}
+	}
+
+	/** Проверка порога каждого профиля — на ближайший порог после текущего момента (ежедневно). Вызывать под [mutex]. */
+	private suspend fun scheduleMissedChecks() {
+		val now = ZonedDateTime.now(zone)
+		for (profile in app.registry.profiles.first()) {
+			val threshold = app.registry.repository(profile.id).observeNightThreshold().first()
+			var at = now.toLocalDate().atTime(threshold).atZone(zone)
+			if (!at.isAfter(now)) at = at.plusDays(1)
+			SystemAlarms.set(app, ReminderIntents.missedIntent(app, profile.id), missedRequestCode(profile.id), at.toInstant().toEpochMilli())
+		}
+	}
+
+	private fun nowLocal(): LocalDateTime = LocalDateTime.now(zone)
 
 	/** Сводит будильники приёмов с графиками. Вызывать под [mutex]. */
 	private suspend fun applyDoseChanges(fired: ReminderAlarm?) {
@@ -244,6 +305,9 @@ class Reminders(private val app: App) {
 
 		/** requestCode отложенного будильника: отдельный от основного, чтобы они не подменяли друг друга. */
 		private fun snoozeRequestCode(alarm: ReminderAlarm): Int = "${alarm.key}|snooze".hashCode()
+
+		/** requestCode ежедневной проверки порога профиля. */
+		private fun missedRequestCode(profileId: String): Int = "missed|$profileId".hashCode()
 
 		/** requestCode напоминания о записи: отдельное пространство от приёмов. */
 		private fun recordRequestCode(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
