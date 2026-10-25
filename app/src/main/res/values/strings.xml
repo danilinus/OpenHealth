@@ -131,6 +131,28 @@
 	<string name="form_syrup">Сироп</string>
 	<string name="form_powder">Порошок</string>
 	<string name="form_other">Другое</string>
+	<string name="form_ointment">Мазь</string>
+	<string name="form_spray">Спрей</string>
+	<string name="form_inhaler">Ингалятор</string>
+	<string name="form_patch">Пластырь</string>
+	<string name="unit_piece">шт.</string>
+	<string name="unit_tablet">таб.</string>
+	<string name="unit_capsule">капс.</string>
+	<string name="unit_ml">мл</string>
+	<string name="unit_drop">кап.</string>
+	<string name="unit_dose">доз.</string>
+	<string name="unit_ampoule">амп.</string>
+	<string name="unit_sachet">пак.</string>
+	<string name="unit_puff">впрыск.</string>
+	<string name="unit_iu">МЕ</string>
+	<string name="unit_mg">мг</string>
+	<string name="unit_g">г</string>
+	<string name="unit_mcg">мкг</string>
+	<string name="unit_ml_solution">мл р-ра</string>
+	<string name="unit_other">ед.</string>
+	<string name="record_type_active">Показывать в записях</string>
+	<string name="record_type_builtin_section">Встроенные виды</string>
+	<string name="record_type_own_section">Свои виды</string>
 
 	<!-- Графики -->
 	<string name="schedules_empty_title">Графиков пока нет</string>
