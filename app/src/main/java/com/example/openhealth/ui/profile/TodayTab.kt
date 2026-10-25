@@ -58,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.MissedDoses
 import java.time.LocalDateTime
@@ -116,9 +117,11 @@ fun TodayTab(
 		}
 		else -> ContentWidth {
 
-			val done = plan.count { it.event != null && it.event.status != DoseStatus.MISSED }
+			val done = plan.count { it.event?.status == DoseStatus.TAKEN || it.event?.status == DoseStatus.SKIPPED }
 			// Пропущенные (по порогу или отмеченные так) остаются в списке: их не «выполнили»
-			val visible = if (showDone) plan else plan.filter { it.event == null || it.event.status == DoseStatus.MISSED }
+			val visible = if (showDone) plan else plan.filter {
+					it.event == null || it.event.status == DoseStatus.MISSED || it.event.status == DoseStatus.SNOOZED
+				}
 			LazyColumn(
 				Modifier.fillMaxSize(),
 				contentPadding = listPadding(padding),
@@ -186,11 +189,15 @@ private fun DoseCard(
 	val planned = dose.plannedAt.toLocalDateTime()
 	val missed = status == DoseStatus.MISSED || (status == null && !MissedDoses.isPending(planned, now, cutoff))
 	val overdue = status == null && !missed && System.currentTimeMillis() >= dose.plannedAt
-	val time = formatTime(planned.toLocalTime())
+	// Отложенный приём показывает отложенное время, остальные — плановое
+		val snoozedUntil = dose.event?.snoozedUntil.takeIf { status == DoseStatus.SNOOZED }
+		val time = formatTime(DoseActions.displayAt(dose.plannedAt, snoozedUntil).toLocalDateTime().toLocalTime())
 	val dosage = listOf(formatAmount(dose.schedule.dosage), stringResource(doseUnitRes(dose.schedule.dosageUnit))).joinToString(" ")
 	val stateText = when {
 		status == DoseStatus.TAKEN -> stringResource(R.string.dose_taken, formatTime(dose.event!!.takenAt.toLocalDateTime().toLocalTime()))
-		missed -> stringResource(R.string.dose_skipped)
+		// Нейтральный цвет: отсрочка — не просрочка
+			status == DoseStatus.SNOOZED -> stringResource(R.string.dose_snoozed_until, time)
+			missed -> stringResource(R.string.dose_skipped)
 		overdue -> stringResource(R.string.dose_due)
 		status == DoseStatus.SKIPPED -> stringResource(R.string.dose_skipped)
 		else -> stringResource(R.string.dose_pending)

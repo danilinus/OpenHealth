@@ -23,8 +23,11 @@ enum class TimingNote {
 	BEFORE_SLEEP, AFTER_MEAL, BEFORE_MEAL, DURING_MEAL, FASTING, MORNING, EVENING, AS_NEEDED, BY_TIME, OTHER,
 }
 
-/** PLANNED — приём отредактирован заранее, но ещё не отмечен: для расчётов он считается ожидающим. */
-enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED }
+/**
+ * PLANNED — приём отредактирован заранее, но ещё не отмечен. SNOOZED — «отложен» до [DoseEvent.snoozedUntil].
+ * Оба считаются ожидающими. TAKEN, SKIPPED, MISSED — итоговые.
+ */
+enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED, SNOOZED }
 
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 
@@ -116,6 +119,8 @@ data class DoseEvent(
 	val status: DoseStatus = DoseStatus.TAKEN,
 	val dosage: BigDecimal? = null,
 	val note: String = "",
+	/** Для SNOOZED: момент, на который приём отложен (epoch millis). Отображается вместо плановых. */
+	val snoozedUntil: Long? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

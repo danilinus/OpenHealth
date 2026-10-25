@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.ProfileTabs
@@ -146,19 +148,35 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
-	/** Отметка планового приёма: [status] = `null` снимает отметку. */
-	/**
-	 * Отметка планового приёма. [dosage] и [note] — что пользователь указал на странице приёма; `null` — прежние значения.
-	 */
-	fun setDoseStatus(dose: PlannedDose, status: DoseStatus?, dosage: BigDecimal? = null, note: String? = null) = viewModelScope.launch {
+	/** Отметка планового приёма из чекбокса: [status] = `null` снимает отметку. Фактическое время — сейчас. */
+	fun setDoseStatus(dose: PlannedDose, status: DoseStatus?) = viewModelScope.launch {
 		val previous = dose.event
 		if (status == null) {
 			if (previous != null) deleteDose(previous)
 			return@launch
 		}
-		val marked = DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now(), newId())
-		saveDose(previous, marked.copy(dosage = dosage ?: marked.dosage, note = note ?: marked.note))
+		val now = now()
+		val marked = when (status) {
+			DoseStatus.TAKEN -> DoseActions.take(previous, doseKey(dose), now, previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, newId())
+			DoseStatus.SKIPPED -> DoseActions.skip(previous, doseKey(dose), previous?.note.orEmpty(), now, newId())
+			else -> DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now, newId())
+		}
+		saveDose(previous, marked)
 	}
+
+	/** «Принял» со страницы приёма: фактическое время [takenAt] (epoch millis), доза и заметка из полей. */
+	fun takeDose(dose: PlannedDose, takenAt: Long, dosage: BigDecimal, note: String) = viewModelScope.launch {
+		val previous = dose.event
+		saveDose(previous, DoseActions.take(previous, doseKey(dose), takenAt, dosage, note, now(), newId()))
+	}
+
+	/** «Пропустил» со страницы приёма. */
+	fun skipDose(dose: PlannedDose, note: String) = viewModelScope.launch {
+		val previous = dose.event
+		saveDose(previous, DoseActions.skip(previous, doseKey(dose), note, now(), newId()))
+	}
+
+	private fun doseKey(dose: PlannedDose) = DoseKey(dose.schedule.id, dose.medication.id, dose.plannedAt)
 
 	/** Ручная отметка «выпил» (или её правка): [previous] — прежняя версия, `null` для новой. */
 	fun saveManualDose(previous: DoseEvent?, event: DoseEvent) = viewModelScope.launch {

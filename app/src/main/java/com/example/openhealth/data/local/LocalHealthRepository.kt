@@ -3,7 +3,9 @@ package com.example.openhealth.data.local
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseAttribution
+import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.LabPanel
@@ -64,7 +66,7 @@ class LocalHealthRepository(
 
 	override suspend fun editPlannedDose(scheduleId: String, medicationId: String, plannedAt: Long, dosage: BigDecimal, note: String) {
 		val existing = dao.doseFor(scheduleId, plannedAt)?.toDomain()
-		check(existing == null || existing.status == DoseStatus.PLANNED) { "Приём уже отмечен" }
+		check(existing == null || existing.status == DoseStatus.PLANNED || existing.status == DoseStatus.SNOOZED) { "Приём уже отмечен" }
 		val time = now()
 		dao.upsertDoseEvent(
 			DoseEvent(
@@ -73,6 +75,26 @@ class LocalHealthRepository(
 				createdAt = existing?.createdAt ?: time, updatedAt = time,
 			).toEntity(),
 		)
+	}
+
+	override suspend fun snoozeDose(key: DoseKey, untilMillis: Long) {
+		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
+		dao.upsertDoseEvent(DoseActions.snooze(existing, key, untilMillis, now(), existing?.id ?: newId()).toEntity())
+	}
+
+	override suspend fun markTaken(key: DoseKey, takenAt: Long, dosage: BigDecimal?, note: String) {
+		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
+		dao.upsertDoseEvent(DoseActions.take(existing, key, takenAt, dosage, note, now(), existing?.id ?: newId()).toEntity())
+	}
+
+	override suspend fun markSkipped(key: DoseKey, note: String) {
+		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
+		dao.upsertDoseEvent(DoseActions.skip(existing, key, note, now(), existing?.id ?: newId()).toEntity())
+	}
+
+	override suspend fun clearSnooze(key: DoseKey) {
+		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain() ?: return
+		DoseActions.clearSnooze(existing, now())?.let { dao.upsertDoseEvent(it.toEntity()) }
 	}
 
 	override suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose> {

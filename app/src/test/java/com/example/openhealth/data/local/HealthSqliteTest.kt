@@ -4,6 +4,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.example.openhealth.data.SchemaTestUtil
+import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.Medication
@@ -35,7 +36,7 @@ class HealthSqliteTest {
 	@BeforeTest
 	fun setUp() {
 		conn = BundledSQLiteDriver().open(":memory:")
-		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 3)
+		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 4)
 	}
 
 	@AfterTest
@@ -157,6 +158,18 @@ class HealthSqliteTest {
 		assertEquals(0, BigDecimal("3.9").compareTo(converters.stringToBigDecimal(value[1])))
 		assertEquals(0, BigDecimal("5.5").compareTo(converters.stringToBigDecimal(value[2])))
 		assertEquals(listOf("2026-01-10"), select("SELECT date FROM lab_panels").map { LocalDate.ofEpochDay(it[0]!!.toLong()).toString() })
+	}
+
+	@Test
+	fun snoozedDoseKeepsSnoozeTimeAndStatus() {
+		exec(
+			"INSERT INTO dose_events (id, medicationId, scheduleId, plannedAt, takenAt, status, dosage, note, createdAt, updatedAt, deleted, snoozedUntil) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"d1", "m1", "s1", 1_000L, 1_000L, DoseStatus.SNOOZED, null, "", 1L, 1L, false, 1_900L,
+		)
+
+		val row = select("SELECT status, snoozedUntil FROM dose_events WHERE deleted = 0").single()
+		assertEquals(listOf("SNOOZED", "1900"), row)
 	}
 
 	private fun insertSetting(key: String, value: String) = exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)

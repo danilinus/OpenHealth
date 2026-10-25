@@ -18,6 +18,8 @@ class MenuAction(
 	val label: String,
 	val icon: ImageVector,
 	val destructive: Boolean = false,
+	/** Подпись мелким текстом под названием пункта. */
+	val supporting: String? = null,
 	val onClick: () -> Unit,
 )
 
@@ -38,6 +40,7 @@ fun ActionMenu(expanded: Boolean, onDismiss: () -> Unit, groups: List<List<MenuA
 					val danger = MaterialTheme.colorScheme.error
 					DropdownMenuItem(
 						text = { Text(action.label) },
+						supportingText = action.supporting?.let { support -> { Text(support, style = MaterialTheme.typography.labelSmall) } },
 						onClick = { onDismiss(); action.onClick() },
 						// Форма пункта — по его месту во всём меню, чтобы подсветка нажатия повторяла скругления групп
 						shape = MenuDefaults.itemShape(first + index, total).shape,

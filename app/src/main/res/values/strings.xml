@@ -65,7 +65,18 @@
 	<string name="today_progress">Принято %1$d из %2$d</string>
 	<string name="today_show_done">Выполненные · %1$d</string>
 	<string name="dose_at_time">Время приёма: %1$s</string>
+	<string name="dose_snoozed_until">Отложено до %1$s</string>
+	<string name="dose_intake_time">Фактическое время приёма</string>
+	<string name="dose_intake_now">Сейчас</string>
+	<string name="dose_intake_taken_at">Принято в %1$s</string>
+	<string name="dose_intake_future">Время приёма не может быть в будущем</string>
 	<string name="dose_minutes_short">%1$d мин</string>
+	<plurals name="dose_minutes_plural">
+		<item quantity="one">%1$d минута</item>
+		<item quantity="few">%1$d минуты</item>
+		<item quantity="many">%1$d минут</item>
+		<item quantity="other">%1$d минут</item>
+	</plurals>
 	<string name="dose_hour">1 час</string>
 	<string name="dose_snooze_custom">Своё время</string>
 	<string name="dose_snooze">Отложить</string>
@@ -116,7 +127,12 @@
 	<string name="notify_dose_text">Пора принять: %1$s</string>
 	<string name="notify_action_taken">Принять</string>
 	<string name="notify_action_skipped">Пропустить</string>
-	<string name="notify_action_snooze">%1$d мин.</string>
+	<plurals name="notify_action_snooze">
+		<item quantity="one">%1$d минута</item>
+		<item quantity="few">%1$d минуты</item>
+		<item quantity="many">%1$d минут</item>
+		<item quantity="other">%1$d минут</item>
+	</plurals>
 	<string name="notify_low_stock_text">Осталось %1$s, пора купить</string>
 
 	<!-- Общее -->

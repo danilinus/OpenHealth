@@ -47,6 +47,6 @@ object DoseAttribution {
 		threshold: LocalTime = DEFAULT_THRESHOLD,
 	): List<LocalDateTime> = planned.filter { moment ->
 		val status = statusOf(moment)
-		(status == null || status == DoseStatus.PLANNED) && !now.isBefore(deadline(moment, threshold))
+		(status == null || status == DoseStatus.PLANNED || status == DoseStatus.SNOOZED) && !now.isBefore(deadline(moment, threshold))
 	}
 }

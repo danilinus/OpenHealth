@@ -6,6 +6,7 @@ import android.util.Log
 import com.example.openhealth.App
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.MissedDoses
 import com.example.openhealth.domain.Medication
@@ -106,9 +107,11 @@ class Reminders(private val app: App) {
 		if (atMillis <= System.currentTimeMillis()) return
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
-		val schedule = repo.findSchedule(alarm.scheduleId)
-		val marked = repo.doseAt(alarm.scheduleId, alarm.atMillis) != null
-		if (!SnoozePolicy.allowed(schedule != null, schedule?.remindersEnabled == true, marked)) return
+		val schedule = repo.findSchedule(alarm.scheduleId) ?: return
+		val closed = repo.doseFor(alarm.scheduleId, alarm.atMillis)?.let { it.status in closedDoseStatuses } == true
+		if (!SnoozePolicy.allowed(true, schedule.remindersEnabled, closed)) return
+		// Отсрочка записывается в приём (SNOOZED): домен держит её до snoozedUntil, перепланирование её не трогает
+		repo.snoozeDose(DoseKey(schedule.id, schedule.medicationId, alarm.atMillis), atMillis)
 		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
 	}
 
@@ -123,9 +126,15 @@ class Reminders(private val app: App) {
 		val schedule = repo.findSchedule(alarm.scheduleId) ?: return
 		val medication = repo.findMedication(schedule.medicationId) ?: return
 		val now = System.currentTimeMillis()
-		val previous = repo.doseAt(schedule.id, alarm.atMillis)
+		val previous = repo.doseFor(schedule.id, alarm.atMillis)
 		val next = DoseLogic.plannedMark(previous, status, medication.id, schedule, alarm.atMillis, now, UUID.randomUUID().toString())
-		repo.saveDoseEvent(next.copy(updatedAt = now))
+		// Отметка «Принял» ставит takenAt = now; день приёма определит ночное правило по takenAt
+		val key = DoseKey(schedule.id, medication.id, alarm.atMillis)
+		when (status) {
+			DoseStatus.TAKEN -> repo.markTaken(key, takenAt = now, dosage = next.dosage, note = next.note)
+			DoseStatus.SKIPPED -> repo.markSkipped(key, note = next.note)
+			else -> repo.saveDoseEvent(next.copy(updatedAt = now))
+		}
 		val updated = DoseLogic.stockAfter(medication, previous, next)
 		if (!DoseLogic.sameAmount(updated.stockAmount, medication.stockAmount)) {
 			repo.saveMedication(updated.copy(updatedAt = now))
@@ -139,7 +148,7 @@ class Reminders(private val app: App) {
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
 		val medication = repo.findMedication(schedule.medicationId) ?: return
-		if (repo.doseAt(schedule.id, alarm.atMillis) != null) return
+		if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), System.currentTimeMillis())) return
 		notifications.showDose(alarm, medication, schedule, snoozeMinutes())
 	}
 
@@ -165,6 +174,7 @@ class Reminders(private val app: App) {
 		val today = nowLocal.toLocalDate()
 		val from = today.minusDays(1)
 		val snoozeMinutes = snoozeMinutes()
+		val nowMillis = System.currentTimeMillis()
 		for (profile in app.registry.profiles.first()) {
 			val repo = app.registry.repository(profile.id)
 			val threshold = repo.observeNightThreshold().first()
@@ -180,7 +190,7 @@ class Reminders(private val app: App) {
 					if (!MissedDoses.isPending(moment, nowLocal, threshold)) return@forEach
 					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
-					if (repo.doseAt(schedule.id, alarm.atMillis) != null) return@forEach notifications.cancelDose(alarm)
+					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
 					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
 				}
 			}
@@ -327,9 +337,18 @@ private suspend fun HealthRepository.findSchedule(id: String): Schedule? =
 private suspend fun HealthRepository.findMedication(id: String): Medication? =
 	observeMedications().first().firstOrNull { it.id == id }
 
-/** Отметка планового приёма этого графика на момент [plannedAt], если она уже есть. */
-private suspend fun HealthRepository.doseAt(scheduleId: String, plannedAt: Long): DoseEvent? =
-	observeDoseEvents(plannedAt, plannedAt + 1).first().firstOrNull { it.scheduleId == scheduleId && it.plannedAt == plannedAt }
+/** Статусы, после которых приём больше не ждёт уведомления. */
+private val closedDoseStatuses = setOf(DoseStatus.TAKEN, DoseStatus.SKIPPED, DoseStatus.MISSED)
+
+/**
+ * Нужно ли показывать уведомление о приёме с отметкой [event]: без отметки — да; отложенный приём ждёт до своего
+ * snoozedUntil; отмеченный, пропущенный и просроченный — нет.
+ */
+private fun waitsForNotice(event: DoseEvent?, nowMillis: Long): Boolean = when (event?.status) {
+	null, DoseStatus.PLANNED -> true
+	DoseStatus.SNOOZED -> (event.snoozedUntil ?: 0L) <= nowMillis
+	else -> false
+}
 
 /** Момент последней записи вида, `null` — записей ещё не было. */
 private suspend fun HealthRepository.lastRecordedAt(typeId: String): Long? =

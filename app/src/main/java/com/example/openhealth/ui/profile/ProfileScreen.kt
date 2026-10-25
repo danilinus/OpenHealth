@@ -467,8 +467,8 @@ fun ProfileScreen(
 			dose = open.dose,
 			snoozeMinutes = appSettings.snoozeMinutes,
 			onDismiss = { sheet = null },
-			onTake = { dosage, note -> vm.setDoseStatus(open.dose, DoseStatus.TAKEN, dosage, note); sheet = null },
-			onSkip = { note -> vm.setDoseStatus(open.dose, DoseStatus.SKIPPED, note = note); sheet = null },
+			onTake = { dosage, note, takenAt -> vm.takeDose(open.dose, takenAt, dosage, note); sheet = null },
+			onSkip = { note -> vm.skipDose(open.dose, note); sheet = null },
 			// Отложить — тот же будильник, что и в уведомлении; отметку не создаёт
 			onSnooze = { minutes ->
 				val alarm = ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)

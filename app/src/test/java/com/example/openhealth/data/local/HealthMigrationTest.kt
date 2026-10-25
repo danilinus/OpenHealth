@@ -71,8 +71,8 @@ class HealthMigrationTest {
 	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
 	 */
 	@Test
-	fun openingVersion1RunsWholeChainToVersion3() {
-		assertEquals(listOf(1 to 2, 2 to 3), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+	fun openingVersion1RunsWholeChainToVersion4() {
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,16 +82,37 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(3, version)
+		assertEquals(4, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 3)
+			SchemaTestUtil.createSchema(expected, schemaName, 4)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
 				assertEquals(SchemaTestUtil.indexes(expected, table), SchemaTestUtil.indexes(conn, table), "индексы таблицы $table")
 			}
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
+	fun migrate3to4AddsSnoozeColumnAndKeepsDoses() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 3)
+		conn.execSQL(
+			"INSERT INTO dose_events (id, medicationId, scheduleId, plannedAt, takenAt, status, dosage, note, createdAt, updatedAt, deleted) " +
+				"VALUES ('d1', 'm1', 's1', 1000, 1000, 'TAKEN', '2', '', 1, 1, 0)",
+		)
+
+		HealthDatabase.MIGRATION_3_4.migrate(conn)
+
+		assertEquals(listOf(listOf("d1", "TAKEN", null)), conn.rows("SELECT id, status, snoozedUntil FROM dose_events"))
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 4)
+			assertEquals(SchemaTestUtil.columns(expected, "dose_events"), SchemaTestUtil.columns(conn, "dose_events"))
 		} finally {
 			expected.close()
 		}

@@ -66,7 +66,7 @@ object DoseSummary {
 			from = from, to = to, planned = planned, taken = taken,
 			skipped = inRange.count { it.status == DoseStatus.SKIPPED },
 			missed = inRange.count { it.status == DoseStatus.MISSED },
-			pending = inRange.count { it.status == null || it.status == DoseStatus.PLANNED },
+			pending = inRange.count { it.status == null || it.status == DoseStatus.PLANNED || it.status == DoseStatus.SNOOZED },
 			percent = percent, days = days,
 		)
 	}

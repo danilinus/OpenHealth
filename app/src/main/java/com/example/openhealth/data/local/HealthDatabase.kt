@@ -144,7 +144,7 @@ interface HealthDao {
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class,
 	],
-	version = 3,
+	version = 4,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -213,7 +213,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 3→4: отсрочка приёма — момент, на который отложен (snoozedUntil). */
+		val MIGRATION_3_4 = object : Migration(3, 4) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE dose_events ADD COLUMN snoozedUntil INTEGER")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 	}
 }

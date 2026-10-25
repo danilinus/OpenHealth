@@ -79,6 +79,7 @@ data class DoseEventEntity(
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
+	val snoozedUntil: Long?,
 )
 
 @Entity(tableName = "record_types", indices = [Index("deleted")])
@@ -147,12 +148,12 @@ fun Schedule.toEntity() = ScheduleEntity(
 
 fun DoseEventEntity.toDomain() = DoseEvent(
 	id = id, medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt, takenAt = takenAt,
-	status = status, dosage = dosage, note = note, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	status = status, dosage = dosage, note = note, snoozedUntil = snoozedUntil, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 fun DoseEvent.toEntity() = DoseEventEntity(
 	id = id, medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt, takenAt = takenAt,
-	status = status, dosage = dosage, note = note, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	status = status, dosage = dosage, note = note, snoozedUntil = snoozedUntil, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 fun RecordTypeEntity.toDomain() = RecordType(

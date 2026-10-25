@@ -50,7 +50,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setOngoing(true)
 			.setContentIntent(openProfile(DeepLink(alarm.profileId, DeepLink.Target.DOSE), requestCode = alarm.key))
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
-			.addAction(0, context.getString(R.string.notify_action_snooze, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
+			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
 			.addAction(0, context.getString(R.string.notify_action_taken), actionIntent(ReminderIntents.ACTION_TAKEN, alarm))
 			.build()
 		post(alarm.key.hashCode(), notification)

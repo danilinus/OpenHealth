@@ -2,6 +2,7 @@ package com.example.openhealth.data
 
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.LabPanel
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.Medication
@@ -44,6 +45,24 @@ interface HealthRepository {
 	 * или обновляет существующую. Если приём уже отмечен (TAKEN/SKIPPED/MISSED) — [IllegalStateException].
 	 */
 	suspend fun editPlannedDose(scheduleId: String, medicationId: String, plannedAt: Long, dosage: BigDecimal, note: String)
+
+	/**
+	 * «Отложить»: приём показывается на [untilMillis] вместо планового времени (статус SNOOZED).
+	 * Нельзя для уже отмеченного приёма ([IllegalArgumentException]); момент должен быть в будущем.
+	 */
+	suspend fun snoozeDose(key: DoseKey, untilMillis: Long)
+
+	/**
+	 * «Принял». [takenAt] — фактическое время (по умолчанию пользователь вводит «сейчас», можно задним числом).
+	 * Снимает отсрочку. Ночное правило для привязки к плановому дню считается по [takenAt] (см. DoseAttribution).
+	 */
+	suspend fun markTaken(key: DoseKey, takenAt: Long, dosage: BigDecimal?, note: String)
+
+	/** «Пропустил». Снимает отсрочку. */
+	suspend fun markSkipped(key: DoseKey, note: String = "")
+
+	/** Снимает отсрочку: приём снова показывается на плановом времени (статус PLANNED). */
+	suspend fun clearSnooze(key: DoseKey)
 
 	/** Все плановые приёмы графиков за даты [from]..[to] включительно, со статусом отметки (`null` — отметки нет). */
 	suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose>
