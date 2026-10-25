@@ -48,6 +48,9 @@ import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.ui.common.DateField
+import com.example.openhealth.ui.common.WizardDialog
+import com.example.openhealth.ui.common.wizardSlide
+import androidx.compose.animation.AnimatedContent
 import com.example.openhealth.ui.common.HapticSwitch
 import com.example.openhealth.ui.common.LocalImage
 import com.example.openhealth.ui.common.formatAmount
@@ -125,7 +128,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 		}
 	}
 
-	ModalBottomSheet(onDismissRequest = onDismiss) {
+	WizardDialog(onDismiss) {
 		Column(
 			Modifier
 				.navigationBarsPadding()
@@ -141,7 +144,8 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 
-			when (page) {
+			AnimatedContent(targetState = page, transitionSpec = wizardSlide(), label = "wizard page") { shownPage ->
+			when (shownPage) {
 				0 -> {
 					OutlinedTextField(
 						value = name,
@@ -237,6 +241,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 				}
 			}
 
+			}
 			// Навигация мастера
 			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 				if (page > 0) {

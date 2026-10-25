@@ -50,6 +50,9 @@ import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.TimingNote
 import com.example.openhealth.ui.common.ConnectedChoice
 import com.example.openhealth.ui.common.DateField
+import com.example.openhealth.ui.common.WizardDialog
+import com.example.openhealth.ui.common.wizardSlide
+import androidx.compose.animation.AnimatedContent
 import com.example.openhealth.ui.common.HapticSwitch
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatAmount
@@ -152,7 +155,7 @@ fun ScheduleSheet(
 		}
 	}
 
-	ModalBottomSheet(onDismissRequest = onDismiss) {
+	WizardDialog(onDismiss) {
 		Column(
 			Modifier
 				.navigationBarsPadding()
@@ -168,7 +171,8 @@ fun ScheduleSheet(
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 
-			when (page) {
+			AnimatedContent(targetState = page, transitionSpec = wizardSlide(), label = "wizard page") { shownPage ->
+			when (shownPage) {
 				0 -> {
 					if (medications.isEmpty()) {
 						Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
@@ -298,6 +302,7 @@ fun ScheduleSheet(
 				}
 			}
 
+			}
 			val error = errorOf(page)
 			if (attempted && error != null) {
 				Text(stringResource(error), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

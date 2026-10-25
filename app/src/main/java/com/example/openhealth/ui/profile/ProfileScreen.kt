@@ -87,7 +87,9 @@ import androidx.compose.ui.draw.clip
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.ProfileTabs
 import com.example.openhealth.data.AppSettings
+import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.reminders.DeepLink
+import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.ProfileAvatar
 import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.profiles.ProfileEditSheet
@@ -123,6 +125,7 @@ private sealed interface Sheet {
 	data class DoseEdit(val event: DoseEvent?) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
+	data class DoseDetail(val dose: PlannedDose) : Sheet
 	data object TabsEdit : Sheet
 	data object ProfileEdit : Sheet
 }
@@ -140,6 +143,9 @@ fun ProfileScreen(
 	/** Переход из уведомления в этот профиль; `null` — обычное открытие. */
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
+	/** Открыть экраны анализов и сводки этого профиля. */
+	onOpenLabs: () -> Unit = {},
+	onOpenSummary: () -> Unit = {},
 ) {
 	val registry = LocalContext.current.app.registry
 	val profile by registry.profile(profileId).collectAsState(initial = null)
@@ -154,6 +160,7 @@ fun ProfileScreen(
 	val typesOrNull by vm.recordTypes.collectAsState()
 	val recordsOrNull by vm.records.collectAsState()
 	val dosesOrNull by vm.doses.collectAsState()
+	val nightThresholdOrNull by vm.nightThreshold.collectAsState()
 	val recordFilter by vm.recordFilter.collectAsState()
 	val plan by vm.plan.collectAsState()
 	val manual by vm.manualToday.collectAsState()
@@ -273,6 +280,8 @@ fun ProfileScreen(
 						subtitle = { Text(stringResource(current.title)) },
 						navigationIcon = { BackButton(onBack) },
 						actions = {
+							TooltipIconButton(stringResource(R.string.labs_title), ActionIcons.analysis, onOpenLabs)
+							TooltipIconButton(stringResource(R.string.summary_title), ActionIcons.chart, onOpenSummary)
 							TooltipIconButton(stringResource(R.string.tabs_title), Icons.Default.Tune, { sheet = Sheet.TabsEdit })
 							// Аватар профиля: касание открывает лист профиля (название и фото)
 							Box(
@@ -316,7 +325,7 @@ fun ProfileScreen(
 							medications = medicationById,
 							padding = padding,
 							onMark = { dose, status -> mark(dose, status) },
-							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
+							onOpenDose = { sheet = Sheet.DoseDetail(it) },
 							onEditDose = { sheet = Sheet.DoseEdit(it) },
 							onDeleteDose = { deleteDose(it) },
 							dueRecords = dueRecords,
@@ -436,6 +445,18 @@ fun ProfileScreen(
 			onDismiss = { sheet = Sheet.RecordTypeList },
 			onSave = { vm.saveRecordType(it); sheet = Sheet.RecordTypeList },
 		)
+		is Sheet.DoseDetail -> DoseDetailSheet(
+			dose = open.dose,
+			onDismiss = { sheet = null },
+			onTake = { dosage, note -> vm.setDoseStatus(open.dose, DoseStatus.TAKEN, dosage, note); sheet = null },
+			onSkip = { note -> vm.setDoseStatus(open.dose, DoseStatus.SKIPPED, note = note); sheet = null },
+			// Отложить — тот же будильник, что и в уведомлении; отметку не создаёт
+			onSnooze = {
+				scope.launch { context.app.reminders.snooze(ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)) }
+				sheet = null
+			},
+			onReset = if (open.dose.event == null) null else ({ vm.setDoseStatus(open.dose, null); sheet = null }),
+		)
 		Sheet.TabsEdit -> ProfileTabsSheet(
 			visible = visible.map { ProfileTab.valueOf(it.name) },
 			onDismiss = { sheet = null },
@@ -446,6 +467,8 @@ fun ProfileScreen(
 				profile = current,
 				registry = registry,
 				context = context,
+				nightThreshold = nightThresholdOrNull,
+				onNightThreshold = { vm.saveNightThreshold(it) },
 				onRename = { name ->
 					scope.launch { registry.rename(profileId, name) }
 					sheet = null

@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 
@@ -57,6 +59,9 @@ class ProfileViewModel(
 
 	/** Все отметки приёма (по графику и вручную), без удалённых: для ленты «Записи». */
 	val doses: StateFlow<List<DoseEvent>?> = repo.observeDoseEvents(Long.MIN_VALUE, Long.MAX_VALUE).stateIn(viewModelScope, started, null)
+
+	/** Ночной порог профиля; `null` — ещё читается. */
+	val nightThreshold: StateFlow<LocalTime?> = repo.observeNightThreshold().stateIn(viewModelScope, started, null)
 
 	/** Видимые вкладки нижней панели в порядке показа; `null` — ещё читаются. */
 	val visibleTabs: StateFlow<List<ProfileTab>?> = repo.observeVisibleTabs().stateIn(viewModelScope, started, null)
@@ -142,14 +147,17 @@ class ProfileViewModel(
 	}
 
 	/** Отметка планового приёма: [status] = `null` снимает отметку. */
-	fun setDoseStatus(dose: PlannedDose, status: DoseStatus?) = viewModelScope.launch {
+	/**
+	 * Отметка планового приёма. [dosage] и [note] — что пользователь указал на странице приёма; `null` — прежние значения.
+	 */
+	fun setDoseStatus(dose: PlannedDose, status: DoseStatus?, dosage: BigDecimal? = null, note: String? = null) = viewModelScope.launch {
 		val previous = dose.event
 		if (status == null) {
 			if (previous != null) deleteDose(previous)
 			return@launch
 		}
-		val next = DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now(), newId())
-		saveDose(previous, next)
+		val marked = DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now(), newId())
+		saveDose(previous, marked.copy(dosage = dosage ?: marked.dosage, note = note ?: marked.note))
 	}
 
 	/** Ручная отметка «выпил» (или её правка): [previous] — прежняя версия, `null` для новой. */
@@ -199,11 +207,20 @@ class ProfileViewModel(
 	private suspend fun saveDose(previous: DoseEvent?, next: DoseEvent) {
 		repo.saveDoseEvent(next.copy(updatedAt = now()))
 		updateStock(next.medicationId, previous, next)
+		// Отметка снимает постоянное уведомление приёма: планировщик сверяет отметки
+		onSchedulesChanged()
 	}
 
 	private suspend fun deleteDose(event: DoseEvent) {
 		repo.deleteDoseEvent(event.id)
 		updateStock(event.medicationId, event, null)
+		onSchedulesChanged()
+	}
+
+	/** Ночной порог: приёмы до этого времени относятся к предыдущему дню. Меняет расписание напоминаний. */
+	fun saveNightThreshold(time: LocalTime) = viewModelScope.launch {
+		repo.saveNightThreshold(time)
+		onSchedulesChanged()
 	}
 
 	private suspend fun updateStock(medicationId: String, previous: DoseEvent?, next: DoseEvent?) {

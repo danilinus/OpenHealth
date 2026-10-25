@@ -26,7 +26,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.openhealth.app
+import com.example.openhealth.ui.labs.LabsScreen
 import com.example.openhealth.ui.profile.ProfileScreen
+import com.example.openhealth.ui.summary.SummaryScreen
 import com.example.openhealth.ui.profiles.ProfilesScreen
 import com.example.openhealth.ui.settings.SettingsScreen
 
@@ -34,8 +36,12 @@ private object Routes {
 	const val PROFILES = "profiles"
 	const val SETTINGS = "settings"
 	const val PROFILE = "profile/{id}"
+	const val LABS = "labs/{id}"
+	const val SUMMARY = "summary/{id}"
 
 	fun profile(id: String) = "profile/$id"
+	fun labs(id: String) = "labs/$id"
+	fun summary(id: String) = "summary/$id"
 }
 
 /** Навигация разрешена только с верхнего экрана стека: двойной тап не открывает/закрывает два экрана. */
@@ -70,6 +76,11 @@ fun AppNavigation() {
 		value = app.registry.lastOpenedProfile()?.takeIf { openLast }?.let { Routes.profile(it.id) } ?: Routes.PROFILES
 	}
 	val start = startRoute ?: return
+	// Стек всегда начинается со списка профилей: назад из профиля возвращает к списку, а не закрывает приложение.
+	// Профиль, открытый при запуске, добавляется поверх списка.
+	LaunchedEffect(start) {
+		if (start != Routes.PROFILES) nav.navigate(start) { launchSingleTop = true }
+	}
 	// Уведомление, пришедшее, пока приложение открыто: переходим в профиль из него (при холодном старте маршрут уже стартовый)
 	LaunchedEffect(pending) {
 		val link = pending ?: return@LaunchedEffect
@@ -81,7 +92,7 @@ fun AppNavigation() {
 	Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
 		NavHost(
 			nav,
-			startDestination = start,
+			startDestination = Routes.PROFILES,
 			enterTransition = { motion.forward(); EnterTransition.None },
 			exitTransition = { motion.forward(); ExitTransition.KeepUntilTransitionsFinished },
 			popEnterTransition = { motion.back(initialState.id); EnterTransition.None },
@@ -107,7 +118,23 @@ fun AppNavigation() {
 						onBack = { nav.popFrom(entry) },
 						onSchedulesChanged = { reminders.rescheduleAll() },
 						onMedicationChanged = { medicationId -> reminders.checkLowStock(id, medicationId) },
+						onOpenLabs = { nav.navigateFrom(entry, Routes.labs(id)) },
+						onOpenSummary = { nav.navigateFrom(entry, Routes.summary(id)) },
 					)
+				}
+			}
+			composable(Routes.LABS, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				val repository = remember(id) { app.registry.repository(id) }
+				NavScreen(motion) {
+					LabsScreen(repository = repository, onBack = { nav.popFrom(entry) })
+				}
+			}
+			composable(Routes.SUMMARY, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				val repository = remember(id) { app.registry.repository(id) }
+				NavScreen(motion) {
+					SummaryScreen(repository = repository, onBack = { nav.popFrom(entry) })
 				}
 			}
 			composable(Routes.SETTINGS) { entry ->
