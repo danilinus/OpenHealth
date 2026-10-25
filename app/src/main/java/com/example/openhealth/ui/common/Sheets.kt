@@ -1,0 +1,126 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.openhealth.ui.common
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.openhealth.R
+
+/**
+ * Лист редактирования: поля, а внизу кнопки с подписями — «Отмена» и «Сохранить».
+ * Есть несохранённые изменения ([dirty]) — закрытие (смахивание, касание вне листа, «назад», «Отмена») спросит подтверждение.
+ */
+@Composable
+fun EditSheet(
+	title: String,
+	saveLabel: String,
+	saveEnabled: Boolean,
+	onDismiss: () -> Unit,
+	onSave: () -> Unit,
+	dirty: Boolean = false,
+	content: @Composable () -> Unit,
+) {
+	var confirmDiscard by remember { mutableStateOf(false) }
+	val dirtyNow by rememberUpdatedState(dirty)
+	val requestClose = { if (dirtyNow) confirmDiscard = true else onDismiss() }
+	ModalBottomSheet(
+		onDismissRequest = requestClose,
+		sheetState = rememberBottomSheetState(
+			initialValue = SheetValue.Hidden,
+			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+			// смахивание вниз при несохранённых данных не закрывает лист, а спрашивает
+			confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
+		),
+	) {
+		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+			// Поля прокручиваются, а кнопки внизу всегда на виду.
+			Column(
+				Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+				verticalArrangement = Arrangement.spacedBy(16.dp),
+			) {
+				Text(title, style = MaterialTheme.typography.headlineSmall)
+				content()
+			}
+			Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+				Spacer(Modifier.weight(1f))
+				TextButton(shapes = ButtonDefaults.shapes(), onClick = requestClose) { OneLine(stringResource(R.string.cancel)) }
+				Spacer(Modifier.width(8.dp))
+				Button(shapes = ButtonDefaults.shapes(), onClick = onSave, enabled = saveEnabled) { OneLine(saveLabel) }
+			}
+		}
+	}
+	if (confirmDiscard) {
+		ConfirmDialog(
+			title = stringResource(R.string.discard_title),
+			text = stringResource(R.string.discard_text),
+			confirmLabel = stringResource(R.string.discard_confirm),
+			onConfirm = { confirmDiscard = false; onDismiss() },
+			onDismiss = { confirmDiscard = false },
+			icon = Icons.Default.Warning,
+		)
+	}
+}
+
+/** `true`, если [values] отличаются от тех, что были при первом показе листа (есть несохранённый ввод). */
+@Composable
+fun rememberDirty(vararg values: Any?): Boolean {
+	val initial = remember { values.toList() }
+	return values.toList() != initial
+}
+
+/** Подпись кнопки: всегда в одну строку. */
+@Composable
+private fun OneLine(text: String) = Text(text, maxLines = 1, softWrap = false)
+
+/** Лист с одним полем названия: создание и переименование профиля. */
+@Composable
+fun NameSheet(title: String, initial: String, saveLabel: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+	var name by remember { mutableStateOf(initial) }
+	EditSheet(
+		title = title,
+		saveLabel = saveLabel,
+		saveEnabled = name.isNotBlank(),
+		onDismiss = onDismiss,
+		onSave = { onSave(name.trim()) },
+		dirty = rememberDirty(name),
+	) {
+		OutlinedTextField(
+			value = name,
+			onValueChange = { name = it },
+			singleLine = true,
+			label = { Text(stringResource(R.string.name)) },
+			modifier = Modifier.fillMaxWidth(),
+		)
+	}
+}

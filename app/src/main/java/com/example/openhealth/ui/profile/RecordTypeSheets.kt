@@ -1,0 +1,360 @@
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.openhealth.ui.profile
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.openhealth.R
+import com.example.openhealth.domain.FieldKind
+import com.example.openhealth.domain.RecordField
+import com.example.openhealth.domain.RecordType
+import com.example.openhealth.ui.common.ConfirmDialog
+import com.example.openhealth.ui.common.ConnectedChoice
+import com.example.openhealth.ui.common.EditSheet
+import com.example.openhealth.ui.common.HapticSwitch
+import com.example.openhealth.ui.common.MenuAction
+import com.example.openhealth.ui.common.RowActions
+import com.example.openhealth.ui.common.formatAmount
+import com.example.openhealth.ui.common.isOptionalAmount
+import com.example.openhealth.ui.common.parseAmount
+import com.example.openhealth.ui.common.rememberDirty
+import com.example.openhealth.ui.common.rowColors
+import java.math.BigDecimal
+import java.util.UUID
+
+/** Больше стольких шагов шкалы не делаем: каждый шаг — кнопка в ряду. */
+private const val SCALE_MAX_STEPS = 9
+
+/** Список видов записей: встроенные только смотрятся, свои — правятся и удаляются через меню. */
+@Composable
+fun RecordTypesSheet(
+	types: List<RecordType>,
+	onDismiss: () -> Unit,
+	onAdd: () -> Unit,
+	onEdit: (RecordType) -> Unit,
+	onDelete: (RecordType) -> Unit,
+) {
+	var deleting by remember { mutableStateOf<RecordType?>(null) }
+	ModalBottomSheet(onDismissRequest = onDismiss) {
+		Column(
+			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
+			verticalArrangement = Arrangement.spacedBy(16.dp),
+		) {
+			Text(stringResource(R.string.record_types), style = MaterialTheme.typography.headlineSmall)
+			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+				types.forEachIndexed { index, type ->
+					RecordTypeRow(
+						type = type,
+						index = index,
+						count = types.size,
+						onEdit = { onEdit(type) },
+						onDelete = { deleting = type },
+					)
+				}
+			}
+			Button(shapes = ButtonDefaults.shapes(), onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.record_type_new))
+			}
+		}
+	}
+	deleting?.let { type ->
+		ConfirmDialog(
+			title = stringResource(R.string.delete_record_type_title, type.name),
+			text = stringResource(R.string.delete_record_type_text),
+			confirmLabel = stringResource(R.string.delete),
+			onConfirm = { onDelete(type); deleting = null },
+			onDismiss = { deleting = null },
+		)
+	}
+}
+
+@Composable
+private fun RecordTypeRow(type: RecordType, index: Int, count: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+	var menu by remember { mutableStateOf(false) }
+	val custom = type.builtinKey == null
+	SegmentedListItem(
+		onClick = { if (custom) onEdit() },
+		enabled = custom,
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		supportingContent = {
+			Text(
+				if (custom) stringResource(R.string.record_type_fields_count, type.fields.size) else stringResource(R.string.record_type_builtin),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		},
+		trailingContent = if (!custom) null else ({
+			RowActions(
+				groups = listOf(
+					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
+					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
+				),
+				open = menu,
+				onOpenChange = { menu = it },
+			)
+		}),
+	) {
+		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized)
+	}
+}
+
+/** Редактор вида: название и список полей. Поле правится на отдельном листе [FieldSheet]. */
+@Composable
+fun RecordTypeSheet(
+	existing: RecordType?,
+	nextSortOrder: Int,
+	onDismiss: () -> Unit,
+	onSave: (RecordType) -> Unit,
+) {
+	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
+	var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+	var fields by remember { mutableStateOf(existing?.fields.orEmpty()) }
+	var editing by remember { mutableStateOf<FieldEdit?>(null) }
+	var attempted by remember { mutableStateOf(false) }
+
+	EditSheet(
+		title = stringResource(if (existing == null) R.string.record_type_new else R.string.record_type_edit),
+		saveLabel = stringResource(R.string.save),
+		saveEnabled = true,
+		onDismiss = onDismiss,
+		onSave = {
+			if (name.isBlank() || fields.isEmpty()) {
+				attempted = true
+			} else {
+				onSave(
+					RecordType(
+						id = id,
+						name = name.trim(),
+						fields = fields,
+						sortOrder = existing?.sortOrder ?: nextSortOrder,
+						createdAt = existing?.createdAt ?: 0,
+					),
+				)
+			}
+		},
+		dirty = rememberDirty(name, fields),
+	) {
+		OutlinedTextField(
+			value = name,
+			onValueChange = { name = it },
+			singleLine = true,
+			label = { Text(stringResource(R.string.record_type_name)) },
+			isError = attempted && name.isBlank(),
+			supportingText = if (attempted && name.isBlank()) ({ Text(stringResource(R.string.error_name_empty)) }) else null,
+			modifier = Modifier.fillMaxWidth(),
+		)
+		Text(stringResource(R.string.record_fields), style = MaterialTheme.typography.labelLarge)
+		if (attempted && fields.isEmpty()) {
+			Text(stringResource(R.string.error_fields_empty), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+		}
+		Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+			fields.forEachIndexed { index, field ->
+				FieldRow(
+					field = field,
+					index = index,
+					count = fields.size,
+					onEdit = { editing = FieldEdit(index) },
+					onDelete = { fields = fields - field },
+				)
+			}
+		}
+		OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { editing = FieldEdit(null) }, modifier = Modifier.fillMaxWidth()) {
+			Text(stringResource(R.string.field_add))
+		}
+	}
+
+	when (val edit = editing) {
+		null -> Unit
+		else -> FieldSheet(
+			existing = edit.index?.let { fields[it] },
+			onDismiss = { editing = null },
+			onSave = { field ->
+				fields = if (edit.index == null) fields + field else fields.map { if (it.key == field.key) field else it }
+				editing = null
+			},
+		)
+	}
+}
+
+/** Какое поле правим: индекс в списке или `null` — новое. */
+private class FieldEdit(val index: Int?)
+
+@Composable
+private fun FieldRow(field: RecordField, index: Int, count: Int, onEdit: () -> Unit, onDelete: () -> Unit) {
+	var menu by remember { mutableStateOf(false) }
+	SegmentedListItem(
+		onClick = onEdit,
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		supportingContent = {
+			Text(
+				listOfNotNull(kindLabel(field.kind), field.unit).joinToString(" · "),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		},
+		trailingContent = {
+			RowActions(
+				groups = listOf(
+					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
+					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
+				),
+				open = menu,
+				onOpenChange = { menu = it },
+			)
+		},
+	) {
+		Text(field.label, style = MaterialTheme.typography.titleMedium)
+	}
+}
+
+@Composable
+private fun kindLabel(kind: FieldKind): String = stringResource(
+	when (kind) {
+		FieldKind.NUMBER -> R.string.kind_number
+		FieldKind.TEXT -> R.string.kind_text
+		FieldKind.BOOLEAN -> R.string.kind_boolean
+		FieldKind.SCALE -> R.string.kind_scale
+	},
+)
+
+/** Лист поля: название, тип значения, единица и границы. Ключ поля сохраняется при правке. */
+@Composable
+private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (RecordField) -> Unit) {
+	val key = remember { existing?.key ?: "field_" + UUID.randomUUID().toString().take(8) }
+	var label by remember { mutableStateOf(existing?.label.orEmpty()) }
+	var kind by remember { mutableStateOf(existing?.kind ?: FieldKind.NUMBER) }
+	var unit by remember { mutableStateOf(existing?.unit.orEmpty()) }
+	var min by remember { mutableStateOf(formatAmount(existing?.min)) }
+	var max by remember { mutableStateOf(formatAmount(existing?.max)) }
+	var required by remember { mutableStateOf(existing?.required ?: false) }
+	var attempted by remember { mutableStateOf(false) }
+
+	val hasRange = kind == FieldKind.NUMBER || kind == FieldKind.SCALE
+	val minValue = parseAmount(min)
+	val maxValue = parseAmount(max)
+	// Шкала — целые границы и не больше SCALE_MAX_STEPS + 1 значений: это кнопки в ряд
+	val scaleValid = minValue != null && maxValue != null && minValue < maxValue &&
+		maxValue.subtract(minValue) <= BigDecimal(SCALE_MAX_STEPS) &&
+		minValue.stripTrailingZeros().scale() <= 0 && maxValue.stripTrailingZeros().scale() <= 0
+	val rangeValid = when {
+		!hasRange -> true
+		kind == FieldKind.SCALE -> scaleValid
+		else -> isOptionalAmount(min) && isOptionalAmount(max) && (minValue == null || maxValue == null || minValue <= maxValue)
+	}
+
+	EditSheet(
+		title = stringResource(if (existing == null) R.string.field_new else R.string.field_edit),
+		saveLabel = stringResource(R.string.save),
+		saveEnabled = true,
+		onDismiss = onDismiss,
+		onSave = {
+			if (label.isBlank() || !rangeValid) {
+				attempted = true
+			} else {
+				onSave(
+					RecordField(
+						key = key,
+						label = label.trim(),
+						kind = kind,
+						unit = unit.trim().takeIf { kind == FieldKind.NUMBER && it.isNotEmpty() },
+						min = if (hasRange) minValue else null,
+						max = if (hasRange) maxValue else null,
+						required = required,
+					),
+				)
+			}
+		},
+		dirty = rememberDirty(label, kind, unit, min, max, required),
+	) {
+		OutlinedTextField(
+			value = label,
+			onValueChange = { label = it },
+			singleLine = true,
+			label = { Text(stringResource(R.string.field_label)) },
+			isError = attempted && label.isBlank(),
+			supportingText = if (attempted && label.isBlank()) ({ Text(stringResource(R.string.error_label_empty)) }) else null,
+			modifier = Modifier.fillMaxWidth(),
+		)
+		Text(stringResource(R.string.field_kind), style = MaterialTheme.typography.labelLarge)
+		ConnectedChoice(
+			options = listOf(
+				FieldKind.NUMBER to stringResource(R.string.kind_number),
+				FieldKind.TEXT to stringResource(R.string.kind_text),
+				FieldKind.BOOLEAN to stringResource(R.string.kind_boolean),
+				FieldKind.SCALE to stringResource(R.string.kind_scale),
+			),
+			selected = kind,
+			onSelect = { kind = it },
+		)
+		if (kind == FieldKind.NUMBER) {
+			OutlinedTextField(
+				value = unit,
+				onValueChange = { unit = it },
+				singleLine = true,
+				label = { Text(stringResource(R.string.field_unit)) },
+				modifier = Modifier.fillMaxWidth(),
+			)
+		}
+		if (hasRange) {
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+				OutlinedTextField(
+					value = min,
+					onValueChange = { min = it },
+					singleLine = true,
+					label = { Text(stringResource(R.string.field_min)) },
+					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+					modifier = Modifier.weight(1f),
+				)
+				OutlinedTextField(
+					value = max,
+					onValueChange = { max = it },
+					singleLine = true,
+					label = { Text(stringResource(R.string.field_max)) },
+					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+					modifier = Modifier.weight(1f),
+				)
+			}
+			if (attempted && !rangeValid) {
+				val message = if (kind == FieldKind.SCALE) R.string.error_scale else R.string.error_min_max
+				Text(stringResource(message), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+			}
+		}
+		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			Text(stringResource(R.string.field_required), modifier = Modifier.weight(1f))
+			HapticSwitch(checked = required, onCheckedChange = { required = it })
+		}
+	}
+}
