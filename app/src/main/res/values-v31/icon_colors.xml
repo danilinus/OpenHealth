@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- Monet (Android 12+): цвета значка берутся из системных акцентов обоев. -->
+	<color name="logo_a1_100">@android:color/system_accent1_100</color>
+	<color name="logo_a1_200">@android:color/system_accent1_200</color>
+	<color name="logo_a1_300">@android:color/system_accent1_300</color>
+	<color name="logo_a1_400">@android:color/system_accent1_400</color>
+	<color name="logo_a1_500">@android:color/system_accent1_500</color>
+	<color name="logo_a1_600">@android:color/system_accent1_600</color>
+	<color name="logo_a1_700">@android:color/system_accent1_700</color>
+	<color name="logo_a1_800">@android:color/system_accent1_800</color>
+	<color name="logo_a1_900">@android:color/system_accent1_900</color>
+	<color name="logo_a2_100">@android:color/system_accent2_100</color>
+	<color name="logo_a2_200">@android:color/system_accent2_200</color>
+	<color name="logo_a2_300">@android:color/system_accent2_300</color>
+	<color name="logo_a2_400">@android:color/system_accent2_400</color>
+	<color name="logo_a2_500">@android:color/system_accent2_500</color>
+	<color name="logo_a2_600">@android:color/system_accent2_600</color>
+	<color name="logo_a2_700">@android:color/system_accent2_700</color>
+	<color name="logo_a2_800">@android:color/system_accent2_800</color>
+	<color name="logo_a2_900">@android:color/system_accent2_900</color>
+	<color name="logo_a3_100">@android:color/system_accent3_100</color>
+	<color name="logo_a3_200">@android:color/system_accent3_200</color>
+	<color name="logo_a3_300">@android:color/system_accent3_300</color>
+	<color name="logo_a3_400">@android:color/system_accent3_400</color>
+	<color name="logo_a3_500">@android:color/system_accent3_500</color>
+	<color name="logo_a3_600">@android:color/system_accent3_600</color>
+	<color name="logo_a3_700">@android:color/system_accent3_700</color>
+	<color name="logo_a3_800">@android:color/system_accent3_800</color>
+	<color name="logo_a3_900">@android:color/system_accent3_900</color>
+</resources>

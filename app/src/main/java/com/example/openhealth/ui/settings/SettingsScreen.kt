@@ -131,6 +131,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 					onChange = { scope.launch { repo.setAmoled(it) } },
 				)
 			}
+			item { SectionHeader(stringResource(R.string.app_icon_title)) }
+			item { IconSection() }
 			reminderSettingsItems()
 		}
 		}

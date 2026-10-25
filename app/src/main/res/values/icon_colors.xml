@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- Фиксированная палитра значков: используется, когда Monet выключен или система старше Android 12. -->
+	<color name="logo_a1_100">#C8F7DC</color>
+	<color name="logo_a1_200">#A2EFC8</color>
+	<color name="logo_a1_300">#6CDBAC</color>
+	<color name="logo_a1_400">#3FC594</color>
+	<color name="logo_a1_500">#1FA77A</color>
+	<color name="logo_a1_600">#0B8561</color>
+	<color name="logo_a1_700">#006C4C</color>
+	<color name="logo_a1_800">#00523A</color>
+	<color name="logo_a1_900">#003826</color>
+	<color name="logo_a2_100">#DCEBE2</color>
+	<color name="logo_a2_200">#C0CFC6</color>
+	<color name="logo_a2_300">#A5B4AB</color>
+	<color name="logo_a2_400">#8A998F</color>
+	<color name="logo_a2_500">#71807A</color>
+	<color name="logo_a2_600">#5A6A64</color>
+	<color name="logo_a2_700">#44544E</color>
+	<color name="logo_a2_800">#2E3D38</color>
+	<color name="logo_a2_900">#1A2A25</color>
+	<color name="logo_a3_100">#CCEDF9</color>
+	<color name="logo_a3_200">#A5D9EB</color>
+	<color name="logo_a3_300">#8AC5D7</color>
+	<color name="logo_a3_400">#6DAFC2</color>
+	<color name="logo_a3_500">#5597AA</color>
+	<color name="logo_a3_600">#3F7D90</color>
+	<color name="logo_a3_700">#2B6376</color>
+	<color name="logo_a3_800">#184B5D</color>
+	<color name="logo_a3_900">#053545</color>
+</resources>

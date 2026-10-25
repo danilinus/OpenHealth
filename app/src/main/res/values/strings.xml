@@ -14,6 +14,16 @@
 	<string name="amoled">AMOLED-фон</string>
 	<string name="amoled_hint">Чисто чёрный фон в тёмной теме</string>
 
+	<!-- Значок приложения -->
+	<string name="app_icon_title">Значок приложения</string>
+	<string name="icon_monet">Цвета Monet</string>
+	<string name="icon_monet_hint">Перекрасить значок в палитру обоев. По умолчанию — обычные цвета.</string>
+	<string name="icon_heart">Сердце</string>
+	<string name="icon_capsule">Капсула</string>
+	<string name="icon_plus">Таблетка с плюсом</string>
+	<string name="icon_drop">Капля</string>
+	<string name="app_icon_hint">Значок сменится сразу. Если он пропал с рабочего стола, закрепите новый из списка приложений.</string>
+
 	<!-- Напоминания (настройки) -->
 	<string name="reminders_section">Напоминания</string>
 	<string name="reminders_notifications">Уведомления</string>
