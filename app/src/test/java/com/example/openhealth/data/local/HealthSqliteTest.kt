@@ -3,18 +3,16 @@ package com.example.openhealth.data.local
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import androidx.sqlite.execSQL
+import com.example.openhealth.data.SchemaTestUtil
+import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.RecordField
+import com.example.openhealth.domain.RecordReminder
 import com.example.openhealth.domain.Schedule
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import java.io.File
+import com.example.openhealth.domain.TimingNote
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
@@ -26,19 +24,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
- * Настоящий SQLite (bundled JVM): таблицы создаются по схеме Room из app/schemas, данные пишутся и читаются
- * обратно через те же конвертеры, что и в Room. Сами DAO-запросы проверяет компилятор Room (KSP) по этой же схеме;
+ * Настоящий SQLite (bundled JVM): таблицы создаются по схеме Room версии 2 из app/schemas, данные пишутся и читаются
+ * обратно через те же конвертеры и маппинги, что и в Room. Сами DAO-запросы проверяет компилятор Room (KSP) по этой же схеме;
  * Room-база на JVM без Android-контекста не собирается, поэтому здесь прямой SQL.
  */
 class HealthSqliteTest {
-	private val schemaFile = File("schemas/com.example.openhealth.data.local.HealthDatabase/1.json")
 	private val converters = Converters()
 	private lateinit var conn: SQLiteConnection
 
 	@BeforeTest
 	fun setUp() {
 		conn = BundledSQLiteDriver().open(":memory:")
-		createSchema(conn)
+		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 2)
 	}
 
 	@AfterTest
@@ -49,42 +46,53 @@ class HealthSqliteTest {
 	@Test
 	fun medicationScheduleAndRecordAreReadBackUnchanged() {
 		insertMedication(
-			MedicationEntity(
-				id = "m1", name = "Аспирин", form = MedicationForm.CAPSULE, strength = "500 мг", unit = "капс.", note = "",
-				stockAmount = BigDecimal("12.50"), stockUnit = "капс.", lowStockThreshold = BigDecimal("5"), lowStockNotify = true,
-				createdAt = 100, updatedAt = 100, deleted = false,
+			Medication(
+				id = "m1", name = "Аспирин", form = MedicationForm.CAPSULE, strength = "500 мг", unit = DoseUnit.CAPSULE,
+				stockAmount = BigDecimal("12.50"), stockUnit = DoseUnit.CAPSULE, lowStockThreshold = BigDecimal("5"),
+				lowStockNotify = true, expiryDate = LocalDate.of(2027, 5, 31), imagePath = "medications/m1.jpg",
 			),
 		)
 		insertSchedule(
-			ScheduleEntity(
-				id = "s1", medicationId = "m1", dosage = BigDecimal("0.5"), dosageUnit = "капс.",
-				times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 30)), periodType = PeriodType.EVERY_N_DAYS,
-				periodN = 2, weekdayMask = null, takeDays = null, pauseDays = null,
-				startDate = LocalDate.of(2026, 1, 30), endDate = null, remindersEnabled = true, note = "",
-				createdAt = 100, updatedAt = 100, deleted = false,
+			Schedule(
+				id = "s1", medicationId = "m1", dosage = BigDecimal("0.5"), dosageUnit = DoseUnit.DROP,
+				times = listOf(LocalTime.of(8, 0), LocalTime.of(20, 30)), periodType = PeriodType.EVERY_N_DAYS, periodN = 2,
+				startDate = LocalDate.of(2026, 1, 30), timingNote = TimingNote.AFTER_MEAL, note = "с водой",
 			),
 		)
 		insertRecordType(
-			"t1", "Вес", "weight", listOf(RecordField("weight", "Вес", FieldKind.NUMBER, "кг", BigDecimal("1"), BigDecimal("500"), required = true)),
+			"t1", "Вес", "weight",
+			listOf(RecordField("weight", "Вес", FieldKind.NUMBER, "кг", BigDecimal("1"), BigDecimal("500"), required = true)),
+			active = true, reminder = RecordReminder(enabled = true, intervalDays = 3, time = LocalTime.of(7, 30)),
 		)
 		insertRecord("r1", "t1", recordedAt = 1_000L, values = mapOf("weight" to "72.25"))
 
-		val med = select("SELECT name, form, stockAmount, lowStockThreshold, lowStockNotify FROM medications WHERE deleted = 0").single()
-		assertEquals(listOf("Аспирин", "CAPSULE", "12.50", "5", "1"), med)
-		assertEquals(0, BigDecimal("12.50").compareTo(converters.stringToBigDecimal(med[2])))
+		val med = select(
+			"SELECT name, form, unit, stockAmount, stockUnit, lowStockThreshold, lowStockNotify, expiryDate, imagePath FROM medications WHERE deleted = 0",
+		).single()
+		assertEquals(
+			listOf("Аспирин", "CAPSULE", "CAPSULE", "12.50", "CAPSULE", "5", "1", LocalDate.of(2027, 5, 31).toEpochDay().toString(), "medications/m1.jpg"),
+			med,
+		)
+		assertEquals(0, BigDecimal("12.50").compareTo(converters.stringToBigDecimal(med[3])))
 
-		val sched = select("SELECT times, periodType, periodN, startDate, endDate, dosage FROM schedules WHERE deleted = 0").single()
+		val sched = select(
+			"SELECT times, periodType, periodN, startDate, endDate, dosage, dosageUnit, timingNote, note FROM schedules WHERE deleted = 0",
+		).single()
 		assertEquals(listOf(LocalTime.of(8, 0), LocalTime.of(20, 30)), converters.jsonToTimes(sched[0]!!))
 		assertEquals("EVERY_N_DAYS", sched[1])
 		assertEquals("2", sched[2])
 		assertEquals(LocalDate.of(2026, 1, 30), converters.epochDayToDate(sched[3]!!.toLong()))
 		assertNull(sched[4])
 		assertEquals(0, BigDecimal("0.5").compareTo(converters.stringToBigDecimal(sched[5])))
+		assertEquals(listOf("DROP", "AFTER_MEAL", "с водой"), sched.drop(6))
 
-		val type = select("SELECT name, builtinKey, fields FROM record_types WHERE deleted = 0").single()
+		val type = select(
+			"SELECT name, builtinKey, fields, active, activatedAt, reminderEnabled, reminderIntervalDays, reminderTime FROM record_types WHERE deleted = 0",
+		).single()
 		assertEquals(listOf("Вес", null), listOf(type[0], type[1]))
 		val field = converters.jsonToFields(type[2]!!).single()
 		assertEquals(RecordField("weight", "Вес", FieldKind.NUMBER, "кг", BigDecimal("1"), BigDecimal("500"), required = true), field)
+		assertEquals(listOf("1", null, "1", "3", "07:30"), type.drop(3))
 
 		val record = select("SELECT typeId, recordedAt, `values` FROM record_entries WHERE deleted = 0").single()
 		assertEquals(listOf("t1", "1000"), record.take(2))
@@ -93,8 +101,8 @@ class HealthSqliteTest {
 
 	@Test
 	fun softDeletedRowsAreExcludedByDeletedFilter() {
-		insertMedication(medicationEntity("m1", deleted = false))
-		insertMedication(medicationEntity("m2", deleted = true))
+		insertMedication(Medication(id = "m1", name = "Один"))
+		insertMedication(Medication(id = "m2", name = "Два", deleted = true))
 
 		assertEquals(listOf("m1"), select("SELECT id FROM medications WHERE deleted = 0 ORDER BY id").map { it[0] })
 		assertEquals(2, select("SELECT id FROM medications").size)
@@ -102,63 +110,66 @@ class HealthSqliteTest {
 
 	@Test
 	fun domainMappingSurvivesSqlite() {
-		val domain = Medication(id = "m9", name = "Витамин", form = MedicationForm.DROP, stockAmount = BigDecimal("0.10"), lowStockThreshold = null)
-		insertMedication(domain.toEntity())
+		insertMedication(Medication(id = "m9", name = "Витамин", form = MedicationForm.DROP, stockAmount = BigDecimal("0.10"), unit = DoseUnit.DROP))
 
-		val row = select("SELECT id, name, form, stockAmount, lowStockThreshold, lowStockNotify, createdAt, updatedAt, deleted FROM medications").single()
-		val read = MedicationEntity(
-			id = row[0]!!, name = row[1]!!, form = MedicationForm.valueOf(row[2]!!), strength = "", unit = "", note = "",
-			stockAmount = converters.stringToBigDecimal(row[3]), stockUnit = "",
-			lowStockThreshold = converters.stringToBigDecimal(row[4]), lowStockNotify = row[5] == "1",
-			createdAt = row[6]!!.toLong(), updatedAt = row[7]!!.toLong(), deleted = row[8] == "1",
-		)
-		assertEquals(domain.id, read.id)
-		assertEquals(domain.form, read.form)
-		assertEquals(0, domain.stockAmount!!.compareTo(read.stockAmount))
-		assertNull(read.lowStockThreshold)
-		assertFalse(read.deleted)
+		val row = select(
+			"SELECT id, form, unit, stockAmount, lowStockThreshold, lowStockNotify, expiryDate, imagePath, deleted FROM medications",
+		).single()
+		assertEquals("m9", row[0])
+		assertEquals(MedicationForm.DROP, MedicationForm.valueOf(row[1]!!))
+		assertEquals(DoseUnit.DROP, DoseUnit.valueOf(row[2]!!))
+		assertEquals(0, BigDecimal("0.10").compareTo(converters.stringToBigDecimal(row[3])))
+		assertNull(row[4])
+		assertEquals("0", row[5])
+		assertNull(row[6])
+		assertNull(row[7])
+		assertFalse(row[8] == "1")
 	}
 
-	private fun medicationEntity(id: String, deleted: Boolean) = MedicationEntity(
-		id = id, name = id, form = MedicationForm.OTHER, strength = "", unit = "", note = "", stockAmount = null, stockUnit = "",
-		lowStockThreshold = null, lowStockNotify = false, createdAt = 0, updatedAt = 0, deleted = deleted,
-	)
+	@Test
+	fun settingsAreStoredByKeyAndOverwritten() {
+		insertSetting("visible_tabs", "TODAY,RECORDS")
+		insertSetting("visible_tabs", "RECORDS,TODAY")
 
-	private fun insertMedication(e: MedicationEntity) = exec(
-		"INSERT INTO medications (id, name, form, strength, unit, note, stockAmount, stockUnit, lowStockThreshold, lowStockNotify, createdAt, updatedAt, deleted) " +
-			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		e.id, e.name, e.form, e.strength, e.unit, e.note, converters.bigDecimalToString(e.stockAmount), e.stockUnit,
-		converters.bigDecimalToString(e.lowStockThreshold), e.lowStockNotify, e.createdAt, e.updatedAt, e.deleted,
-	)
+		assertEquals(listOf("RECORDS,TODAY"), select("SELECT value FROM settings WHERE key = 'visible_tabs'").map { it[0] })
+	}
 
-	private fun insertSchedule(e: ScheduleEntity) = exec(
-		"INSERT INTO schedules (id, medicationId, dosage, dosageUnit, times, periodType, periodN, weekdayMask, takeDays, pauseDays, " +
-			"startDate, endDate, remindersEnabled, note, createdAt, updatedAt, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		e.id, e.medicationId, converters.bigDecimalToString(e.dosage), e.dosageUnit, converters.timesToJson(e.times), e.periodType,
-		e.periodN, e.weekdayMask, e.takeDays, e.pauseDays, converters.dateToEpochDay(e.startDate), converters.dateToEpochDay(e.endDate),
-		e.remindersEnabled, e.note, e.createdAt, e.updatedAt, e.deleted,
-	)
+	private fun insertSetting(key: String, value: String) = exec("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", key, value)
 
-	private fun insertRecordType(id: String, name: String, icon: String, fields: List<RecordField>) = exec(
-		"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+	private fun insertMedication(medication: Medication) {
+		val e = medication.toEntity()
+		exec(
+			"INSERT INTO medications (id, name, form, strength, unit, note, stockAmount, stockUnit, lowStockThreshold, lowStockNotify, " +
+				"createdAt, updatedAt, deleted, expiryDate, imagePath) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			e.id, e.name, e.form, e.strength, e.unit, e.note, converters.bigDecimalToString(e.stockAmount), e.stockUnit,
+			converters.bigDecimalToString(e.lowStockThreshold), e.lowStockNotify, e.createdAt, e.updatedAt, e.deleted,
+			converters.dateToEpochDay(e.expiryDate), e.imagePath,
+		)
+	}
+
+	private fun insertSchedule(schedule: Schedule) {
+		val e = schedule.toEntity()
+		exec(
+			"INSERT INTO schedules (id, medicationId, dosage, dosageUnit, times, periodType, periodN, weekdayMask, takeDays, pauseDays, " +
+				"startDate, endDate, remindersEnabled, note, createdAt, updatedAt, deleted, timingNote) " +
+				"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			e.id, e.medicationId, converters.bigDecimalToString(e.dosage), e.dosageUnit, converters.timesToJson(e.times), e.periodType,
+			e.periodN, e.weekdayMask, e.takeDays, e.pauseDays, converters.dateToEpochDay(e.startDate),
+			converters.dateToEpochDay(e.endDate), e.remindersEnabled, e.note, e.createdAt, e.updatedAt, e.deleted, e.timingNote,
+		)
+	}
+
+	private fun insertRecordType(id: String, name: String, icon: String, fields: List<RecordField>, active: Boolean, reminder: RecordReminder) = exec(
+		"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted, active, activatedAt, " +
+			"reminderEnabled, reminderIntervalDays, reminderTime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		id, name, null, icon, converters.fieldsToJson(fields), 0, 0L, 0L, false,
+		active, null, reminder.enabled, reminder.intervalDays, converters.timeToString(reminder.time),
 	)
 
 	private fun insertRecord(id: String, typeId: String, recordedAt: Long, values: Map<String, String>) = exec(
 		"INSERT INTO record_entries (id, typeId, recordedAt, `values`, note, createdAt, updatedAt, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 		id, typeId, recordedAt, converters.valuesToJson(values), "", 0L, 0L, false,
 	)
-
-	private fun createSchema(conn: SQLiteConnection) {
-		val database = Json.parseToJsonElement(schemaFile.readText()).jsonObject["database"]!!.jsonObject
-		for (entity in database["entities"]!!.jsonArray.map { it.jsonObject }) {
-			val table = entity["tableName"]!!.jsonPrimitive.content
-			conn.execSQL(entity["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-			entity["indices"]?.jsonArray?.forEach {
-				conn.execSQL(it.jsonObject["createSql"]!!.jsonPrimitive.content.replace("\${TABLE_NAME}", table))
-			}
-		}
-	}
 
 	private fun exec(sql: String, vararg args: Any?) {
 		conn.prepare(sql).use { st ->

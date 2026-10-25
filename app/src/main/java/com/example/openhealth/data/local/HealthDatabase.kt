@@ -8,6 +8,11 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
+import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.DoseUnit
 import kotlinx.coroutines.flow.Flow
 
 /** Все запросы к базе профиля. Удаление мягкое: строки помечаются deleted = 1, выборки их не отдают. */
@@ -47,8 +52,11 @@ interface HealthDao {
 	@Query("UPDATE dose_events SET deleted = 1, updatedAt = :now WHERE id = :id")
 	suspend fun markDoseEventDeleted(id: String, now: Long)
 
-	@Query("SELECT * FROM record_types WHERE deleted = 0 ORDER BY sortOrder, name")
-	fun observeRecordTypes(): Flow<List<RecordTypeEntity>>
+	@Query("SELECT * FROM record_types WHERE deleted = 0 AND (:activeOnly = 0 OR active = 1) ORDER BY sortOrder, name")
+	fun observeRecordTypes(activeOnly: Boolean): Flow<List<RecordTypeEntity>>
+
+	@Query("SELECT * FROM record_types WHERE deleted = 0 AND builtinKey = :key LIMIT 1")
+	suspend fun findBuiltinRecordType(key: BuiltinRecordType): RecordTypeEntity?
 
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsertRecordType(item: RecordTypeEntity)
@@ -68,6 +76,12 @@ interface HealthDao {
 	@Query("UPDATE record_entries SET deleted = 1, updatedAt = :now WHERE typeId = :typeId AND deleted = 0")
 	suspend fun markRecordsDeletedFor(typeId: String, now: Long)
 
+	@Query("SELECT * FROM settings WHERE key = :key")
+	fun observeSetting(key: String): Flow<SettingEntity?>
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertSetting(item: SettingEntity)
+
 	/** Удаляет препарат вместе с его графиками. */
 	@Transaction
 	suspend fun deleteMedicationWithSchedules(id: String, now: Long) {
@@ -83,16 +97,64 @@ interface HealthDao {
 	}
 }
 
-/** База одного профиля: файл `profile_<id>.db`. */
+/**
+ * База одного профиля: файл `profile_<id>.db`.
+ * Версия 2: единицы приёма — enum, срок годности и картинка препарата, заметка графика, активность и напоминание видов записей,
+ * таблица настроек профиля.
+ */
 @Database(
 	entities = [
 		MedicationEntity::class, ScheduleEntity::class, DoseEventEntity::class,
-		RecordTypeEntity::class, RecordEntryEntity::class,
+		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 	],
-	version = 1,
+	version = 2,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class HealthDatabase : RoomDatabase() {
 	abstract fun dao(): HealthDao
+
+	companion object {
+		/** Старые свободные подписи единиц (версия 1) → имена [DoseUnit]. Всё неизвестное становится OTHER. */
+		private val LEGACY_UNITS = mapOf(
+			"шт." to DoseUnit.PIECE, "шт" to DoseUnit.PIECE, "штуки" to DoseUnit.PIECE,
+			"таб." to DoseUnit.TABLET, "таб" to DoseUnit.TABLET, "таблетки" to DoseUnit.TABLET, "таблетка" to DoseUnit.TABLET,
+			"капс." to DoseUnit.CAPSULE, "капс" to DoseUnit.CAPSULE, "капсулы" to DoseUnit.CAPSULE, "капсула" to DoseUnit.CAPSULE,
+			"мл" to DoseUnit.ML,
+			"мл раствора" to DoseUnit.ML_SOLUTION,
+			"капли" to DoseUnit.DROP, "кап." to DoseUnit.DROP,
+			"доза" to DoseUnit.DOSE,
+			"ампула" to DoseUnit.AMPOULE, "ампулы" to DoseUnit.AMPOULE,
+			"пакетик" to DoseUnit.SACHET, "пакетики" to DoseUnit.SACHET,
+			"пуфф" to DoseUnit.PUFF, "пуффы" to DoseUnit.PUFF,
+			"ИЕ" to DoseUnit.IU,
+			"мг" to DoseUnit.MG,
+			"г" to DoseUnit.G,
+			"мкг" to DoseUnit.MCG,
+		)
+
+		private fun legacyUnitCase(column: String): String =
+			"CASE $column " + LEGACY_UNITS.entries.joinToString(" ") { "WHEN '${it.key}' THEN '${it.value.name}'" } + " ELSE '${DoseUnit.OTHER.name}' END"
+
+		/** 1→2: единицы в enum, срок годности и картинка препарата, заметка-шаблон графика, видов записей — активность и напоминание, настройки. */
+		val MIGRATION_1_2 = object : Migration(1, 2) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE medications ADD COLUMN expiryDate INTEGER")
+				connection.execSQL("ALTER TABLE medications ADD COLUMN imagePath TEXT")
+				connection.execSQL("UPDATE medications SET unit = ${legacyUnitCase("unit")}, stockUnit = ${legacyUnitCase("stockUnit")}")
+
+				connection.execSQL("UPDATE schedules SET dosageUnit = ${legacyUnitCase("dosageUnit")}")
+				connection.execSQL("ALTER TABLE schedules ADD COLUMN timingNote TEXT NOT NULL DEFAULT 'BY_TIME'")
+
+				// уже созданные виды считаются активными: в версии 1 они всегда показывались
+				connection.execSQL("ALTER TABLE record_types ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+				connection.execSQL("ALTER TABLE record_types ADD COLUMN activatedAt INTEGER")
+				connection.execSQL("ALTER TABLE record_types ADD COLUMN reminderEnabled INTEGER NOT NULL DEFAULT 0")
+				connection.execSQL("ALTER TABLE record_types ADD COLUMN reminderIntervalDays INTEGER NOT NULL DEFAULT 1")
+				connection.execSQL("ALTER TABLE record_types ADD COLUMN reminderTime TEXT NOT NULL DEFAULT '09:00'")
+
+				connection.execSQL("CREATE TABLE IF NOT EXISTS `settings` (`key` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`key`))")
+			}
+		}
+	}
 }

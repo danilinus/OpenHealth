@@ -39,6 +39,9 @@ class Converters {
 	@TypeConverter fun dateToEpochDay(v: LocalDate?): Long? = v?.toEpochDay()
 	@TypeConverter fun epochDayToDate(v: Long?): LocalDate? = v?.let(LocalDate::ofEpochDay)
 
+	@TypeConverter fun timeToString(v: LocalTime): String = v.toString()
+	@TypeConverter fun stringToTime(v: String): LocalTime = LocalTime.parse(v)
+
 	@TypeConverter fun timesToJson(v: List<LocalTime>): String =
 		json.encodeToString(timesSerializer, v.map(LocalTime::toString))
 

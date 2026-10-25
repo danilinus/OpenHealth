@@ -4,44 +4,65 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** Форма препарата: на расчёты не влияет, нужна для подписи и значка. */
-enum class MedicationForm { TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OTHER }
+/** Форма препарата: от неё зависит базовая иконка, если картинка не задана. На расчёты не влияет. */
+enum class MedicationForm { TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, OTHER }
+
+/**
+ * Единица приёма и остатка. Список расширяемый: новая единица — новая константа, сохранённое имя остаётся прежним.
+ * Подписи — в строках UI.
+ */
+enum class DoseUnit {
+	PIECE, TABLET, CAPSULE, ML, DROP, DOSE, AMPOULE, SACHET, PUFF, IU, MG, G, MCG, ML_SOLUTION, OTHER,
+}
 
 /** Как график распределяет приёмы по дням. См. [ScheduleCalculator]. */
 enum class PeriodType { DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE }
+
+/** Заметка-шаблон о времени приёма; свой текст хранится отдельно в [Schedule.note]. */
+enum class TimingNote {
+	BEFORE_SLEEP, AFTER_MEAL, BEFORE_MEAL, DURING_MEAL, FASTING, MORNING, EVENING, AS_NEEDED, BY_TIME, OTHER,
+}
 
 enum class DoseStatus { TAKEN, SKIPPED, MISSED }
 
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 
-/** Встроенные виды записей; у пользовательских видов `builtinKey` равен null. */
-enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE }
+/** Встроенные виды записей (шаблоны); у пользовательских видов `builtinKey` равен null. */
+enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE }
+
+/** Вкладки профиля, которые можно показывать внизу. Порядок задаёт пользователь. */
+enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS }
 
 /** Где живёт профиль. REMOTE пока не реализован, зарезервирован под синхронизацию. */
 enum class StorageMode { LOCAL, REMOTE }
 
 /**
  * Препарат. [stockAmount] — остаток в единицах [stockUnit]; `null` — остаток не ведётся.
- * Для всех полей-величин используется [BigDecimal], сравнения только через `compareTo`.
+ * Остаток важен только при [lowStockNotify] = true: UI не заполняет его, если уведомление выключено.
+ * [expiryDate] — срок годности, `null` — не указан. [imagePath] — картинка, `null` — иконка по [form].
+ * Для величин используется [BigDecimal], сравнения только через `compareTo`.
  */
 data class Medication(
 	val id: String,
 	val name: String,
 	val form: MedicationForm = MedicationForm.TABLET,
 	val strength: String = "",
-	val unit: String = "",
+	val unit: DoseUnit = DoseUnit.TABLET,
 	val note: String = "",
 	val stockAmount: BigDecimal? = null,
-	val stockUnit: String = "",
+	val stockUnit: DoseUnit = DoseUnit.TABLET,
 	val lowStockThreshold: BigDecimal? = null,
 	val lowStockNotify: Boolean = false,
+	val expiryDate: LocalDate? = null,
+	val imagePath: String? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
 )
 
 /**
- * Назначенный график приёма. Параметры периода заполняются только для своего [periodType]:
+ * Назначенный график приёма. У одного препарата графиков может быть сколько угодно.
+ * Параметры периода заполняются только для своего [periodType]:
  * [periodN] — для EVERY_N_DAYS, [weekdayMask] — для WEEKDAYS, [takeDays]/[pauseDays] — для CYCLE.
  * Проверяется при создании, поэтому некорректный график не существует.
  */
@@ -49,7 +70,7 @@ data class Schedule(
 	val id: String,
 	val medicationId: String,
 	val dosage: BigDecimal,
-	val dosageUnit: String = "",
+	val dosageUnit: DoseUnit = DoseUnit.TABLET,
 	val times: List<LocalTime>,
 	val periodType: PeriodType,
 	val periodN: Int? = null,
@@ -61,6 +82,8 @@ data class Schedule(
 	/** `null` — бессрочно. Включительно. */
 	val endDate: LocalDate? = null,
 	val remindersEnabled: Boolean = true,
+	val timingNote: TimingNote = TimingNote.BY_TIME,
+	/** Свой текст: нужен при [TimingNote.OTHER], но можно добавить и к любому шаблону. */
 	val note: String = "",
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
@@ -108,7 +131,24 @@ data class RecordField(
 	val required: Boolean = false,
 )
 
-/** Вид записи (дневника): набор полей. Встроенные виды создаёт [BuiltinRecordTypes]. */
+/**
+ * Напоминание о записи вида: каждые [intervalDays] дней в [time]. Отсчёт идёт от последней записи вида
+ * или от момента активации (см. [RecordReminders]).
+ */
+data class RecordReminder(
+	val enabled: Boolean = false,
+	val intervalDays: Int = 1,
+	val time: LocalTime = LocalTime.of(9, 0),
+) {
+	init {
+		require(intervalDays >= 1) { "Интервал напоминания — не меньше одного дня" }
+	}
+}
+
+/**
+ * Вид записи (дневника): набор полей. Встроенные виды создаются из шаблона при активации
+ * ([BuiltinRecordTypes.instantiate]); неактивные виды хранятся, но не показываются. [activatedAt] — момент активации.
+ */
 data class RecordType(
 	val id: String,
 	val name: String,
@@ -116,6 +156,9 @@ data class RecordType(
 	val iconKey: String = "",
 	val fields: List<RecordField>,
 	val sortOrder: Int = 0,
+	val active: Boolean = false,
+	val activatedAt: Long? = null,
+	val reminder: RecordReminder = RecordReminder(),
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
@@ -136,12 +179,17 @@ data class RecordEntry(
 	val deleted: Boolean = false,
 )
 
-/** Профиль: отдельная база данных со своим списком препаратов, графиков и записей. */
+/**
+ * Профиль: отдельная база данных со своим списком препаратов, графиков и записей.
+ * [avatarPath] — файл картинки в filesDir, `null` — инициалы на цветной основе. [lastOpenedAt] — `null`, если ещё не открывали.
+ */
 data class Profile(
 	val id: String,
 	val name: String,
 	val storageMode: StorageMode = StorageMode.LOCAL,
 	val serverUrl: String? = null,
+	val avatarPath: String? = null,
+	val lastOpenedAt: Long? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

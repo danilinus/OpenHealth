@@ -1,0 +1,86 @@
+package com.example.openhealth.data.local
+
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import com.example.openhealth.data.SchemaTestUtil
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+/**
+ * Миграция 1→2 базы профиля на настоящем SQLite: схема 1 берётся из app/schemas/…/1.json, наполняется старыми данными,
+ * мигрируется, результат сверяется со схемой 2 (колонки через PRAGMA). Данные — выдуманные.
+ */
+class HealthMigrationTest {
+	private val schemaName = "com.example.openhealth.data.local.HealthDatabase"
+	private lateinit var conn: SQLiteConnection
+
+	@AfterTest
+	fun tearDown() {
+		if (this::conn.isInitialized) conn.close()
+	}
+
+	private fun SQLiteConnection.rows(sql: String): List<List<String?>> {
+		val out = ArrayList<List<String?>>()
+		prepare(sql).use { st ->
+			while (st.step()) out += (0 until st.getColumnCount()).map { if (st.isNull(it)) null else st.getText(it) }
+		}
+		return out
+	}
+
+	@Test
+	fun migrate1to2ConvertsUnitsAndKeepsRows() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 1)
+
+		// препарат со старыми свободными подписями единиц
+		conn.execSQL(
+			"INSERT INTO medications (id, name, form, strength, unit, note, stockAmount, stockUnit, lowStockThreshold, lowStockNotify, createdAt, updatedAt, deleted) " +
+				"VALUES ('m1', 'Тест-А', 'TABLET', '500 мг', 'таб.', '', '12', 'таб.', '5', 1, 1, 1, 0)",
+		)
+		conn.execSQL(
+			"INSERT INTO medications (id, name, form, strength, unit, note, stockAmount, stockUnit, lowStockThreshold, lowStockNotify, createdAt, updatedAt, deleted) " +
+				"VALUES ('m2', 'Тест-Б', 'DROP', '', 'неизвестно', '', NULL, '', NULL, 0, 1, 1, 0)",
+		)
+		conn.execSQL(
+			"INSERT INTO schedules (id, medicationId, dosage, dosageUnit, times, periodType, periodN, weekdayMask, takeDays, pauseDays, startDate, endDate, remindersEnabled, note, createdAt, updatedAt, deleted) " +
+				"VALUES ('s1', 'm2', '2', 'капли', '[\"08:00\"]', 'DAILY', NULL, NULL, NULL, NULL, 19000, NULL, 1, '', 1, 1, 0)",
+		)
+		conn.execSQL(
+			"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted) " +
+				"VALUES ('t1', 'Вес', 'WEIGHT', 'weight', '[]', 0, 1, 1, 0)",
+		)
+
+		HealthDatabase.MIGRATION_1_2.migrate(conn)
+
+		assertEquals(listOf(listOf("m1", "TABLET", "TABLET")), conn.rows("SELECT id, unit, stockUnit FROM medications WHERE id = 'm1'"))
+		assertEquals(listOf(listOf("m2", "OTHER")), conn.rows("SELECT id, unit FROM medications WHERE id = 'm2'"))
+		assertEquals(listOf(listOf("DROP")), conn.rows("SELECT dosageUnit FROM schedules"))
+		assertEquals(listOf(listOf("BY_TIME")), conn.rows("SELECT timingNote FROM schedules"))
+		assertEquals(listOf(listOf("12", "5")), conn.rows("SELECT stockAmount, lowStockThreshold FROM medications WHERE id = 'm1'"))
+		assertNull(conn.rows("SELECT expiryDate FROM medications WHERE id = 'm1'").single().single())
+		assertNull(conn.rows("SELECT imagePath FROM medications WHERE id = 'm1'").single().single())
+		// виды, созданные в версии 1, остаются активными; напоминание выключено
+		assertEquals(listOf(listOf("1", null, "0", "1", "09:00")), conn.rows("SELECT active, activatedAt, reminderEnabled, reminderIntervalDays, reminderTime FROM record_types"))
+	}
+
+	@Test
+	fun migratedSchemaMatchesVersion2() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 1)
+		HealthDatabase.MIGRATION_1_2.migrate(conn)
+
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 2)
+			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
+			for (table in SchemaTestUtil.tables(expected)) {
+				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
+			}
+		} finally {
+			expected.close()
+		}
+	}
+}

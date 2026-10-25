@@ -10,10 +10,12 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import com.example.openhealth.data.HealthRepository
-import com.example.openhealth.data.local.LocalHealthRepository
 import com.example.openhealth.data.local.HealthDatabase
-import com.example.openhealth.domain.BuiltinRecordTypes
+import com.example.openhealth.data.local.LocalHealthRepository
 import com.example.openhealth.domain.Profile
 import com.example.openhealth.domain.StorageMode
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +32,8 @@ data class ProfileEntity(
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
+	val avatarPath: String?,
+	val lastOpenedAt: Long?,
 )
 
 @Dao
@@ -40,24 +44,52 @@ interface ProfileDao {
 	@Query("SELECT * FROM profiles WHERE id = :id AND deleted = 0")
 	fun observe(id: String): Flow<ProfileEntity?>
 
+	/** Последний открытый профиль; `null`, если ни один ещё не открывали. */
+	@Query("SELECT * FROM profiles WHERE deleted = 0 AND lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT 1")
+	fun observeLastOpened(): Flow<ProfileEntity?>
+
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsert(item: ProfileEntity)
+
+	@Query("UPDATE profiles SET lastOpenedAt = :now, updatedAt = :now WHERE id = :id AND deleted = 0")
+	suspend fun markOpened(id: String, now: Long)
+
+	@Query("UPDATE profiles SET avatarPath = :path, updatedAt = :now WHERE id = :id AND deleted = 0")
+	suspend fun setAvatar(id: String, path: String?, now: Long)
 }
 
-/** Список профилей (`registry.db`). Данные каждого профиля — в отдельном файле [HealthDatabase]. */
-@Database(entities = [ProfileEntity::class], version = 1, exportSchema = true)
+/**
+ * Список профилей (`registry.db`). Данные каждого профиля — в отдельном файле [HealthDatabase].
+ * Версия 2: аватар и время последнего открытия.
+ */
+@Database(entities = [ProfileEntity::class], version = 2, exportSchema = true)
 abstract class RegistryDatabase : RoomDatabase() {
 	abstract fun dao(): ProfileDao
+
+	companion object {
+		/** 1→2: аватар профиля и время последнего открытия. */
+		val MIGRATION_1_2 = object : Migration(1, 2) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN avatarPath TEXT")
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN lastOpenedAt INTEGER")
+			}
+		}
+	}
 }
 
-private fun ProfileEntity.toDomain() = Profile(id, name, storageMode, serverUrl, createdAt, updatedAt, deleted)
+private fun ProfileEntity.toDomain() = Profile(
+	id = id, name = name, storageMode = storageMode, serverUrl = serverUrl, avatarPath = avatarPath,
+	lastOpenedAt = lastOpenedAt, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+)
 
 /**
  * Профили приложения и открытие их баз. Удаление профиля = пометка в реестре и удаление файла базы.
  * Ручной DI: создаётся один раз в App.kt.
  */
 class ProfileRegistry(private val context: Context) {
-	private val registry = Room.databaseBuilder(context, RegistryDatabase::class.java, "registry.db").build()
+	private val registry = Room.databaseBuilder(context, RegistryDatabase::class.java, "registry.db")
+		.addMigrations(RegistryDatabase.MIGRATION_1_2)
+		.build()
 	private val dao = registry.dao()
 	private val open = HashMap<String, HealthDatabase>()
 
@@ -65,9 +97,16 @@ class ProfileRegistry(private val context: Context) {
 
 	fun profile(id: String): Flow<Profile?> = dao.observe(id).map { it?.toDomain() }
 
+	/** Последний открытый профиль (по времени открытия); `null`, если ни один не открывали. */
+	val lastOpened: Flow<Profile?> = dao.observeLastOpened().map { it?.toDomain() }
+
+	suspend fun lastOpenedProfile(): Profile? = lastOpened.first()
+
 	@Synchronized
 	private fun database(id: String): HealthDatabase = open.getOrPut(id) {
-		Room.databaseBuilder(context, HealthDatabase::class.java, databaseName(id)).build()
+		Room.databaseBuilder(context, HealthDatabase::class.java, databaseName(id))
+			.addMigrations(HealthDatabase.MIGRATION_1_2)
+			.build()
 	}
 
 	/** Репозиторий данных профиля [id]. */
@@ -75,15 +114,18 @@ class ProfileRegistry(private val context: Context) {
 	fun repository(id: String): HealthRepository = LocalHealthRepository(database(id).dao())
 
 	/**
-	 * Создаёт профиль с новым UUID и встроенными видами записей. Возвращает id.
+	 * Создаёт профиль с новым UUID. Записей по умолчанию нет: виды активируются пользователем. Возвращает id.
 	 * Профиль с REMOTE пока не создаётся: синхронизация не реализована.
 	 */
 	suspend fun create(name: String): String {
 		val id = UUID.randomUUID().toString()
 		val now = System.currentTimeMillis()
-		dao.upsert(ProfileEntity(id, name.trim(), StorageMode.LOCAL, null, now, now, deleted = false))
-		val repository = repository(id)
-		BuiltinRecordTypes.create(newId = { UUID.randomUUID().toString() }, now = now).forEach { repository.saveRecordType(it) }
+		dao.upsert(
+			ProfileEntity(
+				id = id, name = name.trim(), storageMode = StorageMode.LOCAL, serverUrl = null, createdAt = now, updatedAt = now,
+				deleted = false, avatarPath = null, lastOpenedAt = null,
+			),
+		)
 		return id
 	}
 
@@ -91,6 +133,12 @@ class ProfileRegistry(private val context: Context) {
 		val current = dao.observe(id).first() ?: return
 		dao.upsert(current.copy(name = name.trim(), updatedAt = System.currentTimeMillis()))
 	}
+
+	/** Путь к аватару в filesDir (файл копирует вызывающий код); `null` — убрать аватар. */
+	suspend fun setAvatar(id: String, path: String?) = dao.setAvatar(id, path, System.currentTimeMillis())
+
+	/** Отмечает профиль как открытый — он станет «последним» при следующем запуске. */
+	suspend fun markOpened(id: String) = dao.markOpened(id, System.currentTimeMillis())
 
 	/** Помечает профиль удалённым и удаляет файл его базы вместе с журналами SQLite. */
 	suspend fun delete(id: String) {
