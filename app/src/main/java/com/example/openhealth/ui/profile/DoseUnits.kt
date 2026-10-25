@@ -31,6 +31,7 @@ internal fun doseUnitRes(unit: DoseUnit): Int = when (unit) {
 	DoseUnit.G -> R.string.unit_g
 	DoseUnit.MCG -> R.string.unit_mcg
 	DoseUnit.ML_SOLUTION -> R.string.unit_ml_solution
+	DoseUnit.APPLICATION -> R.string.unit_application
 	DoseUnit.OTHER -> R.string.unit_other
 }
 

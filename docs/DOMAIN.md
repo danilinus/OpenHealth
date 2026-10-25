@@ -21,7 +21,7 @@
 | `name` | текст | Название |
 | `form` | enum | TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH, OTHER — только значок |
 | `strength` | текст | Дозировка в упаковке, например «500 мг» |
-| `unit` | enum `DoseUnit` | Единица приёма (таб., капс., мл, капли…); подбирается по форме |
+| `unit` | enum `DoseUnit` | Единица приёма (таб., капс., мл, капли, применение…); подбирается по форме |
 | `note` | текст | Заметка |
 | `stockAmount` | BigDecimal, nullable | Остаток в единицах приёма; `null` — остаток не ведётся |
 | `stockUnit` | enum `DoseUnit` | Равна `unit`: приём списывает ровно свою дозу |

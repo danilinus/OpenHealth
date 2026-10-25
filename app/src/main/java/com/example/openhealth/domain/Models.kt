@@ -12,7 +12,7 @@ enum class MedicationForm { TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OIN
  * Подписи — в строках UI.
  */
 enum class DoseUnit {
-	PIECE, TABLET, CAPSULE, ML, DROP, DOSE, AMPOULE, SACHET, PUFF, IU, MG, G, MCG, ML_SOLUTION, OTHER,
+	PIECE, TABLET, CAPSULE, ML, DROP, DOSE, AMPOULE, SACHET, PUFF, IU, MG, G, MCG, ML_SOLUTION, APPLICATION, OTHER,
 }
 
 /** Как график распределяет приёмы по дням. См. [ScheduleCalculator]. */
