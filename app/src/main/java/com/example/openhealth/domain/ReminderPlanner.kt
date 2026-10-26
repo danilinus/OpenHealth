@@ -78,6 +78,15 @@ object ReminderPlanner {
 		return ReminderChanges(toCancel, toSet)
 	}
 
+	/**
+	 * Показанные уведомления и отложенные будильники ([notices]), чьё напоминание больше не нужно: график или препарат
+	 * удалён, напоминания графика выключены, профиль удалён. Их уведомление и повтор надо снять.
+	 */
+	fun orphanedNotices(notices: Collection<ReminderAlarm>, activeSchedules: List<ProfiledSchedule>): List<ReminderAlarm> {
+		val wanted = activeSchedules.filter { it.schedule.remindersEnabled }.map { "${it.profileId}|${it.schedule.id}" }.toSet()
+		return notices.filter { it.scheduleKey !in wanted }
+	}
+
 	/** Перепланирование приёмов: следующий момент каждого графика из [NextReminder], строго позже [nowMillis]. */
 	fun changes(
 		previous: Collection<ReminderAlarm>,

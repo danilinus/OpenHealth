@@ -35,7 +35,7 @@ enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED, SNOOZED }
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 
 /** Встроенные виды записей (шаблоны); у пользовательских видов `builtinKey` равен null. */
-enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE }
+enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE, TEMPERATURE, GLUCOSE, SATURATION }
 
 /** Вкладки профиля, которые можно показывать внизу. Порядок задаёт пользователь. */
 enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS, LABS, SUMMARY }

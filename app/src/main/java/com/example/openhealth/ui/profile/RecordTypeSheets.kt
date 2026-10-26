@@ -41,6 +41,11 @@ import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.RecordField
+import com.example.openhealth.domain.RecordReminder
+import java.time.LocalTime
+import com.example.openhealth.ui.common.FormSection
+import com.example.openhealth.ui.common.SwitchLine
+import com.example.openhealth.ui.common.TimeField
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.ConfirmDialog
 import com.example.openhealth.ui.common.ConnectedChoice
@@ -180,68 +185,119 @@ private fun TypeRow(
 }
 
 /** Редактор вида: название и список полей. Поле правится на отдельном листе [FieldSheet]. */
+/**
+ * [isNew] — вид ещё не сохранён (в том числе включаемый по шаблону): заголовок «Новое…». У встроенного вида название
+ * и поля не меняются, правится только график напоминаний. Все остальные свойства вида при сохранении сохраняются.
+ */
 @Composable
 fun RecordTypeSheet(
 	existing: RecordType?,
 	nextSortOrder: Int,
 	onDismiss: () -> Unit,
 	onSave: (RecordType) -> Unit,
+	isNew: Boolean = existing == null,
+	measurement: Boolean = false,
 ) {
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
+	val builtin = existing?.builtinKey != null
 	var name by remember { mutableStateOf(existing?.name.orEmpty()) }
 	var fields by remember { mutableStateOf(existing?.fields.orEmpty()) }
+	var remind by remember { mutableStateOf(existing?.reminder?.enabled ?: false) }
+	var intervalText by remember { mutableStateOf((existing?.reminder?.intervalDays ?: 1).toString()) }
+	var time by remember { mutableStateOf(existing?.reminder?.time ?: LocalTime.of(9, 0)) }
 	var editing by remember { mutableStateOf<FieldEdit?>(null) }
 	var attempted by remember { mutableStateOf(false) }
+	val interval = intervalText.toIntOrNull()?.takeIf { it >= 1 }
+	val intervalError = remind && interval == null
 
 	EditSheet(
-		title = stringResource(if (existing == null) R.string.record_type_new else R.string.record_type_edit),
+		title = stringResource(
+			when {
+				measurement -> if (isNew) R.string.measurement_new else R.string.measurement_edit
+				isNew -> R.string.record_type_new
+				else -> R.string.record_type_edit
+			},
+		),
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = true,
 		onDismiss = onDismiss,
 		onSave = {
-			if (name.isBlank() || fields.isEmpty()) {
+			if (name.isBlank() || fields.isEmpty() || intervalError) {
 				attempted = true
 			} else {
+				val reminder = RecordReminder(enabled = remind, intervalDays = interval ?: existing?.reminder?.intervalDays ?: 1, time = time)
 				onSave(
-					RecordType(
-						id = id,
-						name = name.trim(),
-						active = true,
-						fields = fields,
-						sortOrder = existing?.sortOrder ?: nextSortOrder,
-						createdAt = existing?.createdAt ?: 0,
-					),
+					existing?.copy(name = name.trim(), fields = fields, reminder = reminder, active = true)
+						?: RecordType(
+							id = id,
+							name = name.trim(),
+							active = true,
+							fields = fields,
+							sortOrder = nextSortOrder,
+							reminder = reminder,
+						),
 				)
 			}
 		},
-		dirty = rememberDirty(name, fields),
+		dirty = rememberDirty(name, fields, remind, intervalText, time),
 	) {
 		OutlinedTextField(
 			value = name,
 			onValueChange = { name = it },
 			singleLine = true,
+			enabled = !builtin,
 			label = { Text(stringResource(R.string.record_type_name)) },
+			placeholder = if (measurement && !builtin) ({ Text(stringResource(R.string.measurement_custom_hint)) }) else null,
 			isError = attempted && name.isBlank(),
 			supportingText = if (attempted && name.isBlank()) ({ Text(stringResource(R.string.error_name_empty)) }) else null,
 			modifier = Modifier.fillMaxWidth(),
 		)
 		Text(stringResource(R.string.record_fields), style = MaterialTheme.typography.labelLarge)
-		if (attempted && fields.isEmpty()) {
-			Text(stringResource(R.string.error_fields_empty), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-		}
-		Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-			fields.forEachIndexed { index, field ->
-				FieldRow(
-					field = field,
-					index = index,
-					count = fields.size,
-					onEdit = { editing = FieldEdit(index) },
-					onDelete = { fields = fields - field },
-				)
+		if (builtin) {
+			Text(
+				listOf(fieldsSummary(fields), stringResource(R.string.measurement_builtin_fields)).joinToString("\n"),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		} else {
+			if (attempted && fields.isEmpty()) {
+				Text(stringResource(R.string.error_fields_empty), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+			}
+			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+				fields.forEachIndexed { index, field ->
+					FieldRow(
+						field = field,
+						index = index,
+						count = fields.size,
+						onEdit = { editing = FieldEdit(index) },
+						onDelete = { fields = fields - field },
+					)
+				}
+			}
+			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { editing = FieldEdit(null) }, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.field_add))
 			}
 		}
-		OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { editing = FieldEdit(null) }, modifier = Modifier.fillMaxWidth()) {
-			Text(stringResource(R.string.field_add))
+		// График: напоминание раз в N дней в заданное время (отсчёт от последней записи)
+		FormSection(stringResource(R.string.measurement_schedule_section)) {
+			SwitchLine(title = stringResource(R.string.measurement_reminders), checked = remind, onCheckedChange = { remind = it })
+			if (remind) {
+				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+					OutlinedTextField(
+						value = intervalText,
+						onValueChange = { intervalText = it.filter(Char::isDigit) },
+						singleLine = true,
+						label = { Text(stringResource(R.string.measurement_interval)) },
+						isError = attempted && intervalError,
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+						modifier = Modifier.weight(1f),
+					)
+					TimeField(stringResource(R.string.measurement_time), time, onChange = { time = it }, modifier = Modifier.weight(1f))
+				}
+				if (attempted && intervalError) {
+					Text(stringResource(R.string.error_interval), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+				}
+			}
 		}
 	}
 
@@ -410,7 +466,7 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 }
 
 /** Поля вида одной строкой: «Систолическое, Диастолическое, Пульс · мм рт. ст.». */
-private fun fieldsSummary(fields: List<RecordField>): String {
+internal fun fieldsSummary(fields: List<RecordField>): String {
 	val units = fields.mapNotNull { it.unit }.distinct()
 	return (listOf(fields.joinToString(", ") { it.label }) + units).joinToString(" · ")
 }

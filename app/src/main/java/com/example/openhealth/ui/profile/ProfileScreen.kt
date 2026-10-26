@@ -79,6 +79,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.openhealth.R
 import com.example.openhealth.app
+import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.BuiltinRecordTypes
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import androidx.compose.material.icons.filled.Tune
@@ -128,6 +130,10 @@ private sealed interface Sheet {
 	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
 	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null) : Sheet
 	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null) : Sheet
+	/** Выбор измерения для добавления: шаблон или своё. */
+	data object MeasurementPicker : Sheet
+	/** Правка измерения (вида записи) и его графика; [isNew] — вид ещё не сохранён (включается по шаблону или создаётся). */
+	data class MeasurementEdit(val type: RecordType?, val isNew: Boolean) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
 	data class DoseDetail(val dose: PlannedDose) : Sheet
@@ -362,6 +368,10 @@ fun ProfileScreen(
 							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
 							onDeleteSchedule = { deleteSchedule(it) },
 							onDelete = { vm.deleteMedication(it.id) },
+							measurements = activeTypesOrNull?.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE },
+							onEditMeasurement = { sheet = Sheet.MeasurementEdit(it, isNew = false) },
+							onHideMeasurement = { vm.setRecordTypeActive(it, false) },
+							onDeleteMeasurement = { vm.deleteRecordType(it.id) },
 						)
 						ProfileSection.LABS -> LabsScreen(
 							repository = repository,
@@ -396,6 +406,7 @@ fun ProfileScreen(
 			expanded = fabExpanded,
 			onExpandedChange = { fabExpanded = it },
 			onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
+			onMeasurement = { fabExpanded = false; sheet = Sheet.MeasurementPicker },
 			onRecord = { fabExpanded = false; openRecord(null) },
 			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null, newEntryMoment()) },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
@@ -438,6 +449,26 @@ fun ProfileScreen(
 			dosageHints = dosageHints,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveManualDose(open.event, it); sheet = null },
+		)
+		Sheet.MeasurementPicker -> MeasurementPickerSheet(
+			types = types,
+			onDismiss = { sheet = null },
+			onPickTemplate = { key ->
+				// Выключенный ранее вид включается тем же объектом, нового вида из шаблона ещё нет — создаётся здесь
+				val saved = types.firstOrNull { it.builtinKey == key }
+				val type = saved?.copy(active = true, activatedAt = System.currentTimeMillis())
+					?: BuiltinRecordTypes.instantiate(BuiltinRecordTypes.template(key), vm.newId(), System.currentTimeMillis())
+				sheet = Sheet.MeasurementEdit(type, isNew = true)
+			},
+			onCustom = { sheet = Sheet.MeasurementEdit(null, isNew = true) },
+		)
+		is Sheet.MeasurementEdit -> RecordTypeSheet(
+			existing = open.type,
+			nextSortOrder = types.size,
+			isNew = open.isNew,
+			measurement = true,
+			onDismiss = { sheet = null },
+			onSave = { vm.saveRecordType(it); sheet = null },
 		)
 		Sheet.RecordTypeList -> RecordTypesSheet(
 			types = types,
@@ -507,6 +538,7 @@ private fun ProfileFab(
 	expanded: Boolean,
 	onExpandedChange: (Boolean) -> Unit,
 	onMedication: () -> Unit,
+	onMeasurement: () -> Unit,
 	onRecord: () -> Unit,
 	onDose: () -> Unit,
 	onSchedule: () -> Unit,
@@ -520,7 +552,10 @@ private fun ProfileFab(
 	val doseAction = Triple(stringResource(R.string.fab_dose), Icons.Filled.Check, onDose)
 	val actions = when (section) {
 		ProfileSection.TODAY -> listOf(doseAction, recordAction)
-		ProfileSection.MEDICATIONS -> listOf(Triple(stringResource(R.string.fab_add_medication), Icons.Filled.Medication, onMedication))
+		ProfileSection.MEDICATIONS -> listOf(
+			Triple(stringResource(R.string.fab_treatment_medicine), Icons.Filled.Medication, onMedication),
+			Triple(stringResource(R.string.fab_treatment_measurement), Icons.Filled.MonitorHeart, onMeasurement),
+		)
 		ProfileSection.LABS -> listOf(Triple(stringResource(R.string.labs_add_panel), ActionIcons.analysis, onLabPanel))
 		// Сводка только показывает итоги
 		ProfileSection.SUMMARY -> emptyList()
@@ -545,22 +580,31 @@ private fun ProfileFab(
 			expanded = expanded,
 			button = {
 				val label = stringResource(R.string.fab_add)
-				TooltipBox(
-					positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
-					tooltip = { PlainTooltip { Text(label) } },
-					state = rememberTooltipState(),
-				) {
-					ToggleFloatingActionButton(
-						checked = expanded,
-						onCheckedChange = { haptics.toggle(it); onExpandedChange(it) },
-						modifier = Modifier.semantics { contentDescription = label },
+				if (section == ProfileSection.MEDICATIONS) {
+					// На «Лечении» кнопка подписана: «Добавить» (значок меняется на крестик, пока меню открыто)
+					ExtendedFloatingActionButton(
+						onClick = { haptics.toggle(!expanded); onExpandedChange(!expanded) },
+						icon = { Icon(if (expanded) Icons.Filled.Close else Icons.Filled.Add, contentDescription = null) },
+						text = { Text(label) },
+					)
+				} else {
+					TooltipBox(
+						positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+						tooltip = { PlainTooltip { Text(label) } },
+						state = rememberTooltipState(),
 					) {
-						val icon by remember { derivedStateOf { if (checkedProgress > 0.5f) Icons.Filled.Close else Icons.Filled.Add } }
-						Icon(
-							icon,
-							contentDescription = null,
-							modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ checkedProgress }) },
-						)
+						ToggleFloatingActionButton(
+							checked = expanded,
+							onCheckedChange = { haptics.toggle(it); onExpandedChange(it) },
+							modifier = Modifier.semantics { contentDescription = label },
+						) {
+							val icon by remember { derivedStateOf { if (checkedProgress > 0.5f) Icons.Filled.Close else Icons.Filled.Add } }
+							Icon(
+								icon,
+								contentDescription = null,
+								modifier = with(ToggleFloatingActionButtonDefaults) { Modifier.animateIcon({ checkedProgress }) },
+							)
+						}
 					}
 				}
 			},

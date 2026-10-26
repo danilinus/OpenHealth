@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.RecordType
+import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.StockCalculator
@@ -71,8 +73,9 @@ import java.time.LocalDate
 private const val EXPIRY_SOON_DAYS = 30L
 
 /**
- * Вкладка «Препараты»: карточка на препарат — остаток с прогнозом, срок годности и графики приёма внутри.
- * Касание шапки — правка препарата, касание графика — правка графика, удержание — меню.
+ * Вкладка «Лечение»: карточка на препарат — остаток с прогнозом, срок годности и графики приёма внутри, а под ними
+ * измерения (вес, давление…) с графиком напоминаний. Касание шапки — правка препарата, касание графика — правка
+ * графика, удержание — меню.
  */
 @Composable
 fun MedicationsTab(
@@ -85,12 +88,17 @@ fun MedicationsTab(
 	onAddSchedule: (Medication?) -> Unit = {},
 	onEditSchedule: (Schedule) -> Unit = {},
 	onDeleteSchedule: (Schedule) -> Unit = {},
+	/** Активные виды записей: показываются разделом «Измерения». `null` — ещё читаются. */
+	measurements: List<RecordType>? = null,
+	onEditMeasurement: (RecordType) -> Unit = {},
+	onHideMeasurement: (RecordType) -> Unit = {},
+	onDeleteMeasurement: (RecordType) -> Unit = {},
 ) {
 	var deleting by remember { mutableStateOf<Medication?>(null) }
 	val schedulesByMedication = remember(schedules) { schedules.orEmpty().groupBy { it.medicationId } }
 	when {
-		medications == null || schedules == null -> LoadingPane(padding)
-		medications.isEmpty() -> ContentWidth {
+		medications == null || schedules == null || measurements == null -> LoadingPane(padding)
+		medications.isEmpty() && measurements.isEmpty() -> ContentWidth {
 			EmptyState(
 				icon = Icons.Default.Medication,
 				title = stringResource(R.string.medications_empty_title),
@@ -114,6 +122,18 @@ fun MedicationsTab(
 						onDeleteSchedule = onDeleteSchedule,
 						modifier = Modifier.animateItem(),
 					)
+				}
+				if (measurements.isNotEmpty()) {
+					item(key = "measurements-header") { SectionHeader(stringResource(R.string.measurements_section), Modifier.animateItem()) }
+					items(measurements, key = { "m-" + it.id }) { type ->
+						MeasurementCard(
+							type = type,
+							onEdit = { onEditMeasurement(type) },
+							onHide = { onHideMeasurement(type) },
+							onDelete = { onDeleteMeasurement(type) },
+							modifier = Modifier.animateItem(),
+						)
+					}
 				}
 			}
 		}
@@ -146,7 +166,7 @@ private fun MedicationCard(
 	var menu by remember { mutableStateOf(false) }
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
-	val daysLeft = stock?.let { StockCalculator.daysLeft(it, StockCalculator.dailyUsage(schedules)) }
+	val daysLeft = stock?.let { StockCalculator.daysLeft(it, StockCalculator.dailyUsage(schedules, medication.stockUnit)) }
 	val lowStock = StockCalculator.needsLowStockNotice(medication)
 	val today = LocalDate.now()
 	val expiry = medication.expiryDate

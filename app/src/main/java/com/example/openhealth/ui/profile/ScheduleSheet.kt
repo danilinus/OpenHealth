@@ -2,8 +2,21 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import com.example.openhealth.ui.common.MedicationIcon
+import com.example.openhealth.ui.common.rememberHaptics
+import java.math.BigDecimal
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.DoseUnit
+import com.example.openhealth.domain.DoseUnitOptions
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.Schedule
@@ -65,21 +79,19 @@ fun ScheduleSheet(
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
 	var medicationId by remember { mutableStateOf(existing?.medicationId ?: presetMedicationId ?: medications.firstOrNull()?.id) }
 	var dosage by remember { mutableStateOf(formatAmount(existing?.dosage).ifEmpty { "1" }) }
-	var dosageUnit by remember {
-		mutableStateOf(existing?.dosageUnit ?: medications.firstOrNull { it.id == medicationId }?.unit ?: DoseUnit.TABLET)
-	}
-	// Единица дозы следует за единицей препарата, пока её не выбрали руками. Препарат, сохранённый только что,
-	// появляется в списке чуть позже открытия формы — поэтому подхватываем его и после
-	var unitChosen by remember { mutableStateOf(existing != null) }
-	val medicationUnit = medications.firstOrNull { it.id == medicationId }?.unit
-	LaunchedEffect(medicationUnit) {
-		if (!unitChosen && medicationUnit != null) dosageUnit = medicationUnit
-	}
+	// Единица дозы по умолчанию — от препарата (табл., капс., кап.…); у большинства форм её можно сменить на «применение»
+	val medication = medications.firstOrNull { it.id == medicationId }
+	var chosenUnit by remember { mutableStateOf(existing?.dosageUnit) }
+	val unitOptions = medication?.let { DoseUnitOptions.options(it.form, it.unit) }.orEmpty()
+	val dosageUnit = chosenUnit?.takeIf { it in unitOptions } ?: medication?.unit ?: existing?.dosageUnit ?: DoseUnit.TABLET
+	var pickingUnit by remember { mutableStateOf(false) }
 	var times by remember { mutableStateOf(existing?.times?.sorted() ?: listOf(LocalTime.of(9, 0))) }
 	var editingTime by remember { mutableStateOf<LocalTime?>(null) }
 	var addingTime by remember { mutableStateOf(false) }
-	var timing by remember { mutableStateOf(existing?.timingNote ?: TimingNote.BY_TIME) }
-	var note by remember { mutableStateOf(existing?.note.orEmpty()) }
+	// «Когда принимать» и заметку форма пока не показывает: у существующего графика они сохраняются как были
+	val timing = existing?.timingNote ?: TimingNote.BY_TIME
+	val note = existing?.note.orEmpty()
+	var pickingMedication by remember { mutableStateOf(false) }
 	var periodType by remember { mutableStateOf(existing?.periodType ?: PeriodType.DAILY) }
 	var everyN by remember { mutableStateOf((existing?.periodN ?: 2).toString()) }
 	var weekdays by remember { mutableIntStateOf(existing?.weekdayMask ?: 0b0011111) }
@@ -90,6 +102,7 @@ fun ScheduleSheet(
 	var endDate by remember { mutableStateOf(existing?.endDate ?: startDate.plusDays(13)) }
 	var reminders by remember { mutableStateOf(existing?.remindersEnabled ?: true) }
 	var attempted by remember { mutableStateOf(false) }
+	val haptics = rememberHaptics()
 
 	val dose = parseAmount(dosage)?.takeIf { it.signum() > 0 }
 	val every = everyN.toIntOrNull()?.takeIf { it >= 1 }
@@ -103,8 +116,7 @@ fun ScheduleSheet(
 		else -> null
 	}
 	val endError = end != null && end.isBefore(startDate)
-	val valid = medicationId != null && dose != null && times.isNotEmpty() && periodError == null && !endError &&
-		!(timing == TimingNote.OTHER && note.isBlank())
+	val valid = medicationId != null && dose != null && times.isNotEmpty() && periodError == null && !endError
 
 	fun build(): Schedule = Schedule(
 		id = id,
@@ -129,38 +141,77 @@ fun ScheduleSheet(
 		title = stringResource(if (existing == null) R.string.schedule_new else R.string.schedule_edit),
 		onDismiss = onDismiss,
 		onSave = { if (valid) onSave(build()) else attempted = true },
-		dirty = rememberDirty(medicationId, dosage, dosageUnit, times, timing, note, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders),
+		dirty = rememberDirty(medicationId, dosage, dosageUnit, times, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders),
 	) {
-		FormSection(stringResource(R.string.schedule_medication)) {
-			if (medications.isEmpty()) {
-				Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
-			}
-			ChipRow {
-				medications.forEach { medication ->
-					FilterChip(
-						selected = medication.id == medicationId,
-						onClick = { medicationId = medication.id },
-						label = { Text(medication.name) },
-					)
+		// Выбранный препарат: иконка или картинка и название; при нескольких препаратах касание открывает список
+		if (medications.isEmpty()) {
+			Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
+		}
+		medication?.let { selected ->
+			Box {
+				Surface(
+					onClick = { if (medications.size > 1) pickingMedication = true },
+					shape = MaterialTheme.shapes.extraLarge,
+					color = MaterialTheme.colorScheme.surfaceContainerHigh,
+					modifier = Modifier.fillMaxWidth(),
+				) {
+					Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+						MedicationIcon(selected, size = 56.dp)
+						Text(selected.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
+						if (medications.size > 1) Icon(Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
+				}
+				DropdownMenu(expanded = pickingMedication, onDismissRequest = { pickingMedication = false }) {
+					medications.forEach { option ->
+						DropdownMenuItem(
+							text = { Text(option.name) },
+							leadingIcon = { MedicationIcon(option, size = 32.dp) },
+							onClick = { medicationId = option.id; pickingMedication = false },
+						)
+					}
 				}
 			}
 		}
-		FormSection(stringResource(R.string.schedule_dosage)) {
-			OutlinedTextField(
-				value = dosage,
-				onValueChange = { dosage = it },
-				singleLine = true,
-				label = { Text(stringResource(R.string.schedule_dosage_one)) },
-				suffix = { Text(stringResource(doseUnitRes(dosageUnit))) },
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-				isError = attempted && dose == null,
-				supportingText = if (attempted && dose == null) ({ Text(stringResource(R.string.error_dosage)) }) else null,
-				modifier = Modifier.fillMaxWidth(),
-			)
-			ChipRow {
-				DoseUnit.entries.forEach { unit ->
-					FilterChip(selected = unit == dosageUnit, onClick = { dosageUnit = unit; unitChosen = true }, label = { Text(stringResource(doseUnitRes(unit))) })
+		// Доза на один приём: счётчик «−/+», касание значения — ввод с клавиатуры
+		Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+			Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						stringResource(R.string.schedule_dosage_one),
+						style = MaterialTheme.typography.labelLarge,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.weight(1f),
+					)
+					// Выбор единицы: только если у формы препарата есть другой вариант
+					if (unitOptions.size > 1) {
+						Box {
+							Row(
+								Modifier.clip(MaterialTheme.shapes.small).clickable { haptics.tick(); pickingUnit = true },
+								verticalAlignment = Alignment.CenterVertically,
+							) {
+								Text(stringResource(doseUnitRes(dosageUnit)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+								Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.schedule_unit_choose), tint = MaterialTheme.colorScheme.primary)
+							}
+							DropdownMenu(expanded = pickingUnit, onDismissRequest = { pickingUnit = false }) {
+								unitOptions.forEach { option ->
+									DropdownMenuItem(
+										text = { Text(stringResource(doseUnitRes(option))) },
+										onClick = { chosenUnit = option; pickingUnit = false },
+									)
+								}
+							}
+						}
+					}
 				}
+				val step = if (dosageUnit in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
+				AmountStepper(
+					text = dosage,
+					unit = stringResource(doseUnitRes(dosageUnit)),
+					onText = { dosage = it },
+					onLess = { haptics.tick(); dosage = formatAmount(((dose ?: BigDecimal.ZERO) - step).max(BigDecimal.ZERO)) },
+					onMore = { haptics.tick(); dosage = formatAmount((dose ?: BigDecimal.ZERO) + step) },
+				)
+				if (attempted && dose == null) Text(stringResource(R.string.error_dosage), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
 		}
 		FormSection(stringResource(R.string.schedule_times)) {
@@ -184,21 +235,6 @@ fun ScheduleSheet(
 			if (attempted && times.isEmpty()) {
 				Text(stringResource(R.string.error_times), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
-		}
-		FormSection(stringResource(R.string.schedule_timing)) {
-			ChipRow {
-				// «По времени» — первым: это выбор по умолчанию
-				(listOf(TimingNote.BY_TIME) + TimingNote.entries.filter { it != TimingNote.BY_TIME }).forEach { option ->
-					FilterChip(selected = option == timing, onClick = { timing = option }, label = { Text(stringResource(timingLabel(option))) })
-				}
-			}
-			OutlinedTextField(
-				value = note,
-				onValueChange = { note = it },
-				label = { Text(stringResource(if (timing == TimingNote.OTHER) R.string.schedule_own_text else R.string.schedule_note_optional)) },
-				isError = attempted && timing == TimingNote.OTHER && note.isBlank(),
-				modifier = Modifier.fillMaxWidth(),
-			)
 		}
 		FormSection(stringResource(R.string.schedule_period)) {
 			ChipRow {
@@ -259,14 +295,15 @@ fun ScheduleSheet(
 			}
 		}
 		FormSection(stringResource(R.string.sched_page_dates)) {
-			DateField(stringResource(R.string.schedule_start), startDate, onChange = { startDate = it }, modifier = Modifier.fillMaxWidth())
-			SwitchLine(title = stringResource(R.string.schedule_end_enabled), checked = hasEnd, onCheckedChange = { hasEnd = it })
-			if (hasEnd) {
-				DateField(stringResource(R.string.schedule_end), endDate, onChange = { endDate = it }, modifier = Modifier.fillMaxWidth())
-				if (endError) {
-					Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-				}
+			// Дата окончания появляется справа от даты начала
+			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+				DateField(stringResource(R.string.schedule_start), startDate, onChange = { startDate = it }, modifier = Modifier.weight(1f))
+				if (hasEnd) DateField(stringResource(R.string.schedule_end), endDate, onChange = { endDate = it }, modifier = Modifier.weight(1f))
 			}
+			if (hasEnd && endError) {
+				Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+			}
+			SwitchLine(title = stringResource(R.string.schedule_end_enabled), checked = hasEnd, onCheckedChange = { hasEnd = it })
 			SwitchLine(title = stringResource(R.string.schedule_reminders), checked = reminders, onCheckedChange = { reminders = it })
 		}
 	}

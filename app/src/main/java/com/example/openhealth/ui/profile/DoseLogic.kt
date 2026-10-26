@@ -2,6 +2,7 @@ package com.example.openhealth.ui.profile
 
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.DoseUnitOptions
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.ScheduleCalculator
@@ -101,15 +102,21 @@ object DoseLogic {
 	 * Остаток препарата при переходе отметки из [previous] в [next] (`null` — отметки нет).
 	 * Сначала возвращается то, что списала прежняя отметка TAKEN, затем списывается новая. Остаток не уходит ниже нуля.
 	 */
-	fun stockAfter(medication: Medication, previous: DoseEvent?, next: DoseEvent?): Medication {
+	fun stockAfter(medication: Medication, previous: DoseEvent?, next: DoseEvent?, schedules: Collection<Schedule> = emptyList()): Medication {
 		var stock = medication.stockAmount
-		if (previous != null && previous.status == DoseStatus.TAKEN) {
+		if (previous != null && previous.status == DoseStatus.TAKEN && countsAgainstStock(medication, previous, schedules)) {
 			previous.dosage?.let { stock = stock?.add(it) }
 		}
-		if (next != null && next.status == DoseStatus.TAKEN) {
+		if (next != null && next.status == DoseStatus.TAKEN && countsAgainstStock(medication, next, schedules)) {
 			next.dosage?.let { stock = StockCalculator.afterDose(stock, it) }
 		}
 		return medication.copy(stockAmount = stock)
+	}
+
+	/** Списывает ли отметка остаток: приём по графику с другой единицей дозы (например «применение») — нет. */
+	private fun countsAgainstStock(medication: Medication, event: DoseEvent, schedules: Collection<Schedule>): Boolean {
+		val schedule = event.scheduleId?.let { id -> schedules.firstOrNull { it.id == id } } ?: return true
+		return DoseUnitOptions.countsAgainstStock(schedule.dosageUnit, medication.stockUnit)
 	}
 
 	/** Совпадают ли два остатка по значению (`compareTo`, а не `equals`: `1.0` и `1.00` — одно и то же). */

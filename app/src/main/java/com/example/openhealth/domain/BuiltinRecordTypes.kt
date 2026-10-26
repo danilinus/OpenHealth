@@ -54,13 +54,31 @@ object BuiltinRecordTypes {
 				field("dosage", "Доза", FieldKind.NUMBER, null, 0, 10000),
 			),
 		),
+		// Измерения, которые не включены в новом профиле: добавляются через «Добавить → Измерение»
+		RecordTemplate(
+			BuiltinRecordType.TEMPERATURE, "Температура", "temperature", 6,
+			listOf(field("temperature", "Температура", FieldKind.NUMBER, "°C", 30, 45, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.GLUCOSE, "Сахар в крови", "glucose", 7,
+			listOf(field("glucose", "Глюкоза", FieldKind.NUMBER, "ммоль/л", 1, 40, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.SATURATION, "Сатурация", "saturation", 8,
+			listOf(field("saturation", "SpO₂", FieldKind.NUMBER, "%", 50, 100, required = true)),
+		),
+	)
+
+	/** Виды, которые включены в новом профиле сразу. */
+	private val defaultKeys = setOf(
+		BuiltinRecordType.WEIGHT, BuiltinRecordType.BLOOD_PRESSURE, BuiltinRecordType.PULSE, BuiltinRecordType.MOOD, BuiltinRecordType.EXERCISE,
 	)
 
 	/**
-	 * Виды, включённые по умолчанию в новом профиле: все встроенные, кроме «Приём лекарства» —
-	 * он дублирует отметки приёма и оставлен только для старых данных.
+	 * Виды, включённые по умолчанию в новом профиле: вес, давление, пульс, настроение, упражнения. «Приём лекарства»
+	 * дублирует отметки приёма и оставлен только для старых данных; температура, сахар и сатурация добавляются по желанию.
 	 */
-	val defaults: List<RecordTemplate> get() = templates.filter { it.key != BuiltinRecordType.MEDICATION_INTAKE }
+	val defaults: List<RecordTemplate> get() = templates.filter { it.key in defaultKeys }
 
 	/** Вид записи, созданный из шаблона [template] и сразу активный. [id] — новый UUID, [now] — момент активации. */
 	fun instantiate(template: RecordTemplate, id: String, now: Long): RecordType = RecordType(

@@ -9,7 +9,7 @@ class BuiltinRecordTypesTest {
 	@Test
 	fun templatesCoverAllBuiltinKindsInOrder() {
 		assertEquals(BuiltinRecordType.entries, BuiltinRecordTypes.templates.map { it.key })
-		assertEquals(listOf(0, 1, 2, 3, 4, 5), BuiltinRecordTypes.templates.map { it.sortOrder })
+		assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7, 8), BuiltinRecordTypes.templates.map { it.sortOrder })
 	}
 
 	@Test
@@ -40,8 +40,20 @@ class BuiltinRecordTypesTest {
 	}
 
 	@Test
-	fun defaultsAreAllBuiltinsExceptMedicationIntake() {
+	fun defaultsAreTheFiveCoreTypes() {
 		val keys = BuiltinRecordTypes.defaults.map { it.key }
-		assertEquals(BuiltinRecordType.entries - BuiltinRecordType.MEDICATION_INTAKE, keys)
+		assertEquals(
+			listOf(BuiltinRecordType.WEIGHT, BuiltinRecordType.BLOOD_PRESSURE, BuiltinRecordType.PULSE, BuiltinRecordType.MOOD, BuiltinRecordType.EXERCISE),
+			keys,
+		)
+	}
+
+	@Test
+	fun optionalMeasurementsHaveRequiredNumericField() {
+		for (key in listOf(BuiltinRecordType.TEMPERATURE, BuiltinRecordType.GLUCOSE, BuiltinRecordType.SATURATION)) {
+			val field = BuiltinRecordTypes.template(key).fields.single()
+			assertEquals(FieldKind.NUMBER, field.kind)
+			assertTrue(field.required)
+		}
 	}
 }

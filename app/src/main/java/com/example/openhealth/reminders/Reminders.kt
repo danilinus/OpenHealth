@@ -68,6 +68,7 @@ class Reminders(private val app: App) {
 
 	/** Перепланирует все напоминания: после перезагрузки и смены часового пояса (будильники системой сбрасываются). */
 	suspend fun reschedule() = mutex.withLock {
+		purgeOrphanedNotices()
 		syncPendingDoses(nowLocal())
 		applyDoseChanges(fired = null)
 		applyRecordChanges(fired = null)
@@ -76,6 +77,7 @@ class Reminders(private val app: App) {
 
 	/** Ежедневная проверка порога ночного приёма: помечает пропущенные и снимает их уведомления. Ставит следующую проверку. */
 	suspend fun onMissedCheck() = mutex.withLock {
+		purgeOrphanedNotices()
 		syncPendingDoses(nowLocal())
 		scheduleMissedChecks()
 	}
@@ -105,7 +107,7 @@ class Reminders(private val app: App) {
 
 	/** «Отложить» на свой момент [atMillis] (epoch millis). Момент в прошлом или отметка приёма отменяют отсрочку. */
 	suspend fun snoozeUntil(alarm: ReminderAlarm, atMillis: Long) {
-		notifications.cancelDose(alarm)
+		dropNotice(alarm)
 		if (atMillis <= System.currentTimeMillis()) return
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
@@ -117,6 +119,7 @@ class Reminders(private val app: App) {
 		repo.snoozeDose(DoseKey(schedule.id, schedule.medicationId, alarm.atMillis), atMillis)
 		if (SnoozePolicy.allowed(true, schedule.remindersEnabled, false)) {
 			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
+			addNotice(alarm)
 		}
 	}
 
@@ -125,7 +128,7 @@ class Reminders(private val app: App) {
 
 	/** Отметка приёма из уведомления: «принял» или «пропустил». Списывает остаток так же, как отметка на экране. */
 	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) {
-		notifications.cancelDose(alarm)
+		dropNotice(alarm)
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.findSchedule(alarm.scheduleId) ?: return
@@ -140,7 +143,7 @@ class Reminders(private val app: App) {
 			DoseStatus.SKIPPED -> repo.markSkipped(key, note = next.note)
 			else -> repo.saveDoseEvent(next.copy(updatedAt = now))
 		}
-		val updated = DoseLogic.stockAfter(medication, previous, next)
+		val updated = DoseLogic.stockAfter(medication, previous, next, listOf(schedule))
 		if (!DoseLogic.sameAmount(updated.stockAmount, medication.stockAmount)) {
 			repo.saveMedication(updated.copy(updatedAt = now))
 			lowStockCheck(alarm.profileId, medication.id)
@@ -155,14 +158,16 @@ class Reminders(private val app: App) {
 	 * [repeat] — показ по повтору или отсрочке: уведомление пересоздаётся, чтобы прозвучать заново.
 	 */
 	private suspend fun notifyIfDue(alarm: ReminderAlarm, repeat: Boolean = false) {
-		if (!profileExists(alarm.profileId)) return
+		if (!profileExists(alarm.profileId)) return dropNotice(alarm)
 		val repo = app.registry.repository(alarm.profileId)
-		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return
-		val medication = repo.findMedication(schedule.medicationId) ?: return
+		// График или препарат удалён, напоминания выключены: ни уведомления, ни повтора быть не должно
+		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return dropNotice(alarm)
+		val medication = repo.findMedication(schedule.medicationId) ?: return dropNotice(alarm)
 		val nowMillis = System.currentTimeMillis()
 		if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return
 		val minutes = snoozeMinutes()
 		notifications.showDose(alarm, medication, schedule, minutes, alert = repeat)
+		addNotice(alarm)
 		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
 		SnoozePolicy.repeatAt(nowMillis, minutes, deadline)?.let { at ->
@@ -210,6 +215,7 @@ class Reminders(private val app: App) {
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
 					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
 					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
+					addNotice(alarm)
 					// Повтор (после перезагрузки его будильника нет): ставим, только если он ещё не стоит — иначе каждый
 					// запуск приложения отодвигал бы его
 					val snooze = ReminderIntents.snoozeIntent(app, alarm)
@@ -231,6 +237,30 @@ class Reminders(private val app: App) {
 			if (!at.isAfter(now)) at = at.plusDays(1)
 			SystemAlarms.set(app, ReminderIntents.missedIntent(app, profile.id), missedRequestCode(profile.id), at.toInstant().toEpochMilli())
 		}
+	}
+
+	/**
+	 * Снимает уведомления и повторы приёмов, чьё напоминание удалено или выключено (график, препарат, профиль).
+	 * Повтор-будильник не входит в состояние планировщика, поэтому без этой уборки он пережил бы удаление.
+	 * Вызывать под [mutex]; если график не прочитать, уборка пропускается.
+	 */
+	private suspend fun purgeOrphanedNotices() {
+		val notices = loadAlarms(KEY_NOTICES)
+		if (notices.isEmpty()) return
+		val stale = System.currentTimeMillis() - NOTICE_TTL_MILLIS
+		(ReminderPlanner.orphanedNotices(notices, activeSchedules()) + notices.filter { it.atMillis < stale }).distinct().forEach { dropNotice(it) }
+	}
+
+	/** Запоминает показанное уведомление (и его повтор), чтобы суметь снять его после удаления графика. */
+	private fun addNotice(alarm: ReminderAlarm) = synchronized(prefs) {
+		saveAlarms(KEY_NOTICES, (loadAlarms(KEY_NOTICES) + alarm).toSet())
+	}
+
+	/** Снимает уведомление приёма и его повторный будильник, забывает о них. */
+	private fun dropNotice(alarm: ReminderAlarm) {
+		notifications.cancelDose(alarm)
+		SystemAlarms.cancel(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm))
+		synchronized(prefs) { saveAlarms(KEY_NOTICES, (loadAlarms(KEY_NOTICES) - alarm).toSet()) }
 	}
 
 	private fun nowLocal(): LocalDateTime = LocalDateTime.now(zone)
@@ -337,6 +367,10 @@ class Reminders(private val app: App) {
 		internal const val PREFS = "reminders"
 		private const val KEY_DOSE_ALARMS = "alarms"
 		private const val KEY_RECORD_ALARMS = "record_alarms"
+		private const val KEY_NOTICES = "dose_notices"
+
+		/** Через сколько после планового момента уведомление забывается: ночной порог давно прошёл. */
+		private const val NOTICE_TTL_MILLIS = 2 * 24 * 60 * 60_000L
 		private const val TAG = "Reminders"
 
 		/** requestCode PendingIntent: уникален для пары график + момент, поэтому совпадает у одного будильника при снятии и постановке. */

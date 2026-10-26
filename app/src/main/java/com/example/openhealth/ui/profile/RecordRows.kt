@@ -12,6 +12,9 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MonitorHeart
+import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Thermostat
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ListItemDefaults
@@ -111,5 +114,8 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.MOOD -> Icons.Default.Mood
 	BuiltinRecordType.EXERCISE -> Icons.Default.FitnessCenter
 	BuiltinRecordType.MEDICATION_INTAKE -> Icons.Default.Medication
+	BuiltinRecordType.TEMPERATURE -> Icons.Default.Thermostat
+	BuiltinRecordType.GLUCOSE -> Icons.Default.WaterDrop
+	BuiltinRecordType.SATURATION -> Icons.Default.Air
 	null -> Icons.Default.EditNote
 }

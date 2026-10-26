@@ -29,9 +29,13 @@ object StockCalculator {
 		return perDay.multiply(BigDecimal(numerator)).divide(BigDecimal(denominator), MathContext.DECIMAL64)
 	}
 
-	/** Суточный расход всех графиков препарата. */
-	fun dailyUsage(schedules: Collection<Schedule>): BigDecimal =
-		schedules.fold(BigDecimal.ZERO) { sum, schedule -> sum.add(dailyUsage(schedule)) }
+	/**
+	 * Суточный расход всех графиков препарата. Графики с дозой в другой единице ([stockUnit] — единица остатка),
+	 * например «применение» при остатке в каплях, остаток не расходуют и не учитываются.
+	 */
+	fun dailyUsage(schedules: Collection<Schedule>, stockUnit: DoseUnit? = null): BigDecimal =
+		schedules.filter { stockUnit == null || DoseUnitOptions.countsAgainstStock(it.dosageUnit, stockUnit) }
+			.fold(BigDecimal.ZERO) { sum, schedule -> sum.add(dailyUsage(schedule)) }
 
 	/**
 	 * Полных дней, на которые хватит [stock] при суточном расходе [usage]. `null` — расхода нет, хватит «всегда».

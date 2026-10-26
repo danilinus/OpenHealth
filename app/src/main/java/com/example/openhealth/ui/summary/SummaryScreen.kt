@@ -150,7 +150,7 @@ fun SummaryScreen(repository: HealthRepository, padding: PaddingValues) {
 				}
 				else -> {
 					if (loaded.medications.isNotEmpty()) {
-						item(key = "meds-header") { SectionHeader(stringResource(R.string.section_medications)) }
+						item(key = "meds-header") { SectionHeader(stringResource(R.string.summary_medications)) }
 						items(loaded.medications, key = { "med-${it.first.id}" }) { (medication, overview) ->
 							MedicationCard(medication, overview, length, Modifier.animateItem())
 						}

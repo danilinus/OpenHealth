@@ -138,4 +138,16 @@ class ReminderPlannerTest {
 		assertEquals(a, ReminderAlarm.fromKey(a.key))
 		assertEquals("p1|s1", a.scheduleKey)
 	}
+
+	@Test
+	fun noticesOfRemovedOrSilencedSchedulesAreOrphaned() {
+		val kept = alarm("s1", millis(30, 8))
+		val removed = alarm("s2", millis(30, 8))
+		val silenced = alarm("s3", millis(30, 8))
+		val active = listOf(
+			ProfiledSchedule("p1", schedule("s1")),
+			ProfiledSchedule("p1", schedule("s3", remindersEnabled = false)),
+		)
+		assertEquals(listOf(removed, silenced), ReminderPlanner.orphanedNotices(listOf(kept, removed, silenced), active))
+	}
 }

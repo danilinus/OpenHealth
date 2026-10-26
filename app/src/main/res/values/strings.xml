@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-	<string name="app_name">OpenHealth</string>
+	<string name="app_name">Здоровье</string>
 	<string name="back">Назад</string>
 	<string name="settings">Настройки</string>
 	<string name="appearance">Оформление</string>
@@ -81,13 +81,15 @@
 		<item quantity="other">%1$d минут</item>
 	</plurals>
 	<string name="dose_hour">1 час</string>
+	<string name="dose_snooze_choose">Выбрать срок отсрочки</string>
 	<string name="dose_snooze_custom">Своё время</string>
 	<string name="dose_snooze">Отложить</string>
+	<string name="dose_reschedule">Перенести</string>
+	<string name="schedule_unit_choose">Выбрать единицу дозы</string>
 	<string name="dose_snooze_minutes">Отложить %1$d мин</string>
 	<string name="dose_snooze_title">Отложить на</string>
 	<string name="dose_snooze_default">по умолчанию</string>
 	<string name="night_threshold">Ночной порог</string>
-	<string name="night_threshold_custom">Своё время</string>
 	<string name="profile_tabs_block">Вкладки профиля</string>
 	<string name="profile_tabs_row">Видимые вкладки и порядок</string>
 
@@ -174,11 +176,14 @@
 	<string name="section_diary">Дневник</string>
 	<string name="day_empty_title">В этот день ничего нет</string>
 	<string name="day_empty_text">Приёмов по графику, отметок и записей за этот день нет.</string>
-	<string name="section_medications">Препараты</string>
+	<string name="section_medications">Лечение</string>
+	<string name="summary_medications">Препараты</string>
 	<string name="section_schedules">Графики</string>
 	<string name="section_records">Записи</string>
 	<string name="fab_add">Добавить</string>
 	<string name="fab_medication">Препарат</string>
+	<string name="fab_treatment_medicine">Лекарство</string>
+	<string name="fab_treatment_measurement">Измерение</string>
 	<string name="fab_record">Запись</string>
 	<string name="fab_dose">Отметить приём</string>
 
@@ -208,8 +213,8 @@
 	<string name="medication_deleted">Препарат удалён</string>
 
 	<!-- Препараты -->
-	<string name="medications_empty_title">Препаратов пока нет</string>
-	<string name="medications_empty_text">Добавьте препарат, чтобы назначить приём и вести остаток.</string>
+	<string name="medications_empty_title">Лечение пока не назначено</string>
+	<string name="medications_empty_text">Добавьте лекарство, чтобы назначить приём и вести остаток, или измерение — вес, давление, температуру.</string>
 	<string name="medication_add">Добавить препарат</string>
 	<string name="medication_new">Новый препарат</string>
 	<string name="medication_edit">Препарат</string>
@@ -321,6 +326,23 @@
 	<string name="records_setup_text">Включите вес, давление, пульс или создайте свой вид — например «Сахар в крови».</string>
 	<string name="records_setup_action">Выбрать виды</string>
 	<string name="record_type_new">Новый вид</string>
+	<string name="measurements_section">Измерения</string>
+	<string name="measurement_new">Новое измерение</string>
+	<string name="measurement_edit">Измерение</string>
+	<string name="measurement_pick_title">Какое измерение добавить?</string>
+	<string name="measurement_custom">Своё измерение</string>
+	<string name="measurement_custom_hint">Например, обхват талии: задайте название, единицу и границы</string>
+	<string name="measurement_added">Уже добавлено</string>
+	<string name="measurement_hide">Убрать из списка</string>
+	<string name="measurement_schedule_section">График измерений</string>
+	<string name="measurement_reminders">Напоминать об измерении</string>
+	<string name="measurement_interval">Раз в сколько дней</string>
+	<string name="measurement_time">Время напоминания</string>
+	<string name="measurement_no_reminders">Без напоминаний</string>
+	<string name="measurement_every_day">Каждый день в %1$s</string>
+	<string name="measurement_every_n">Каждые %1$d дн. в %2$s</string>
+	<string name="error_interval">Интервал — не меньше одного дня</string>
+	<string name="measurement_builtin_fields">Поля встроенного измерения не меняются</string>
 	<string name="record_type_edit">Вид записи</string>
 	<string name="record_type_name">Название вида</string>
 	<string name="record_type_builtin">Встроенный вид</string>

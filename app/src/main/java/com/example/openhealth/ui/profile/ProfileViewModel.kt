@@ -95,7 +95,7 @@ class ProfileViewModel(
 	/** Виды, по которым сегодня пора сделать запись (напоминание о записи вида). */
 	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords, now) { types, records, time ->
 		if (types == null || records == null) null else types.filter { isDueToday(it, records, time.toLocalDate()) }
-	}.stateIn(viewModelScope, started, null)
+	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
 
 	private fun isDueToday(type: RecordType, records: List<RecordEntry>, today: LocalDate): Boolean {
 		if (type.reminder.enabled.not()) return false
@@ -229,37 +229,48 @@ class ProfileViewModel(
 		repo.saveRecordType(
 			type.copy(createdAt = created(type.createdAt, now), updatedAt = now, activatedAt = type.activatedAt ?: now.takeIf { type.active }),
 		)
+		onSchedulesChanged()
 	}
 
 	/** Включает или выключает вид; выключенный хранится, но не показывается при записи. */
 	fun setRecordTypeActive(type: RecordType, active: Boolean) = viewModelScope.launch {
 		val now = now()
 		repo.saveRecordType(type.copy(active = active, activatedAt = type.activatedAt ?: now.takeIf { active }, updatedAt = now))
+		onSchedulesChanged()
 	}
 
 	/** Включает стандартные виды записей (все встроенные, кроме устаревшего «Приём лекарства»). */
 	fun activateDefaultTypes() = viewModelScope.launch {
 		BuiltinRecordTypes.defaults.forEach { repo.activateTemplate(it.key) }
+		onSchedulesChanged()
 	}
 
 	/** Включает встроенный вид по шаблону (создаёт его, если его ещё не было). */
 	fun activateTemplate(key: BuiltinRecordType) = viewModelScope.launch {
 		repo.activateTemplate(key)
+		onSchedulesChanged()
 	}
 
 	fun deleteRecordType(id: String) = viewModelScope.launch {
 		repo.deleteRecordType(id)
+		onSchedulesChanged()
 	}
 
 	fun saveRecord(record: RecordEntry) = viewModelScope.launch {
 		val now = now()
 		repo.saveRecord(record.copy(createdAt = created(record.createdAt, now), updatedAt = now))
+		// Запись сдвигает отсчёт напоминания о ней
+		onSchedulesChanged()
 	}
 
-	fun deleteRecord(record: RecordEntry) = viewModelScope.launch { repo.deleteRecord(record.id) }
+	fun deleteRecord(record: RecordEntry) = viewModelScope.launch {
+		repo.deleteRecord(record.id)
+		onSchedulesChanged()
+	}
 
 	fun restoreRecord(record: RecordEntry) = viewModelScope.launch {
 		repo.saveRecord(record.copy(deleted = false, updatedAt = now()))
+		onSchedulesChanged()
 	}
 
 	/** Сохраняет отметку и пересчитывает остаток её препарата. */
@@ -286,7 +297,7 @@ class ProfileViewModel(
 	private suspend fun updateStock(medicationId: String, previous: DoseEvent?, next: DoseEvent?) {
 		val changed = stockLock.withLock {
 			val medication = repo.observeMedications().first().firstOrNull { it.id == medicationId } ?: return@withLock false
-			val updated = DoseLogic.stockAfter(medication, previous, next)
+			val updated = DoseLogic.stockAfter(medication, previous, next, repo.observeSchedules().first())
 			if (DoseLogic.sameAmount(updated.stockAmount, medication.stockAmount)) return@withLock false
 			repo.saveMedication(updated.copy(updatedAt = now()))
 			true

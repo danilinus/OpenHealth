@@ -35,7 +35,7 @@
 |---|---|---|
 | `medicationId` | UUID | Препарат; у препарата графиков может быть сколько угодно |
 | `dosage` | BigDecimal | Доза одного приёма |
-| `dosageUnit` | enum `DoseUnit` | Единица дозы |
+| `dosageUnit` | enum `DoseUnit` | Единица дозы: по умолчанию `unit` препарата; у форм, кроме таблеток, капсул и пастилок, можно выбрать «применение» (`DoseUnitOptions`). Приём в другой единице, чем остаток, остаток не списывает |
 | `times` | JSON-массив `HH:mm` | Несколько приёмов в сутки с одинаковой дозой |
 | `periodType` | enum | DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE |
 | `periodN` | число | Для EVERY_N_DAYS |
@@ -96,6 +96,9 @@
 | PULSE | `pulse` NUMBER «уд/мин» |
 | MOOD | `score` SCALE 1..5, `note` TEXT |
 | EXERCISE | `name` TEXT, `durationMin` NUMBER «мин» |
+| TEMPERATURE | `temperature` NUMBER «°C» (не включён по умолчанию) |
+| GLUCOSE | `glucose` NUMBER «ммоль/л» (не включён по умолчанию) |
+| SATURATION | `saturation` NUMBER «%» (не включён по умолчанию) |
 | MEDICATION_INTAKE | устаревший: дублирует отметки приёма, в списке видов показывается, только если уже включён |
 
 ## RecordEntry — запись
@@ -128,7 +131,8 @@
 | `StockCalculator` | Списание остатка, суточный расход, «на сколько дней хватит», признак низкого остатка |
 | `RecordValidation` | Проверка значений записи по полям вида |
 | `RecordReminders`, `RecordReminderPlanner` | Напоминание о записи вида раз в N дней |
-| `ReminderPlanner`, `SnoozePolicy` | Что снять и что поставить в AlarmManager; длительности отсрочки |
+| `ReminderPlanner`, `SnoozePolicy` | Что снять и что поставить в AlarmManager (в том числе уведомления и повторы удалённых графиков); длительности отсрочки |
+| `DoseUnitOptions` | Какие единицы дозы доступны графику препарата и списывает ли приём остаток |
 | `PeriodOverview` | Сводка за период: отметка каждого дня у препарата (всё / часть / пропуск / ещё идёт) и числовые ряды записей |
 | `LabTrends` | Положение значения относительно нормы, ряды параметров |
 | `ProfileTabs` | Набор и порядок вкладок профиля |
