@@ -139,10 +139,11 @@ fun ItemCalendarSheet(
 				repository.observeNightThreshold(),
 			) { events, _, threshold -> events to threshold }.mapLatest { (events, threshold) ->
 				val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
-				val overview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
+				val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
 					?: PeriodOverview.medications(emptyList(), from, to, LocalDateTime.now(), threshold).firstOrNull()
 					?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
 				val manual = events.filter { it.scheduleId == null && it.medicationId == id && it.status == DoseStatus.TAKEN && !it.deleted }
+				val overview = PeriodOverview.withManual(planOverview, id, from, to, manual.map { it.takenAt.toLocalDateTime() })!!
 				MonthData(overview, doses, emptyList(), manual)
 			}
 			is CalendarTarget.OfMeasurement -> combine(
@@ -195,12 +196,10 @@ fun ItemCalendarSheet(
 				label = { Text(stringResource(R.string.calendar_quick)) },
 			)
 			WeekdayHeader()
-			val baseMarks = loaded?.overview?.days?.toMap().orEmpty()
+			// Сводка уже учитывает разовые приёмы: день без плана, но с таким приёмом, выполнен
+			val marks = loaded?.overview?.days?.toMap().orEmpty()
 			val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
-			// День без плана, но с разовым приёмом, считается выполненным
-			val manualOnly = manualByDay.filterKeys { (baseMarks[it] ?: DayMark.NONE) == DayMark.NONE }
-			val marks = baseMarks + manualOnly.mapValues { DayMark.TAKEN }
-			val counts = (loaded?.overview?.counts.orEmpty()) + manualOnly.mapValues { DayCount(it.value.size, it.value.size) }
+			val counts = loaded?.overview?.counts.orEmpty()
 			val blanks = from.dayOfWeek.value - 1
 			val cells: List<LocalDate?> = List(blanks) { null } + generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
 			cells.chunked(7).forEach { week ->

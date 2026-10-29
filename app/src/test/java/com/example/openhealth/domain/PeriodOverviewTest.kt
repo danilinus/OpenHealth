@@ -2,6 +2,7 @@ package com.example.openhealth.domain
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,5 +66,19 @@ class PeriodOverviewTest {
 		assertEquals(listOf("systolic", "diastolic", "pulse"), series.map { it.field.key })
 		assertEquals(listOf(BigDecimal("120"), BigDecimal("130")), series.first().points.map { it.value })
 		assertEquals(1, series.last().points.size)
+	}
+
+	@Test
+	fun manualDosesFillDaysWithoutPlanAndCount() {
+		val from = LocalDate.of(2026, 3, 1)
+		val to = LocalDate.of(2026, 3, 3)
+		val manual = listOf(LocalDateTime.of(2026, 3, 1, 12, 0), LocalDateTime.of(2026, 3, 1, 18, 0), LocalDateTime.of(2026, 3, 9, 12, 0))
+		val overview = PeriodOverview.withManual(null, "m", from, to, manual)!!
+		assertEquals(listOf(DayMark.TAKEN, DayMark.NONE, DayMark.NONE), overview.days.map { it.second })
+		assertEquals(2, overview.taken)
+		assertEquals(2, overview.planned)
+		assertEquals(DayCount(2, 2), overview.counts[from])
+		// ни плана, ни разовых приёмов в периоде — препарата в сводке нет
+		assertEquals(null, PeriodOverview.withManual(null, "m", from, to, listOf(LocalDateTime.of(2026, 4, 1, 9, 0))))
 	}
 }

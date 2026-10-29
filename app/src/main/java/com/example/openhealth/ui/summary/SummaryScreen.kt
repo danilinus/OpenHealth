@@ -128,18 +128,21 @@ fun SummaryScreen(
 			repository.observeSchedules(),
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
-		) { _, _, records -> records }
-		base.combine(changes) { b, records -> b to records }
-			.mapLatest { (b, records) ->
+		) { _, events, records -> events to records }
+		base.combine(changes) { b, (events, records) -> Triple(b, events, records) }
+			.mapLatest { (b, events, records) ->
 				val now = LocalDateTime.now()
 				val end = LocalDate.now()
 				val doses = repository.plannedDoses(end.minusDays(MAX_DAYS - 1L), end)
 				val byId = b.medications.associateBy { it.id }
+				// Разовые приёмы вне графика: тоже входят в сводку препарата
+				val manual = events.filter { it.scheduleId == null && it.status == com.example.openhealth.domain.DoseStatus.TAKEN && !it.deleted }
+					.groupBy({ it.medicationId }, { java.time.Instant.ofEpochMilli(it.takenAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() })
 				val medications = byId.values.mapNotNull { medication ->
 					val length = b.periods[medication.id] ?: DEFAULT_MEDICATION_DAYS
 					val (from, to) = PeriodOverview.range(end, length)
-					PeriodOverview.medications(doses.filter { it.medicationId == medication.id }, from, to, now, b.threshold)
-						.firstOrNull()?.let { MedicationItem(medication, it, length) }
+					val planned = PeriodOverview.medications(doses.filter { it.medicationId == medication.id }, from, to, now, b.threshold).firstOrNull()
+					PeriodOverview.withManual(planned, medication.id, from, to, manual[medication.id].orEmpty())?.let { MedicationItem(medication, it, length) }
 				}.sortedBy { it.medication.name.lowercase() }
 				val measurements = b.types.mapNotNull { type ->
 					val length = b.periods[type.id] ?: DEFAULT_MEASUREMENT_DAYS

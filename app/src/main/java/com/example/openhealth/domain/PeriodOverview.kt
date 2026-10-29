@@ -114,6 +114,34 @@ object PeriodOverview {
 		return MedicationOverview(typeId, days, planned = planned, taken = taken, failed = failed, counts = counts)
 	}
 
+	/**
+	 * Добавляет к сводке препарата разовые приёмы вне графика [manual] (моменты отметок «выпил»): день без плана, но с таким
+	 * приёмом, становится выполненным и входит в счётчики. Нет ни плана ([overview] = `null`), ни разовых приёмов в
+	 * периоде [from]..[to] — `null`.
+	 */
+	fun withManual(overview: MedicationOverview?, medicationId: String, from: LocalDate, to: LocalDate, manual: List<LocalDateTime>): MedicationOverview? {
+		val byDay = manual.filter { !it.toLocalDate().isBefore(from) && !it.toLocalDate().isAfter(to) }.groupBy { it.toLocalDate() }
+		if (byDay.isEmpty()) return overview
+		val base = overview ?: MedicationOverview(
+			medicationId,
+			generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(),
+			planned = 0, taken = 0, failed = 0,
+		)
+		var extra = 0
+		val counts = LinkedHashMap(base.counts)
+		val days = base.days.map { (date, mark) ->
+			val count = byDay[date]?.size ?: 0
+			if (count > 0 && mark == DayMark.NONE) {
+				extra += count
+				counts[date] = DayCount(count, count)
+				date to DayMark.TAKEN
+			} else {
+				date to mark
+			}
+		}
+		return base.copy(days = days, planned = base.planned + extra, taken = base.taken + extra, counts = counts)
+	}
+
 	/** Отметка дня по числу приёмов: всего [planned], принято [taken], не состоялось [failed], остальные ждут. */
 	fun mark(planned: Int, taken: Int, failed: Int): DayMark = when {
 		planned == 0 -> DayMark.NONE
