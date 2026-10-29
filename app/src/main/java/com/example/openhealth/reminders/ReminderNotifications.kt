@@ -56,6 +56,8 @@ internal class ReminderNotifications(private val context: Context) {
 			// Повторный показ при перепланировании (например, запуск приложения) не звенит и не всплывает заново
 			.setOnlyAlertOnce(true)
 			.setContentIntent(openProfile(DeepLink(alarm.profileId, DeepLink.Target.DOSE), requestCode = alarm.key))
+			// Смахнули — приложение узнаёт и вернёт уведомление, если приём всё ещё не отмечен
+			.setDeleteIntent(actionIntent(ReminderIntents.ACTION_DISMISSED, alarm))
 			// «Принять» — первым: это главное действие
 			.addAction(0, context.getString(R.string.notify_action_taken), actionIntent(ReminderIntents.ACTION_TAKEN, alarm))
 			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), actionIntent(ReminderIntents.ACTION_SNOOZE, alarm))
@@ -79,6 +81,10 @@ internal class ReminderNotifications(private val context: Context) {
 			.addAction(0, context.getString(R.string.notify_action_confirm), openProfile(link, requestCode = "${alarm.key}|confirm"))
 			.build()
 		post(recordId(alarm), notification)
+	}
+
+	fun cancelRecord(alarm: ReminderAlarm) {
+		NotificationManagerCompat.from(context).cancel(recordId(alarm))
 	}
 
 	fun cancelDose(alarm: ReminderAlarm) {

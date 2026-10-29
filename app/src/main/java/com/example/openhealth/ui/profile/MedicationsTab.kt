@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.domain.MedicationForm
@@ -88,17 +89,23 @@ fun MedicationsTab(
 	onAddSchedule: (Medication?) -> Unit = {},
 	onEditSchedule: (Schedule) -> Unit = {},
 	onDeleteSchedule: (Schedule) -> Unit = {},
-	/** Активные виды записей: показываются разделом «Измерения». `null` — ещё читаются. */
+	/** Активные виды записей; в «Измерениях» показываются только те, у которых есть график. `null` — ещё читаются. */
 	measurements: List<RecordType>? = null,
+	measurementSchedules: List<MeasurementSchedule>? = null,
 	onEditMeasurement: (RecordType) -> Unit = {},
-	onHideMeasurement: (RecordType) -> Unit = {},
+	onAddMeasurementSchedule: (RecordType) -> Unit = {},
+	onEditMeasurementSchedule: (MeasurementSchedule, RecordType) -> Unit = { _, _ -> },
+	onDeleteMeasurementSchedule: (MeasurementSchedule) -> Unit = {},
+	onRemoveMeasurement: (RecordType) -> Unit = {},
 	onDeleteMeasurement: (RecordType) -> Unit = {},
 ) {
 	var deleting by remember { mutableStateOf<Medication?>(null) }
 	val schedulesByMedication = remember(schedules) { schedules.orEmpty().groupBy { it.medicationId } }
+	val measurementsByType = remember(measurementSchedules) { measurementSchedules.orEmpty().groupBy { it.typeId } }
+	val scheduled = measurements?.filter { measurementsByType[it.id].orEmpty().isNotEmpty() }
 	when {
-		medications == null || schedules == null || measurements == null -> LoadingPane(padding)
-		medications.isEmpty() && measurements.isEmpty() -> ContentWidth {
+		medications == null || schedules == null || measurements == null || measurementSchedules == null || scheduled == null -> LoadingPane(padding)
+		medications.isEmpty() && scheduled.isEmpty() -> ContentWidth {
 			EmptyState(
 				icon = Icons.Default.Medication,
 				title = stringResource(R.string.medications_empty_title),
@@ -123,13 +130,17 @@ fun MedicationsTab(
 						modifier = Modifier.animateItem(),
 					)
 				}
-				if (measurements.isNotEmpty()) {
+				if (scheduled.isNotEmpty()) {
 					item(key = "measurements-header") { SectionHeader(stringResource(R.string.measurements_section), Modifier.animateItem()) }
-					items(measurements, key = { "m-" + it.id }) { type ->
+					items(scheduled, key = { "m-" + it.id }) { type ->
 						MeasurementCard(
 							type = type,
-							onEdit = { onEditMeasurement(type) },
-							onHide = { onHideMeasurement(type) },
+							schedules = measurementsByType[type.id].orEmpty(),
+							onEditType = if (type.builtinKey == null) ({ onEditMeasurement(type) }) else null,
+							onAddSchedule = { onAddMeasurementSchedule(type) },
+							onEditSchedule = { onEditMeasurementSchedule(it, type) },
+							onDeleteSchedule = onDeleteMeasurementSchedule,
+							onRemove = { onRemoveMeasurement(type) },
 							onDelete = { onDeleteMeasurement(type) },
 							modifier = Modifier.animateItem(),
 						)
@@ -262,7 +273,7 @@ private fun Badge(text: String, warn: Boolean, icon: ImageVector) {
 /** Строка графика внутри карточки препарата: время крупно, ниже доза и период. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -> Unit) {
+internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -> Unit, showDose: Boolean = true) {
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val colors = MaterialTheme.colorScheme
@@ -287,7 +298,7 @@ private fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () ->
 					schedule.times.sorted().joinToString("  ") { com.example.openhealth.ui.common.formatTime(it) },
 					style = MaterialTheme.typography.titleMedium,
 				)
-				Text(scheduleDetails(schedule), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+				Text(scheduleDetails(schedule, showDose), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 			if (!schedule.remindersEnabled) {
 				Icon(Icons.Default.NotificationsOff, contentDescription = stringResource(R.string.schedule_no_reminders), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -330,5 +341,6 @@ internal fun formLabel(form: MedicationForm): Int = when (form) {
 	MedicationForm.SERUM -> R.string.form_serum
 	MedicationForm.LOZENGE -> R.string.form_lozenge
 	MedicationForm.SUPPOSITORY -> R.string.form_suppository
+	MedicationForm.SHAMPOO -> R.string.form_shampoo
 	MedicationForm.OTHER -> R.string.form_other
 }

@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.openhealth.domain.DayCount
 import com.example.openhealth.domain.DayMark
+import androidx.compose.ui.unit.sp
 import com.example.openhealth.domain.FieldSeries
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -45,7 +47,14 @@ import java.util.Locale
  * пустой контур — день ещё идёт, точка — по графику приёма не было. [columns] — дней в строке.
  */
 @Composable
-internal fun DayGrid(days: List<Pair<LocalDate, DayMark>>, columns: Int, showLabels: Boolean, modifier: Modifier = Modifier) {
+internal fun DayGrid(
+	days: List<Pair<LocalDate, DayMark>>,
+	columns: Int,
+	showLabels: Boolean,
+	modifier: Modifier = Modifier,
+	/** Сколько приёмов в день запланировано и выполнено: при нескольких над галочкой пишется «выполнено/всего». */
+	counts: Map<LocalDate, DayCount> = emptyMap(),
+) {
 	val rows = days.chunked(columns)
 	BoxWithConstraints(modifier.fillMaxWidth()) {
 		val gap = 6.dp
@@ -55,7 +64,7 @@ internal fun DayGrid(days: List<Pair<LocalDate, DayMark>>, columns: Int, showLab
 				Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
 					row.forEach { (date, mark) ->
 						Column(horizontalAlignment = Alignment.CenterHorizontally) {
-							DayCell(mark, cell)
+							DayCell(mark, cell, counts[date])
 							if (showLabels) {
 								Text(
 									date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
@@ -73,17 +82,30 @@ internal fun DayGrid(days: List<Pair<LocalDate, DayMark>>, columns: Int, showLab
 	}
 }
 
+/** Значок отметки; при нескольких приёмах в день он меньше, а над ним — маленькое «выполнено/всего». */
 @Composable
-private fun DayCell(mark: DayMark, size: Dp) {
+private fun MarkWithCount(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, count: DayCount?, size: Dp, iconSize: Dp) {
+	if (count != null && count.planned > 1 && size >= 28.dp) {
+		Column(horizontalAlignment = Alignment.CenterHorizontally) {
+			Text("${count.done}/${count.planned}", fontSize = 9.sp, lineHeight = 10.sp, color = tint, maxLines = 1)
+			Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.36f))
+		}
+	} else {
+		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+	}
+}
+
+@Composable
+private fun DayCell(mark: DayMark, size: Dp, count: DayCount? = null) {
 	val colors = MaterialTheme.colorScheme
 	val iconSize = size * 0.6f
 	Box(Modifier.size(size), contentAlignment = Alignment.Center) {
 		when (mark) {
 			DayMark.TAKEN -> Box(Modifier.size(size).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
-				Icon(Icons.Default.Check, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(iconSize))
+				MarkWithCount(Icons.Default.Check, colors.onPrimary, count, size, iconSize)
 			}
 			DayMark.MISSED -> Box(Modifier.size(size).clip(CircleShape).background(colors.errorContainer), contentAlignment = Alignment.Center) {
-				Icon(Icons.Default.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(iconSize))
+				MarkWithCount(Icons.Default.Close, colors.onErrorContainer, count, size, iconSize)
 			}
 			DayMark.PARTIAL -> Canvas(Modifier.size(size)) {
 				drawCircle(colors.errorContainer)

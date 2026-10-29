@@ -26,7 +26,12 @@ data class MedicationOverview(
 	val planned: Int,
 	val taken: Int,
 	val failed: Int,
+	/** По дням: сколько запланировано и сколько выполнено (для числа в клетке календаря). */
+	val counts: Map<LocalDate, DayCount> = emptyMap(),
 )
+
+/** Сколько приёмов (измерений) запланировано на день и сколько выполнено. */
+data class DayCount(val planned: Int, val done: Int)
 
 /** Точка числового ряда записи: момент (epoch millis) и значение. */
 data class SeriesPoint(val at: Long, val value: BigDecimal)
@@ -60,16 +65,53 @@ object PeriodOverview {
 			val byDay = list.groupBy { it.moment.toLocalDate() }
 			var taken = 0
 			var failed = 0
+			val counts = LinkedHashMap<LocalDate, DayCount>()
 			val days = dates.map { date ->
 				val day = byDay[date].orEmpty()
 				val t = day.count { it.status == DoseStatus.TAKEN }
 				val f = day.count { isFailed(it, now, cutoff) }
 				taken += t
 				failed += f
+				counts[date] = DayCount(day.size, t)
 				date to mark(day.size, t, f)
 			}
-			MedicationOverview(medicationId, days, planned = list.size, taken = taken, failed = failed)
+			MedicationOverview(medicationId, days, planned = list.size, taken = taken, failed = failed, counts = counts)
 		}
+	}
+
+	/**
+	 * Сводка измерения [typeId] за [from]..[to]: плановые измерения по графикам [schedules] и записи [recordMoments]
+	 * (моменты записей этого вида). Запись закрывает измерение дня по порядку; день без плана, но с записью — выполнен.
+	 */
+	fun measurement(
+		typeId: String,
+		schedules: List<MeasurementSchedule>,
+		recordMoments: List<LocalDateTime>,
+		from: LocalDate,
+		to: LocalDate,
+		now: LocalDateTime,
+		cutoff: LocalTime,
+	): MedicationOverview {
+		val perDay = recordMoments.groupBy { it.toLocalDate() }
+		var planned = 0
+		var taken = 0
+		var failed = 0
+		val counts = LinkedHashMap<LocalDate, DayCount>()
+		val days = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { date ->
+			val records = perDay[date].orEmpty().size
+			val slots = MeasurementPlan.slots(date, schedules, mapOf(typeId to records)).filter { it.typeId == typeId }
+			val done = slots.count { it.done }
+			val missed = slots.count { !it.done && !now.isBefore(DoseAttribution.deadline(it.moment, cutoff)) }
+			planned += slots.size
+			taken += done
+			failed += missed
+			counts[date] = DayCount(maxOf(slots.size, records), maxOf(done, records))
+			date to when {
+				slots.isEmpty() -> if (records > 0) DayMark.TAKEN else DayMark.NONE
+				else -> mark(slots.size, done, missed)
+			}
+		}.toList()
+		return MedicationOverview(typeId, days, planned = planned, taken = taken, failed = failed, counts = counts)
 	}
 
 	/** Отметка дня по числу приёмов: всего [planned], принято [taken], не состоялось [failed], остальные ждут. */

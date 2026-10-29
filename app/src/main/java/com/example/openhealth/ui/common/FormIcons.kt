@@ -11,6 +11,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import com.example.openhealth.domain.Medication
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,6 +40,7 @@ fun MedicationForm.iconRes(): Int = when (this) {
 	MedicationForm.SERUM -> R.drawable.form_serum
 	MedicationForm.LOZENGE -> R.drawable.form_lozenge
 	MedicationForm.SUPPOSITORY -> R.drawable.form_suppository
+	MedicationForm.SHAMPOO -> R.drawable.form_shampoo
 	MedicationForm.OTHER -> R.drawable.form_other
 }
 
@@ -68,6 +71,23 @@ fun MedicationIcon(medication: Medication, modifier: Modifier = Modifier, size: 
 			Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
 				MedicationFormIcon(medication.form, size = size / 2, tint = MaterialTheme.colorScheme.primary)
 			}
+		}
+	}
+}
+
+/** Маленькая корзина на краю изображения: удаляет своё фото или картинку. Ставится в `Box` с `Alignment.TopEnd`. */
+@Composable
+fun CornerTrash(description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+	Surface(
+		onClick = onClick,
+		shape = CircleShape,
+		color = MaterialTheme.colorScheme.surfaceContainerHighest,
+		contentColor = MaterialTheme.colorScheme.error,
+		shadowElevation = 2.dp,
+		modifier = modifier.size(32.dp),
+	) {
+		Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+			Icon(Icons.Default.Delete, contentDescription = description, modifier = Modifier.size(18.dp))
 		}
 	}
 }

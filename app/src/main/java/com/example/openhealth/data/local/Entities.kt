@@ -13,13 +13,18 @@ import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordField
-import com.example.openhealth.domain.RecordReminder
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.TimingNote
 import java.math.BigDecimal
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 // Все сущности имеют строковый UUID, updatedAt (epoch millis) и мягкое удаление deleted — задел под синхронизацию.
 // Поля с BigDecimal, датами и списками хранятся через конвертеры из Converters.
@@ -80,6 +85,11 @@ data class DoseEventEntity(
 	val updatedAt: Long,
 	val deleted: Boolean,
 	val snoozedUntil: Long?,
+	/**
+	 * Плановый момент как локальное время «по стенным часам» (epoch millis, будто пояс UTC). Не зависит от часового пояса:
+	 * приём остаётся привязанным к своему слоту графика, даже если пояс телефона сменился. [plannedAt] — обычный момент.
+	 */
+	val plannedLocal: Long? = null,
 )
 
 @Entity(tableName = "record_types", indices = [Index("deleted")])
@@ -98,6 +108,37 @@ data class RecordTypeEntity(
 	@ColumnInfo(defaultValue = "0") val reminderEnabled: Boolean,
 	@ColumnInfo(defaultValue = "1") val reminderIntervalDays: Int,
 	@ColumnInfo(defaultValue = "'09:00'") val reminderTime: LocalTime,
+)
+
+/** График измерения: как [ScheduleEntity], но для вида записи. */
+@Entity(tableName = "measurement_schedules", indices = [Index("typeId"), Index("deleted")])
+data class MeasurementScheduleEntity(
+	@PrimaryKey val id: String,
+	val typeId: String,
+	val times: List<LocalTime>,
+	val periodType: PeriodType,
+	val periodN: Int?,
+	val weekdayMask: Int?,
+	val takeDays: Int?,
+	val pauseDays: Int?,
+	val startDate: LocalDate,
+	val endDate: LocalDate?,
+	val remindersEnabled: Boolean,
+	val note: String,
+	val createdAt: Long,
+	val updatedAt: Long,
+	val deleted: Boolean,
+)
+
+/** Симптом, отмеченный на день. */
+@Entity(tableName = "symptom_entries", indices = [Index("day"), Index("deleted")])
+data class SymptomEntryEntity(
+	@PrimaryKey val id: String,
+	val day: LocalDate,
+	val key: String,
+	val createdAt: Long,
+	val updatedAt: Long,
+	val deleted: Boolean,
 )
 
 @Entity(tableName = "record_entries", indices = [Index("typeId", "recordedAt"), Index("deleted")])
@@ -146,20 +187,45 @@ fun Schedule.toEntity() = ScheduleEntity(
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
-fun DoseEventEntity.toDomain() = DoseEvent(
-	id = id, medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt, takenAt = takenAt,
+/** [zone] — текущий пояс: плановый момент берётся из [DoseEventEntity.plannedLocal] и переводится в него, а не читается как записан. */
+fun DoseEventEntity.toDomain(zone: ZoneId = ZoneId.systemDefault()) = DoseEvent(
+	id = id, medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedLocal?.let { localToMillis(it, zone) } ?: plannedAt, takenAt = takenAt,
 	status = status, dosage = dosage, note = note, snoozedUntil = snoozedUntil, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
-fun DoseEvent.toEntity() = DoseEventEntity(
+fun DoseEvent.toEntity(zone: ZoneId = ZoneId.systemDefault()) = DoseEventEntity(
 	id = id, medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt, takenAt = takenAt,
 	status = status, dosage = dosage, note = note, snoozedUntil = snoozedUntil, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	plannedLocal = plannedAt?.let { millisToLocal(it, zone) },
 )
+
+/** Момент [millis] как локальное время в [zone], закодированное в epoch millis «будто UTC». */
+fun millisToLocal(millis: Long, zone: ZoneId): Long =
+	Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime().toInstant(ZoneOffset.UTC).toEpochMilli()
+
+/** Обратно: локальное время [local] (см. [millisToLocal]) в момент по поясу [zone]. */
+fun localToMillis(local: Long, zone: ZoneId): Long =
+	LocalDateTime.ofInstant(Instant.ofEpochMilli(local), ZoneOffset.UTC).atZone(zone).toInstant().toEpochMilli()
+
+fun MeasurementScheduleEntity.toDomain() = MeasurementSchedule(
+	id = id, typeId = typeId, times = times, periodType = periodType, periodN = periodN, weekdayMask = weekdayMask,
+	takeDays = takeDays, pauseDays = pauseDays, startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled,
+	note = note, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+)
+
+fun MeasurementSchedule.toEntity() = MeasurementScheduleEntity(
+	id = id, typeId = typeId, times = times, periodType = periodType, periodN = periodN, weekdayMask = weekdayMask,
+	takeDays = takeDays, pauseDays = pauseDays, startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled,
+	note = note, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+)
+
+fun SymptomEntryEntity.toDomain() = SymptomEntry(id = id, day = day, key = key, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
+
+fun SymptomEntry.toEntity() = SymptomEntryEntity(id = id, day = day, key = key, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
 
 fun RecordTypeEntity.toDomain() = RecordType(
 	id = id, name = name, builtinKey = builtinKey, iconKey = iconKey, fields = fields, sortOrder = sortOrder,
 	active = active, activatedAt = activatedAt,
-	reminder = RecordReminder(enabled = reminderEnabled, intervalDays = reminderIntervalDays, time = reminderTime),
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
@@ -167,7 +233,8 @@ fun RecordType.toEntity() = RecordTypeEntity(
 	id = id, name = name, builtinKey = builtinKey, iconKey = iconKey, fields = fields, sortOrder = sortOrder,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 	active = active, activatedAt = activatedAt,
-	reminderEnabled = reminder.enabled, reminderIntervalDays = reminder.intervalDays, reminderTime = reminder.time,
+	// Колонки напоминания устарели: напоминания измерений теперь живут в графиках (measurement_schedules)
+	reminderEnabled = false, reminderIntervalDays = 1, reminderTime = LocalTime.of(9, 0),
 )
 
 fun RecordEntryEntity.toDomain() = RecordEntry(

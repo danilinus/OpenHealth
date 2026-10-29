@@ -15,8 +15,8 @@ import java.time.LocalDate
 
 /** Подробности графика одной строкой (без времени): доза, период, когда принимать, даты. */
 @Composable
-internal fun scheduleDetails(schedule: Schedule): String {
-	val dosage = "${formatAmount(schedule.dosage)} ${stringResource(doseUnitRes(schedule.dosageUnit))}"
+internal fun scheduleDetails(schedule: Schedule, showDose: Boolean = true): String {
+	val dosage = "${formatAmount(schedule.dosage)} ${stringResource(doseUnitRes(schedule.dosageUnit))}".takeIf { showDose }
 	val timing = when (schedule.timingNote) {
 		TimingNote.BY_TIME -> null
 		TimingNote.OTHER -> schedule.note.takeIf { it.isNotBlank() }

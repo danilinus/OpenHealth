@@ -2,11 +2,9 @@
 
 package com.example.openhealth.ui.profile
 
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
@@ -14,6 +12,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,6 +26,17 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import java.time.temporal.ChronoUnit
 import com.example.openhealth.domain.RecordEntry
+import com.example.openhealth.domain.CycleInfo
+import com.example.openhealth.domain.CyclePhase
+import com.example.openhealth.domain.MeasurementSlot
+import com.example.openhealth.domain.SymptomCategory
+import com.example.openhealth.domain.SymptomEntry
+import com.example.openhealth.domain.Symptoms
+import com.example.openhealth.ui.common.SymptomChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
@@ -111,6 +121,7 @@ import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
 import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.ui.theme.Motion
+import com.example.openhealth.ui.theme.SuccessGreen
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -148,9 +159,16 @@ fun TodayTab(
 	onDeleteDose: (DoseEvent) -> Unit,
 	onEditRecord: (RecordEntry) -> Unit,
 	onDeleteRecord: (RecordEntry) -> Unit,
-	/** Виды, по которым сегодня пора сделать запись (напоминания о записи). */
-	dueRecords: List<RecordType>? = null,
-	onRecordDue: (RecordType) -> Unit = {},
+	/** Плановые измерения дня (графики измерений): пока записи нет, они ждут внесения. */
+	measurementSlots: List<MeasurementSlot>? = null,
+	onOpenMeasurement: (MeasurementSlot) -> Unit = {},
+	/** Симптомы дня и открытие выбора симптомов. */
+	symptoms: List<SymptomEntry> = emptyList(),
+	onEditSymptoms: () -> Unit = {},
+	/** Цикл (для женских профилей): состояние на сегодня и отметка месячных. */
+	showCycle: Boolean = false,
+	cycle: CycleInfo? = null,
+	onMarkPeriod: () -> Unit = {},
 	/** Ночной порог профиля: приём без отметки после него считается пропущенным. */
 	nightThreshold: LocalTime? = null,
 ) {
@@ -159,7 +177,7 @@ fun TodayTab(
 		return
 	}
 	val manualDoses = manual.orEmpty()
-	val due = if (day == today) dueRecords.orEmpty() else emptyList()
+	val slots = measurementSlots.orEmpty()
 	var showDone by rememberSaveable { mutableStateOf(false) }
 	val cutoff = nightThreshold ?: DoseAttribution.DEFAULT_THRESHOLD
 	val canMark = !day.isAfter(today)
@@ -177,7 +195,7 @@ fun TodayTab(
 				contentPadding = listPadding(PaddingValues(bottom = padding.calculateBottomPadding())),
 				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
-				if (items.isEmpty() && manualDoses.isEmpty() && records.isEmpty() && due.isEmpty()) {
+				if (items.isEmpty() && manualDoses.isEmpty() && records.isEmpty() && slots.isEmpty() && symptoms.isEmpty() && !showCycle) {
 					item(key = "empty") {
 						EmptyState(
 							icon = Icons.Default.Event,
@@ -186,11 +204,8 @@ fun TodayTab(
 						)
 					}
 				}
-				if (due.isNotEmpty()) {
-					item(key = "due") { SectionHeader(stringResource(R.string.today_records_due)) }
-					itemsIndexed(due, key = { _, type -> "due-${type.id}" }) { index, type ->
-						DueRecordRow(type, index, due.size, onRecordDue, Modifier.animateItem())
-					}
+				if (showCycle && day == today) {
+					item(key = "cycle") { CycleCard(cycle, onMarkPeriod, Modifier.animateItem()) }
 				}
 				doseGroup(R.string.today_due_now, "active", active, canMark, onMark, onOpenDose)
 				doseGroup(if (day == today) R.string.today_later else R.string.today_planned, "later", later, canMark, onMark, onOpenDose)
@@ -202,6 +217,12 @@ fun TodayTab(
 						itemsIndexed(done, key = { _, item -> item.key }) { index, item ->
 							DoseCard(item, index, done.size, canMark, onMark, onOpenDose, Modifier.animateItem())
 						}
+					}
+				}
+				if (slots.isNotEmpty()) {
+					item(key = "measurements") { SectionHeader(stringResource(R.string.today_measurements), Modifier.animateItem()) }
+					itemsIndexed(slots, key = { _, slot -> "slot-${slot.scheduleId}-${slot.moment}" }) { index, slot ->
+						MeasurementRow(slot, recordTypes[slot.typeId], index, slots.size, now, canMark, onOpenMeasurement, Modifier.animateItem())
 					}
 				}
 				if (manualDoses.isNotEmpty()) {
@@ -218,6 +239,7 @@ fun TodayTab(
 						)
 					}
 				}
+				item(key = "symptoms") { SymptomsSection(symptoms, canMark, onEditSymptoms, Modifier.animateItem()) }
 				if (records.isNotEmpty()) {
 					item(key = "records") {
 						SectionHeader(stringResource(R.string.section_records))
@@ -255,8 +277,10 @@ private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDat
 	val count = (STRIP_DAYS_BACK + STRIP_DAYS_FORWARD + 1).toInt()
 	val selectedIndex = ChronoUnit.DAYS.between(first, selected).toInt().coerceIn(0, count - 1)
 	val state = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
-	// Выбор дня вне видимой части (например, «Сегодня») прокручивает к нему
+	// Выбор дня вне видимой части (например, «Сегодня») прокручивает к нему; при открытии лента уже стоит на месте
+	var firstRun by remember { mutableStateOf(true) }
 	LaunchedEffect(selectedIndex) {
+		if (firstRun) { firstRun = false; return@LaunchedEffect }
 		val visible = state.layoutInfo.visibleItemsInfo
 		if (visible.none { it.index == selectedIndex }) state.animateScrollToItem((selectedIndex - 3).coerceAtLeast(0))
 	}
@@ -378,7 +402,9 @@ private fun DoseCard(
 	val dose = item.dose
 	val state = item.state
 	val snoozedUntil = dose.event?.snoozedUntil.takeIf { state == DoseState.SNOOZED }
-	val time = formatTime(DoseActions.displayAt(dose.plannedAt, snoozedUntil).toLocalDateTime().toLocalTime())
+	// Первая строка — время по графику; куда отложено, сказано в строке состояния
+	val time = formatTime(dose.plannedAt.toLocalDateTime().toLocalTime())
+	val snoozedTime = snoozedUntil?.let { formatTime(it.toLocalDateTime().toLocalTime()) }
 	val amount = dose.event?.dosage?.takeIf { state == DoseState.TAKEN } ?: dose.schedule.dosage
 	val dosage = "${formatAmount(amount)} ${stringResource(doseUnitRes(dose.schedule.dosageUnit))}"
 	val timing = dose.schedule.timingNote.takeIf { it != TimingNote.BY_TIME }?.let {
@@ -386,7 +412,7 @@ private fun DoseCard(
 	}
 	val stateText = when (state) {
 		DoseState.TAKEN -> stringResource(R.string.dose_taken, formatTime(dose.event!!.takenAt.toLocalDateTime().toLocalTime()))
-		DoseState.SNOOZED -> stringResource(R.string.dose_snoozed_until, time)
+		DoseState.SNOOZED -> stringResource(R.string.dose_snoozed_until, snoozedTime ?: time)
 		DoseState.SKIPPED -> stringResource(R.string.dose_skipped)
 		DoseState.MISSED -> stringResource(R.string.dose_missed)
 		DoseState.DUE -> stringResource(R.string.dose_due)
@@ -400,7 +426,7 @@ private fun DoseCard(
 	val content = colors.onSurface
 	val secondary = colors.onSurfaceVariant
 	val stateColor = when (state) {
-		DoseState.TAKEN -> colors.primary
+		DoseState.TAKEN -> SuccessGreen
 		DoseState.SKIPPED, DoseState.MISSED -> colors.error
 		DoseState.DUE -> colors.error
 		else -> colors.onSurfaceVariant
@@ -445,9 +471,10 @@ private fun DoseCard(
 }
 
 /**
- * Чекбокс приёма. Ожидает — ровный круг с обводкой. Принято — форма плавно становится скруглённым квадратом,
- * заливается основным цветом, а галочка прорисовывается линией; при отметке чекбокс коротко «подпрыгивает».
- * Пропущено — тот же квадрат цвета ошибки с крестиком. Под пальцем чекбокс сжимается, нажатие — тактильный отклик.
+ * Чекбокс приёма. Ожидает — небольшой круг с обводкой. Принято — обводка исчезает, остаётся галочка основного цвета,
+ * которая прорисовывается линией; при отметке значок коротко «подпрыгивает». Пропущено — крестик цвета ошибки.
+ * Отмеченное состояние без фона и рамки, чтобы не выглядеть кнопкой. Нажимаемая область крупнее значка.
+ * Под пальцем значок сжимается, нажатие — тактильный отклик.
  */
 @Composable
 private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
@@ -457,23 +484,13 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 	val taken = status == DoseStatus.TAKEN
 	val skipped = status == DoseStatus.SKIPPED || status == DoseStatus.MISSED
 	val marked = taken || skipped
-	// Скругление в процентах: 50 — круг, 30 — скруглённый квадрат
-	val corner by animateFloatAsState(if (marked) 30f else 50f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "dose checkbox corner")
-	val fill by animateColorAsState(
-		when {
-			taken -> colors.primary
-			skipped -> colors.errorContainer
-			else -> colors.surface.copy(alpha = 0f)
-		},
-		Motion.effects(),
-		label = "dose checkbox fill",
-	)
-	val ring by animateColorAsState(if (marked) fill else colors.outline, Motion.effects(), label = "dose checkbox ring")
+	val ring by animateColorAsState(if (marked) colors.outline.copy(alpha = 0f) else colors.outline, Motion.effects(), label = "dose checkbox ring")
 	val check by animateFloatAsState(if (taken) 1f else 0f, tween(durationMillis = 260, delayMillis = if (taken) 60 else 0), label = "dose checkbox check")
+	val cross by animateFloatAsState(if (skipped) 1f else 0f, tween(durationMillis = 260, delayMillis = if (skipped) 60 else 0), label = "dose checkbox cross")
 	val interaction = remember { MutableInteractionSource() }
 	val pressed by interaction.collectIsPressedAsState()
 	val press by animateFloatAsState(if (pressed) 0.86f else 1f, Motion.spatialFast(), label = "dose checkbox press")
-	// Отскок при отметке: коротко увеличиваемся и возвращаемся пружиной
+	// Отскок при отметке: коротко уменьшаемся и возвращаемся пружиной
 	val pop = remember { Animatable(1f) }
 	LaunchedEffect(marked) {
 		if (marked) {
@@ -481,58 +498,54 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 			pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = Spring.StiffnessMedium))
 		}
 	}
-	val shape = RoundedCornerShape(corner.roundToInt())
-	val checkColor = colors.onPrimary
+	val checkColor = SuccessGreen
+	val crossColor = colors.error
 	val checkPath = remember { Path() }
 	val segment = remember { Path() }
 	val measure = remember { PathMeasure() }
 	Box(
 		Modifier
-			.size(46.dp)
-			.graphicsLayer {
-				val s = press * pop.value
-				scaleX = s
-				scaleY = s
-			}
-			.clip(shape)
-			.background(fill)
-			.border(2.dp, ring, shape)
+			.size(40.dp)
+			.clip(CircleShape)
 			.clickable(interactionSource = interaction, indication = null, role = Role.Checkbox) { haptics.confirm(); onClick() }
-			.semantics { contentDescription = label }
-			.drawBehind {
-				if (check <= 0f) return@drawBehind
-				// Галочка в долях размера: короткое плечо вниз, длинное вверх; рисуется частью по прогрессу
-				checkPath.reset()
-				checkPath.moveTo(size.width * 0.27f, size.height * 0.52f)
-				checkPath.lineTo(size.width * 0.43f, size.height * 0.68f)
-				checkPath.lineTo(size.width * 0.74f, size.height * 0.36f)
-				measure.setPath(checkPath, false)
-				segment.reset()
-				measure.getSegment(0f, measure.length * check, segment, true)
-				drawPath(segment, checkColor, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-			},
+			.semantics { contentDescription = label },
 		contentAlignment = Alignment.Center,
 	) {
-		AnimatedVisibility(visible = skipped, enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut()) {
-			Icon(Icons.Rounded.Close, contentDescription = null, tint = colors.onErrorContainer, modifier = Modifier.size(24.dp))
-		}
-	}
-}
-
-/** Напоминание о записи: касание открывает ввод значения вида. */
-@Composable
-private fun DueRecordRow(type: RecordType, index: Int, count: Int, onOpen: (RecordType) -> Unit, modifier: Modifier) {
-	SegmentedListItem(
-		onClick = { onOpen(type) },
-		shapes = ListItemDefaults.segmentedShapes(index, count),
-		colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-		modifier = modifier,
-		leadingContent = { ItemIcon(recordIcon(type)) },
-		supportingContent = {
-			Text(stringResource(R.string.today_record_due_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onTertiaryContainer)
-		},
-	) {
-		Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onTertiaryContainer)
+		Box(
+			Modifier
+				.size(28.dp)
+				.graphicsLayer {
+					val s = press * pop.value
+					scaleX = s
+					scaleY = s
+				}
+				.border(2.dp, ring, CircleShape)
+				.drawBehind {
+					// Галочка и крестик одного размера (квадрат 20–80% стороны) и одной толщины; рисуются частью по прогрессу
+					val stroke = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+					if (check > 0f) {
+						checkPath.reset()
+						checkPath.moveTo(size.width * 0.2f, size.height * 0.54f)
+						checkPath.lineTo(size.width * 0.4f, size.height * 0.74f)
+						checkPath.lineTo(size.width * 0.8f, size.height * 0.28f)
+						measure.setPath(checkPath, false)
+						segment.reset()
+						measure.getSegment(0f, measure.length * check, segment, true)
+						drawPath(segment, checkColor, style = stroke)
+					}
+					if (cross > 0f) {
+						val w = size.width
+						val h = size.height
+						val w1 = Offset(w * 0.25f, h * 0.25f)
+						val w2 = Offset(w * 0.75f, h * 0.75f)
+						val w3 = Offset(w * 0.75f, h * 0.25f)
+						val w4 = Offset(w * 0.25f, h * 0.75f)
+						drawLine(crossColor, w1, androidx.compose.ui.geometry.lerp(w1, w2, cross), stroke.width, StrokeCap.Round)
+						drawLine(crossColor, w3, androidx.compose.ui.geometry.lerp(w3, w4, cross), stroke.width, StrokeCap.Round)
+					}
+				},
+			contentAlignment = Alignment.Center,
+		) {}
 	}
 }
 
@@ -578,5 +591,109 @@ private fun ManualDoseRow(
 		},
 	) {
 		Text(medication?.name ?: stringResource(R.string.medication_deleted), style = MaterialTheme.typography.titleMediumEmphasized)
+	}
+}
+
+/** Плановое измерение: время, название вида и состояние. Касание открывает ввод значения. */
+@Composable
+private fun MeasurementRow(
+	slot: MeasurementSlot,
+	type: RecordType?,
+	index: Int,
+	count: Int,
+	now: LocalDateTime,
+	canMark: Boolean,
+	onOpen: (MeasurementSlot) -> Unit,
+	modifier: Modifier,
+) {
+	val colors = MaterialTheme.colorScheme
+	val due = !slot.done && !slot.moment.isAfter(now)
+	val state = when {
+		slot.done -> stringResource(R.string.measurement_done)
+		due -> stringResource(R.string.measurement_due)
+		else -> null
+	}
+	SegmentedListItem(
+		onClick = { if (canMark && !slot.done) onOpen(slot) },
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = ListItemDefaults.segmentedColors(containerColor = if (due) lerp(colors.surfaceContainer, colors.errorContainer, 0.55f) else colors.surfaceContainer),
+		modifier = modifier,
+		leadingContent = { if (type != null) ItemIcon(recordIcon(type)) else ItemIcon(Icons.Default.Event) },
+		supportingContent = {
+			Column {
+				Text(formatTime(slot.moment.toLocalTime()), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				if (state != null) Text(state, style = MaterialTheme.typography.labelLarge, color = if (slot.done) SuccessGreen else colors.error)
+			}
+		},
+		trailingContent = {
+			if (slot.done) Icon(Icons.Default.Check, contentDescription = null, tint = SuccessGreen)
+			else if (canMark) Icon(Icons.Default.Add, contentDescription = stringResource(R.string.fab_add_record), tint = colors.primary)
+		},
+	) {
+		Text(type?.name.orEmpty(), style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+	}
+}
+
+/** Симптомы дня капсулами; кнопка открывает выбор. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SymptomsSection(symptoms: List<SymptomEntry>, canEdit: Boolean, onEdit: () -> Unit, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Column(modifier.fillMaxWidth()) {
+		SectionHeader(stringResource(R.string.section_symptoms))
+		Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+			Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+				if (symptoms.isNotEmpty()) {
+					FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+						symptoms.forEach { entry ->
+							val symptom = Symptoms.find(entry.key)
+							SymptomChip(entry.key, selected = true, category = symptom?.category ?: SymptomCategory.GENERAL, onClick = if (canEdit) onEdit else null)
+						}
+					}
+				} else {
+					Text(stringResource(R.string.symptoms_none), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+				}
+				if (canEdit) {
+					TextButton(onClick = onEdit, shapes = ButtonDefaults.shapes()) {
+						Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
+						Spacer(Modifier.width(8.dp))
+						Text(stringResource(if (symptoms.isEmpty()) R.string.symptom_add else R.string.symptom_edit))
+					}
+				}
+			}
+		}
+	}
+}
+
+/** Карточка цикла: день цикла и ожидание следующих месячных; без отметок — приглашение отметить первый день. */
+@Composable
+private fun CycleCard(cycle: CycleInfo?, onMarkPeriod: () -> Unit, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.tertiaryContainer, modifier = modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+		Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				if (cycle == null) {
+					Text(stringResource(R.string.cycle_title), style = MaterialTheme.typography.titleMediumEmphasized, color = colors.onTertiaryContainer)
+					Text(stringResource(R.string.cycle_start_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onTertiaryContainer)
+				} else {
+					Text(stringResource(R.string.cycle_day, cycle.day), style = MaterialTheme.typography.titleMediumEmphasized, color = colors.onTertiaryContainer)
+					val phase = stringResource(
+						when (cycle.phase) {
+							CyclePhase.MENSTRUATION -> R.string.cycle_phase_menstruation
+							CyclePhase.FOLLICULAR -> R.string.cycle_phase_follicular
+							CyclePhase.FERTILE -> R.string.cycle_phase_fertile
+							CyclePhase.LUTEAL -> R.string.cycle_phase_luteal
+						},
+					)
+					val next = when {
+						cycle.daysUntilNext > 0 -> stringResource(R.string.cycle_next_in, cycle.daysUntilNext)
+						cycle.daysUntilNext == 0 -> stringResource(R.string.cycle_next_today)
+						else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
+					}
+					Text("$phase · $next", style = MaterialTheme.typography.bodyMedium, color = colors.onTertiaryContainer)
+				}
+			}
+			TextButton(onClick = onMarkPeriod, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cycle_mark)) }
+		}
 	}
 }

@@ -83,6 +83,13 @@ import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.Cycle
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.domain.Symptoms
+import com.example.openhealth.ui.summary.CalendarTarget
+import com.example.openhealth.ui.summary.ItemCalendarSheet
+import androidx.compose.material.icons.filled.Sick
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.runtime.LaunchedEffect
@@ -134,6 +141,12 @@ private sealed interface Sheet {
 	data object MeasurementPicker : Sheet
 	/** Правка измерения (вида записи) и его графика; [isNew] — вид ещё не сохранён (включается по шаблону или создаётся). */
 	data class MeasurementEdit(val type: RecordType?, val isNew: Boolean) : Sheet
+	/** График измерения; [typeIsNew] — вид ещё не сохранён и сохранится вместе с графиком. */
+	data class MeasurementScheduleEdit(val type: RecordType, val schedule: MeasurementSchedule?, val typeIsNew: Boolean) : Sheet
+	/** Выбор симптомов выбранного дня. */
+	data object Symptoms : Sheet
+	/** Подробный календарь препарата или измерения из «Сводки». */
+	data class ItemCalendar(val target: CalendarTarget) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
 	data class DoseDetail(val dose: PlannedDose) : Sheet
@@ -172,7 +185,10 @@ fun ProfileScreen(
 	val nightThresholdOrNull by vm.nightThreshold.collectAsState()
 	val plan by vm.plan.collectAsState()
 	val manual by vm.manualDoses.collectAsState()
-	val dueRecords by vm.dueRecordTypes.collectAsState()
+	val measurementSlots by vm.measurementSlots.collectAsState()
+	val measurementSchedules by vm.measurementSchedules.collectAsState()
+	val daySymptoms by vm.daySymptoms.collectAsState()
+	val symptomHistory by vm.symptomHistory.collectAsState()
 	val now by vm.now.collectAsState()
 	val today by vm.today.collectAsState()
 	val visibleOrNull by vm.visibleTabs.collectAsState()
@@ -182,6 +198,9 @@ fun ProfileScreen(
 	val visible = (ownTabs ?: appSettings.visibleTabs).map { it.toSection() }.distinct()
 
 	val medications = medicationsOrNull.orEmpty()
+	val sex = profile?.sex ?: Sex.UNSPECIFIED
+	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
+	val cycle = remember(symptomHistory, today) { today?.let { Cycle.info(Symptoms.flowDays(symptomHistory), it) } }
 	val medicationById = remember(medications) { medications.associateBy { it.id } }
 	val types = typesOrNull.orEmpty()
 	val activeTypesOrNull by vm.activeRecordTypes.collectAsState()
@@ -355,8 +374,16 @@ fun ProfileScreen(
 							onOpenDose = { sheet = Sheet.DoseDetail(it) },
 							onEditDose = { sheet = Sheet.DoseEdit(it) },
 							onDeleteDose = { deleteDose(it) },
-							dueRecords = dueRecords,
-							onRecordDue = { sheet = Sheet.RecordEdit(it, null) },
+							measurementSlots = measurementSlots,
+							onOpenMeasurement = { slot ->
+								// За прошлый день запись вносится на время измерения, за сегодня — на текущее
+								sheet = Sheet.RecordEdit(typesById[slot.typeId], null, slot.moment.takeIf { selectedDay != today })
+							},
+							symptoms = daySymptoms.orEmpty(),
+							onEditSymptoms = { sheet = Sheet.Symptoms },
+							showCycle = sex == Sex.FEMALE,
+							cycle = cycle,
+							onMarkPeriod = { sheet = Sheet.Symptoms },
 						)
 						ProfileSection.MEDICATIONS -> MedicationsTab(
 							medications = medicationsOrNull,
@@ -370,7 +397,14 @@ fun ProfileScreen(
 							onDelete = { vm.deleteMedication(it.id) },
 							measurements = activeTypesOrNull?.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE },
 							onEditMeasurement = { sheet = Sheet.MeasurementEdit(it, isNew = false) },
-							onHideMeasurement = { vm.setRecordTypeActive(it, false) },
+							measurementSchedules = measurementSchedules,
+							onAddMeasurementSchedule = { sheet = Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) },
+							onEditMeasurementSchedule = { schedule, type -> sheet = Sheet.MeasurementScheduleEdit(type, schedule, typeIsNew = false) },
+							onDeleteMeasurementSchedule = { schedule ->
+								vm.deleteMeasurementSchedule(schedule)
+								offerUndo(scheduleDeleted) { vm.restoreMeasurementSchedule(schedule) }
+							},
+							onRemoveMeasurement = { vm.removeMeasurement(it.id) },
 							onDeleteMeasurement = { vm.deleteRecordType(it.id) },
 						)
 						ProfileSection.LABS -> LabsScreen(
@@ -379,7 +413,12 @@ fun ProfileScreen(
 							creatingPanel = creatingLabPanel,
 							onCreatingPanelChange = { creatingLabPanel = it },
 						)
-						ProfileSection.SUMMARY -> SummaryScreen(repository = repository, padding = padding)
+						ProfileSection.SUMMARY -> SummaryScreen(
+							repository = repository,
+							padding = padding,
+							onOpenMedication = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMedication(it)) },
+							onOpenMeasurement = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMeasurement(it)) },
+						)
 					}
 				}
 			}
@@ -409,6 +448,7 @@ fun ProfileScreen(
 			onMeasurement = { fabExpanded = false; sheet = Sheet.MeasurementPicker },
 			onRecord = { fabExpanded = false; openRecord(null) },
 			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null, newEntryMoment()) },
+			onSymptom = { fabExpanded = false; sheet = Sheet.Symptoms },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
 			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
 		)
@@ -458,7 +498,7 @@ fun ProfileScreen(
 				val saved = types.firstOrNull { it.builtinKey == key }
 				val type = saved?.copy(active = true, activatedAt = System.currentTimeMillis())
 					?: BuiltinRecordTypes.instantiate(BuiltinRecordTypes.template(key), vm.newId(), System.currentTimeMillis())
-				sheet = Sheet.MeasurementEdit(type, isNew = true)
+				sheet = Sheet.MeasurementScheduleEdit(type, null, typeIsNew = saved == null || !saved.active)
 			},
 			onCustom = { sheet = Sheet.MeasurementEdit(null, isNew = true) },
 		)
@@ -468,7 +508,32 @@ fun ProfileScreen(
 			isNew = open.isNew,
 			measurement = true,
 			onDismiss = { sheet = null },
-			onSave = { vm.saveRecordType(it); sheet = null },
+			onSave = { vm.saveRecordType(it); sheet = if (open.isNew) Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) else null },
+		)
+		is Sheet.MeasurementScheduleEdit -> MeasurementScheduleSheet(
+			existing = open.schedule,
+			type = open.type,
+			onDismiss = { sheet = null },
+			onSave = {
+				if (open.typeIsNew) vm.saveRecordType(open.type)
+				vm.saveMeasurementSchedule(it)
+				sheet = null
+			},
+		)
+		Sheet.Symptoms -> SymptomPickerSheet(
+			sex = sex,
+			selected = daySymptoms.orEmpty().map { it.key }.toSet(),
+			usage = symptomUsage,
+			onDismiss = { sheet = null },
+			onSave = { keys -> selectedDay?.let { vm.saveSymptoms(it, keys) }; sheet = null },
+		)
+		is Sheet.ItemCalendar -> ItemCalendarSheet(
+			repository = repository,
+			target = open.target,
+			onDismiss = { sheet = null },
+			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
+			onSetSlotTaken = { id, scheduleId, moment, taken -> vm.setSlotTaken(id, scheduleId, moment, taken) },
+			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
 		)
 		Sheet.RecordTypeList -> RecordTypesSheet(
 			types = types,
@@ -541,6 +606,7 @@ private fun ProfileFab(
 	onMeasurement: () -> Unit,
 	onRecord: () -> Unit,
 	onDose: () -> Unit,
+	onSymptom: () -> Unit,
 	onSchedule: () -> Unit,
 	onLabPanel: () -> Unit,
 ) {
@@ -551,7 +617,7 @@ private fun ProfileFab(
 	val recordAction = Triple(stringResource(R.string.fab_add_record), Icons.Filled.EditNote, onRecord)
 	val doseAction = Triple(stringResource(R.string.fab_dose), Icons.Filled.Check, onDose)
 	val actions = when (section) {
-		ProfileSection.TODAY -> listOf(doseAction, recordAction)
+		ProfileSection.TODAY -> listOf(doseAction, recordAction, Triple(stringResource(R.string.fab_symptom), Icons.Filled.Sick, onSymptom))
 		ProfileSection.MEDICATIONS -> listOf(
 			Triple(stringResource(R.string.fab_treatment_medicine), Icons.Filled.Medication, onMedication),
 			Triple(stringResource(R.string.fab_treatment_measurement), Icons.Filled.MonitorHeart, onMeasurement),

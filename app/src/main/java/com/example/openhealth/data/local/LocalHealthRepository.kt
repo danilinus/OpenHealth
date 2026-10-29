@@ -27,6 +27,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.SymptomEntry
 import java.util.UUID
 
 /**
@@ -55,17 +58,17 @@ class LocalHealthRepository(
 	override suspend fun deleteSchedule(id: String) = dao.markScheduleDeleted(id, now())
 
 	override fun observeDoseEvents(from: Long, to: Long): Flow<List<DoseEvent>> =
-		dao.observeDoseEvents(from, to).map { list -> list.map { it.toDomain() } }
+		dao.observeDoseEvents(millisToLocal(from, zone), millisToLocal(to, zone), from, to).map { list -> list.map { it.toDomain(zone) } }
 
-	override suspend fun saveDoseEvent(event: DoseEvent) = dao.upsertDoseEvent(event.toEntity())
+	override suspend fun saveDoseEvent(event: DoseEvent) = dao.upsertDoseEvent(event.toEntity(zone))
 
 	override suspend fun deleteDoseEvent(id: String) = dao.markDoseEventDeleted(id, now())
 
 	override suspend fun doseFor(scheduleId: String, plannedAt: Long): DoseEvent? =
-		dao.doseFor(scheduleId, plannedAt)?.toDomain()
+		dao.doseFor(scheduleId, millisToLocal(plannedAt, zone))?.toDomain(zone)
 
 	override suspend fun editPlannedDose(scheduleId: String, medicationId: String, plannedAt: Long, dosage: BigDecimal, note: String) {
-		val existing = dao.doseFor(scheduleId, plannedAt)?.toDomain()
+		val existing = dao.doseFor(scheduleId, millisToLocal(plannedAt, zone))?.toDomain(zone)
 		check(existing == null || existing.status == DoseStatus.PLANNED || existing.status == DoseStatus.SNOOZED) { "Приём уже отмечен" }
 		val time = now()
 		dao.upsertDoseEvent(
@@ -74,36 +77,36 @@ class LocalHealthRepository(
 				// отложенный приём остаётся отложенным: правка дозы отсрочку не снимает
 				takenAt = time, status = existing?.status ?: DoseStatus.PLANNED, dosage = dosage, note = note,
 				snoozedUntil = existing?.snoozedUntil, createdAt = existing?.createdAt ?: time, updatedAt = time,
-			).toEntity(),
+			).toEntity(zone),
 		)
 	}
 
 	override suspend fun snoozeDose(key: DoseKey, untilMillis: Long) {
-		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
-		dao.upsertDoseEvent(DoseActions.snooze(existing, key, untilMillis, now(), existing?.id ?: newId()).toEntity())
+		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
+		dao.upsertDoseEvent(DoseActions.snooze(existing, key, untilMillis, now(), existing?.id ?: newId()).toEntity(zone))
 	}
 
 	override suspend fun markTaken(key: DoseKey, takenAt: Long, dosage: BigDecimal?, note: String) {
-		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
-		dao.upsertDoseEvent(DoseActions.take(existing, key, takenAt, dosage, note, now(), existing?.id ?: newId()).toEntity())
+		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
+		dao.upsertDoseEvent(DoseActions.take(existing, key, takenAt, dosage, note, now(), existing?.id ?: newId()).toEntity(zone))
 	}
 
 	override suspend fun markSkipped(key: DoseKey, note: String) {
-		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain()
-		dao.upsertDoseEvent(DoseActions.skip(existing, key, note, now(), existing?.id ?: newId()).toEntity())
+		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
+		dao.upsertDoseEvent(DoseActions.skip(existing, key, note, now(), existing?.id ?: newId()).toEntity(zone))
 	}
 
 	override suspend fun clearSnooze(key: DoseKey) {
-		val existing = dao.doseFor(key.scheduleId, key.plannedAt)?.toDomain() ?: return
-		DoseActions.clearSnooze(existing, now())?.let { dao.upsertDoseEvent(it.toEntity()) }
+		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone) ?: return
+		DoseActions.clearSnooze(existing, now())?.let { dao.upsertDoseEvent(it.toEntity(zone)) }
 	}
 
 	override suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose> {
-		val events = dao.plannedDosesBetween(toMillis(from.atStartOfDay()), toMillis(to.plusDays(1).atStartOfDay()))
-			.associateBy { it.scheduleId to it.plannedAt }
+		val events = dao.plannedDosesBetween(localKey(from.atStartOfDay()), localKey(to.plusDays(1).atStartOfDay()))
+			.associateBy { it.scheduleId to it.plannedLocal }
 		return dao.observeSchedules(null).first().map { it.toDomain() }.flatMap { schedule ->
 			ScheduleCalculator.plannedMoments(schedule, from, to).map { moment ->
-				PlannedDose(schedule.id, schedule.medicationId, moment, events[schedule.id to toMillis(moment)]?.status)
+				PlannedDose(schedule.id, schedule.medicationId, moment, events[schedule.id to localKey(moment)]?.status)
 			}
 		}
 	}
@@ -114,21 +117,21 @@ class LocalHealthRepository(
 		val threshold = observeNightThreshold().first()
 		val from = nowLocal.toLocalDate().minusDays(lookbackDays)
 		val to = nowLocal.toLocalDate()
-		val events = dao.plannedDosesBetween(toMillis(from.atStartOfDay()), toMillis(to.plusDays(1).atStartOfDay()))
-			.associateBy { it.scheduleId to it.plannedAt }
+		val events = dao.plannedDosesBetween(localKey(from.atStartOfDay()), localKey(to.plusDays(1).atStartOfDay()))
+			.associateBy { it.scheduleId to it.plannedLocal }
 		var changed = 0
 		for (schedule in dao.observeSchedules(null).first().map { it.toDomain() }) {
 			val planned = ScheduleCalculator.plannedMoments(schedule, from, to)
-			val statusOf = { moment: LocalDateTime -> events[schedule.id to toMillis(moment)]?.status }
+			val statusOf = { moment: LocalDateTime -> events[schedule.id to localKey(moment)]?.status }
 			for (moment in DoseAttribution.overdue(planned, statusOf, nowLocal, threshold)) {
 				val millis = toMillis(moment)
-				val existing = events[schedule.id to millis]?.toDomain()
+				val existing = events[schedule.id to localKey(moment)]?.toDomain(zone)
 				val missed = existing?.copy(status = DoseStatus.MISSED, takenAt = nowMillis, updatedAt = nowMillis)
 					?: DoseEvent(
 						id = newId(), medicationId = schedule.medicationId, scheduleId = schedule.id, plannedAt = millis,
 						takenAt = nowMillis, status = DoseStatus.MISSED, createdAt = nowMillis, updatedAt = nowMillis,
 					)
-				dao.upsertDoseEvent(missed.toEntity())
+				dao.upsertDoseEvent(missed.toEntity(zone))
 				changed++
 			}
 		}
@@ -187,6 +190,42 @@ class LocalHealthRepository(
 	override suspend fun saveVisibleTabs(tabs: List<ProfileTab>) =
 		dao.upsertSetting(SettingEntity(VISIBLE_TABS_KEY, ProfileTabs.encode(tabs)))
 
+	/** Ключ слота — локальное время (см. [DoseEventEntity.plannedLocal]): не меняется вместе с часовым поясом. */
+	private fun localKey(local: LocalDateTime): Long = local.toInstant(ZoneOffset.UTC).toEpochMilli()
+
+	override fun observeMeasurementSchedules(typeId: String?): Flow<List<MeasurementSchedule>> =
+		dao.observeMeasurementSchedules(typeId).map { list -> list.map { it.toDomain() } }
+
+	override suspend fun saveMeasurementSchedule(schedule: MeasurementSchedule) = dao.upsertMeasurementSchedule(schedule.toEntity())
+
+	override suspend fun deleteMeasurementSchedule(id: String) = dao.markMeasurementScheduleDeleted(id, now())
+
+	override suspend fun deleteMeasurementSchedulesFor(typeId: String) = dao.markMeasurementSchedulesDeletedFor(typeId, now())
+
+	override fun observeSymptoms(from: LocalDate, to: LocalDate): Flow<List<SymptomEntry>> =
+		dao.observeSymptoms(from.toEpochDay(), to.toEpochDay()).map { list -> list.map { it.toDomain() } }
+
+	override suspend fun setSymptom(day: LocalDate, key: String, present: Boolean) {
+		val existing = dao.findSymptom(day.toEpochDay(), key)
+		val time = now()
+		when {
+			existing == null && present -> dao.upsertSymptom(SymptomEntry(newId(), day, key, createdAt = time, updatedAt = time).toEntity())
+			existing != null && existing.deleted == present -> dao.upsertSymptom(existing.copy(deleted = !present, updatedAt = time))
+		}
+	}
+
+	override fun observeSummaryPeriods(): Flow<Map<String, Int>> = dao.observeSetting(SUMMARY_PERIODS_KEY).map { decodePeriods(it?.value) }
+
+	override suspend fun saveSummaryPeriod(itemId: String, days: Int) {
+		val current = decodePeriods(dao.settingNow(SUMMARY_PERIODS_KEY)?.value) + (itemId to days)
+		dao.upsertSetting(SettingEntity(SUMMARY_PERIODS_KEY, current.entries.joinToString(";") { "${it.key}=${it.value}" }))
+	}
+
+	private fun decodePeriods(value: String?): Map<String, Int> = value.orEmpty().split(';').mapNotNull { part ->
+		val (id, days) = part.split('=').takeIf { it.size == 2 } ?: return@mapNotNull null
+		days.toIntOrNull()?.let { id to it }
+	}.toMap()
+
 	private fun toMillis(local: LocalDateTime): Long = local.atZone(zone).toInstant().toEpochMilli()
 
 	private fun fromMillis(millis: Long): LocalDateTime = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
@@ -194,5 +233,6 @@ class LocalHealthRepository(
 	companion object {
 		const val VISIBLE_TABS_KEY = "visible_tabs"
 		const val NIGHT_THRESHOLD_KEY = "night_threshold"
+		const val SUMMARY_PERIODS_KEY = "summary_periods"
 	}
 }

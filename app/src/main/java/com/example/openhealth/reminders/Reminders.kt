@@ -13,16 +13,14 @@ import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.MissedDoses
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.ProfiledSchedule
-import com.example.openhealth.domain.RecordType
+import com.example.openhealth.domain.MeasurementPlan
 import com.example.openhealth.domain.ScheduleCalculator
 import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.domain.ReminderChanges
 import com.example.openhealth.domain.ReminderPlanner
-import com.example.openhealth.domain.ReminderTarget
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.SnoozePolicy
 import com.example.openhealth.domain.StockCalculator
-import com.example.openhealth.domain.RecordReminderPlanner
 import com.example.openhealth.ui.profile.DoseLogic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,7 +70,27 @@ class Reminders(private val app: App) {
 		syncPendingDoses(nowLocal())
 		applyDoseChanges(fired = null)
 		applyRecordChanges(fired = null)
+		syncRecordNotices(nowLocal())
 		scheduleMissedChecks()
+		scheduleHeartbeat()
+	}
+
+	/** Страховочный будильник: раз в несколько часов сверяет уведомления с дневником, даже если цепочка будильников оборвалась. */
+	suspend fun onHeartbeat() = mutex.withLock {
+		purgeOrphanedNotices()
+		syncPendingDoses(nowLocal())
+		syncRecordNotices(nowLocal())
+		scheduleHeartbeat()
+	}
+
+	/** Пользователь смахнул уведомление приёма: если приём всё ещё ждёт, оно вернётся через срок отсрочки по умолчанию. */
+	suspend fun onDismissed(alarm: ReminderAlarm) = mutex.withLock {
+		if (!profileExists(alarm.profileId)) return@withLock
+		val repo = app.registry.repository(alarm.profileId)
+		val schedule = repo.findSchedule(alarm.scheduleId)?.takeIf { it.remindersEnabled } ?: return@withLock
+		val event = repo.doseFor(schedule.id, alarm.atMillis)
+		if (event?.status in closedDoseStatuses) return@withLock
+		armRepeat(alarm, force = true, repo = repo)
 	}
 
 	/** Ежедневная проверка порога ночного приёма: помечает пропущенные и снимает их уведомления. Ставит следующую проверку. */
@@ -168,11 +186,35 @@ class Reminders(private val app: App) {
 		val minutes = snoozeMinutes()
 		notifications.showDose(alarm, medication, schedule, minutes, alert = repeat)
 		addNotice(alarm)
+		armRepeat(alarm, force = true, repo = repo)
+	}
+
+	/**
+	 * Ставит повтор неотмеченного приёма (через срок отсрочки по умолчанию, до ночного порога) и запоминает его момент:
+	 * [force] — заменить уже стоящий. Без [force] повтор ставится, только если запомненный уже прошёл или его нет: наличие
+	 * PendingIntent об этом не говорит (он остаётся и после срабатывания будильника).
+	 */
+	private suspend fun armRepeat(alarm: ReminderAlarm, force: Boolean, repo: HealthRepository) {
+		val nowMillis = System.currentTimeMillis()
+		if (!force && loadRepeats()[alarm.key].let { it != null && it > nowMillis }) return
 		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
-		SnoozePolicy.repeatAt(nowMillis, minutes, deadline)?.let { at ->
-			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
-		}
+		val at = SnoozePolicy.repeatAt(nowMillis, snoozeMinutes(), deadline)
+		if (at == null) return forgetRepeat(alarm)
+		SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
+		synchronized(prefs) { saveRepeats(loadRepeats() + (alarm.key to at)) }
+	}
+
+	private fun forgetRepeat(alarm: ReminderAlarm) = synchronized(prefs) { saveRepeats(loadRepeats() - alarm.key) }
+
+	/** Момент ближайшего повтора каждого уведомления: ключ [ReminderAlarm.key] → epoch millis. */
+	private fun loadRepeats(): Map<String, Long> = prefs.getStringSet(KEY_REPEATS, null).orEmpty().mapNotNull { entry ->
+		val index = entry.lastIndexOf('#')
+		entry.substring(index + 1).toLongOrNull()?.let { entry.substring(0, index) to it }
+	}.toMap()
+
+	private fun saveRepeats(repeats: Map<String, Long>) {
+		prefs.edit().putStringSet(KEY_REPEATS, repeats.map { "${it.key}#${it.value}" }.toSet()).apply()
 	}
 
 	/**
@@ -182,10 +224,37 @@ class Reminders(private val app: App) {
 	private suspend fun notifyRecordIfDue(alarm: ReminderAlarm) {
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
-		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == alarm.scheduleId } ?: return
-		val last = repo.lastRecordedAt(type.id)
-		if (RecordReminderPlanner.nextAt(type, last, alarm.atMillis - 1, zone) != alarm.atMillis) return
+		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId }?.takeIf { it.remindersEnabled } ?: return
+		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return
+		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
+		if (isMeasurementDone(repo, schedule.typeId, moment)) return
 		notifications.showRecord(alarm, type)
+	}
+
+	/** Измерение на [moment] уже внесено: записей этого вида за день не меньше, чем плановых измерений до него включительно. */
+	private suspend fun isMeasurementDone(repo: HealthRepository, typeId: String, moment: LocalDateTime): Boolean {
+		val day = moment.toLocalDate()
+		val schedules = repo.observeMeasurementSchedules(typeId).first()
+		val records = repo.observeRecords(typeId, day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()).first().size
+		return MeasurementPlan.slots(day, schedules, mapOf(typeId to records)).firstOrNull { it.moment == moment }?.done == true
+	}
+
+	/**
+	 * Снимает уведомления измерений, по которым запись уже внесена (сегодня и вчера: запись после полуночи относится к вчерашнему
+	 * измерению). Новые уведомления не показывает. Вызывать под [mutex].
+	 */
+	private suspend fun syncRecordNotices(nowLocal: LocalDateTime) {
+		val today = nowLocal.toLocalDate()
+		for (profile in app.registry.profiles.first()) {
+			val repo = app.registry.repository(profile.id)
+			for (schedule in repo.observeMeasurementSchedules().first()) {
+				for (slot in ScheduleCalculator.plannedMoments(schedule.asSchedule(), today.minusDays(1), today)) {
+					if (isMeasurementDone(repo, schedule.typeId, slot)) {
+						notifications.cancelRecord(ReminderAlarm(profile.id, schedule.id, slot.atZone(zone).toInstant().toEpochMilli()))
+					}
+				}
+			}
+		}
 	}
 
 	/**
@@ -198,6 +267,7 @@ class Reminders(private val app: App) {
 		val from = today.minusDays(1)
 		val snoozeMinutes = snoozeMinutes()
 		val nowMillis = System.currentTimeMillis()
+		val slotKeys = HashSet<String>()
 		for (profile in app.registry.profiles.first()) {
 			val repo = app.registry.repository(profile.id)
 			val threshold = repo.observeNightThreshold().first()
@@ -209,6 +279,9 @@ class Reminders(private val app: App) {
 				MissedDoses.overdueSlots(schedule, from, today, nowLocal, threshold, emptySet(), zone).forEach {
 					notifications.cancelDose(ReminderAlarm(profile.id, schedule.id, it))
 				}
+					ScheduleCalculator.plannedMoments(schedule, from, today.plusDays(1)).forEach { slot ->
+					slotKeys += ReminderAlarm(profile.id, schedule.id, slot.atZone(zone).toInstant().toEpochMilli()).key
+				}
 				ScheduleCalculator.plannedMoments(schedule, from, today).forEach { moment ->
 					if (!MissedDoses.isPending(moment, nowLocal, threshold)) return@forEach
 					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
@@ -216,16 +289,20 @@ class Reminders(private val app: App) {
 					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
 					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
 					addNotice(alarm)
-					// Повтор (после перезагрузки его будильника нет): ставим, только если он ещё не стоит — иначе каждый
-					// запуск приложения отодвигал бы его
-					val snooze = ReminderIntents.snoozeIntent(app, alarm)
-					if (!SystemAlarms.exists(app, snooze, snoozeRequestCode(alarm))) {
-						val deadline = MissedDoses.cutoffAfter(moment, threshold).atZone(zone).toInstant().toEpochMilli()
-						SnoozePolicy.repeatAt(nowMillis, snoozeMinutes, deadline)?.let { SystemAlarms.set(app, snooze, snoozeRequestCode(alarm), it) }
-					}
+						// Повтор: ставим, только если запомненный уже прошёл или его нет, иначе каждый запуск приложения отодвигал бы его
+					armRepeat(alarm, force = false, repo = repo)
 				}
 			}
 		}
+		dropStaleNotices(slotKeys)
+	}
+
+	/**
+	 * Уведомления слотов, которых в текущем часовом поясе нет (пояс сменился, график изменился), снимаются: их заменяют
+	 * уведомления актуальных слотов. Вызывать под [mutex].
+	 */
+	private fun dropStaleNotices(slotKeys: Set<String>) {
+		loadAlarms(KEY_NOTICES).filter { it.key !in slotKeys && it.atMillis < System.currentTimeMillis() }.forEach { dropNotice(it) }
 	}
 
 	/** Проверка порога каждого профиля — на ближайший порог после текущего момента (ежедневно). Вызывать под [mutex]. */
@@ -258,6 +335,7 @@ class Reminders(private val app: App) {
 
 	/** Снимает уведомление приёма и его повторный будильник, забывает о них. */
 	private fun dropNotice(alarm: ReminderAlarm) {
+		forgetRepeat(alarm)
 		notifications.cancelDose(alarm)
 		SystemAlarms.cancel(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm))
 		synchronized(prefs) { saveAlarms(KEY_NOTICES, (loadAlarms(KEY_NOTICES) - alarm).toSet()) }
@@ -278,7 +356,7 @@ class Reminders(private val app: App) {
 	/** Сводит будильники записей с видами. Вызывать под [mutex]. */
 	private suspend fun applyRecordChanges(fired: ReminderAlarm?) {
 		val previous = loadAlarms(KEY_RECORD_ALARMS)
-		val changes = ReminderPlanner.reconcile(previous, activeRecordTargets(), System.currentTimeMillis(), fired)
+		val changes = ReminderPlanner.changes(previous, activeMeasurementSchedules(), System.currentTimeMillis(), zone, fired)
 		commit(KEY_RECORD_ALARMS, previous, fired, changes, set = ::setRecordAlarm, cancel = ::cancelRecordAlarm)
 	}
 
@@ -303,16 +381,11 @@ class Reminders(private val app: App) {
 		repo.observeSchedules().first().filter { it.medicationId in medicationIds }.map { ProfiledSchedule(profile.id, it) }
 	}
 
-	/** Виды записей с включённым напоминанием и их следующий момент. */
-	private suspend fun activeRecordTargets(): List<ReminderTarget> {
-		val now = System.currentTimeMillis()
-		return app.registry.profiles.first().flatMap { profile ->
-			val repo = app.registry.repository(profile.id)
-			repo.observeRecordTypes(activeOnly = true).first().filter { it.reminder.enabled }.map { type ->
-				val last = repo.lastRecordedAt(type.id)
-				ReminderTarget(profile.id, type.id, RecordReminderPlanner.nextAt(type, last, now, zone))
-			}
-		}
+	/** Графики измерений активных видов: по ним ставятся напоминания о записи. */
+	private suspend fun activeMeasurementSchedules(): List<ProfiledSchedule> = app.registry.profiles.first().flatMap { profile ->
+		val repo = app.registry.repository(profile.id)
+		val typeIds = repo.observeRecordTypes(activeOnly = true).first().map { it.id }.toSet()
+		repo.observeMeasurementSchedules().first().filter { it.typeId in typeIds }.map { ProfiledSchedule(profile.id, it.asSchedule()) }
 	}
 
 	private fun setDoseAlarm(alarm: ReminderAlarm) =
@@ -339,6 +412,10 @@ class Reminders(private val app: App) {
 				prefs.edit().putBoolean(flag, true).apply()
 			}
 		}
+	}
+
+	private fun scheduleHeartbeat() {
+		SystemAlarms.set(app, ReminderIntents.heartbeatIntent(app), HEARTBEAT_REQUEST_CODE, System.currentTimeMillis() + HEARTBEAT_MILLIS)
 	}
 
 	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */
@@ -368,6 +445,13 @@ class Reminders(private val app: App) {
 		private const val KEY_DOSE_ALARMS = "alarms"
 		private const val KEY_RECORD_ALARMS = "record_alarms"
 		private const val KEY_NOTICES = "dose_notices"
+		private const val KEY_REPEATS = "dose_repeats"
+
+		/** Период страховочной сверки уведомлений с дневником. */
+		private const val HEARTBEAT_MILLIS = 3 * 60 * 60_000L
+
+		/** requestCode страховочной сверки. */
+		private const val HEARTBEAT_REQUEST_CODE = 0x4842
 
 		/** Через сколько после планового момента уведомление забывается: ночной порог давно прошёл. */
 		private const val NOTICE_TTL_MILLIS = 2 * 24 * 60 * 60_000L
@@ -409,6 +493,3 @@ private fun waitsForNotice(event: DoseEvent?, nowMillis: Long): Boolean = when (
 	else -> false
 }
 
-/** Момент последней записи вида, `null` — записей ещё не было. */
-private suspend fun HealthRepository.lastRecordedAt(typeId: String): Long? =
-	observeRecords(typeId).first().maxOfOrNull { it.recordedAt }

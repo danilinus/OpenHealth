@@ -2,6 +2,7 @@ package com.example.openhealth.data.registry
 
 import com.example.openhealth.domain.BuiltinRecordTypes
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -18,6 +19,7 @@ import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.data.local.HealthDatabase
 import com.example.openhealth.data.local.LocalHealthRepository
 import com.example.openhealth.domain.Profile
+import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.StorageMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -35,6 +37,7 @@ data class ProfileEntity(
 	val deleted: Boolean,
 	val avatarPath: String?,
 	val lastOpenedAt: Long?,
+	@ColumnInfo(defaultValue = "'UNSPECIFIED'") val sex: Sex = Sex.UNSPECIFIED,
 )
 
 @Dao
@@ -55,6 +58,9 @@ interface ProfileDao {
 	@Query("UPDATE profiles SET lastOpenedAt = :now, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun markOpened(id: String, now: Long)
 
+	@Query("UPDATE profiles SET sex = :sex, updatedAt = :now WHERE id = :id AND deleted = 0")
+	suspend fun setSex(id: String, sex: Sex, now: Long)
+
 	@Query("UPDATE profiles SET avatarPath = :path, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun setAvatar(id: String, path: String?, now: Long)
 }
@@ -63,11 +69,18 @@ interface ProfileDao {
  * Список профилей (`registry.db`). Данные каждого профиля — в отдельном файле [HealthDatabase].
  * Версия 2: аватар и время последнего открытия.
  */
-@Database(entities = [ProfileEntity::class], version = 2, exportSchema = true)
+@Database(entities = [ProfileEntity::class], version = 3, exportSchema = true)
 abstract class RegistryDatabase : RoomDatabase() {
 	abstract fun dao(): ProfileDao
 
 	companion object {
+		/** 2→3: пол профиля (для женского — симптомы и цикл). */
+		val MIGRATION_2_3 = object : Migration(2, 3) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN sex TEXT NOT NULL DEFAULT 'UNSPECIFIED'")
+			}
+		}
+
 		/** 1→2: аватар профиля и время последнего открытия. */
 		val MIGRATION_1_2 = object : Migration(1, 2) {
 			override fun migrate(connection: SQLiteConnection) {
@@ -80,7 +93,7 @@ abstract class RegistryDatabase : RoomDatabase() {
 
 private fun ProfileEntity.toDomain() = Profile(
 	id = id, name = name, storageMode = storageMode, serverUrl = serverUrl, avatarPath = avatarPath,
-	lastOpenedAt = lastOpenedAt, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	lastOpenedAt = lastOpenedAt, sex = sex, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 /**
@@ -89,7 +102,7 @@ private fun ProfileEntity.toDomain() = Profile(
  */
 class ProfileRegistry(private val context: Context) {
 	private val registry = Room.databaseBuilder(context, RegistryDatabase::class.java, "registry.db")
-		.addMigrations(RegistryDatabase.MIGRATION_1_2)
+		.addMigrations(RegistryDatabase.MIGRATION_1_2, RegistryDatabase.MIGRATION_2_3)
 		.build()
 	private val dao = registry.dao()
 	private val open = HashMap<String, HealthDatabase>()
@@ -137,6 +150,9 @@ class ProfileRegistry(private val context: Context) {
 		val current = dao.observe(id).first() ?: return
 		dao.upsert(current.copy(name = name.trim(), updatedAt = System.currentTimeMillis()))
 	}
+
+	/** Пол профиля: от него зависят симптомы и отслеживание цикла. */
+	suspend fun setSex(id: String, sex: Sex) = dao.setSex(id, sex, System.currentTimeMillis())
 
 	/** Путь к аватару в filesDir (файл копирует вызывающий код); `null` — убрать аватар. */
 	suspend fun setAvatar(id: String, path: String?) = dao.setAvatar(id, path, System.currentTimeMillis())

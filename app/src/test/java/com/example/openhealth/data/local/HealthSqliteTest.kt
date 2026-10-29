@@ -11,7 +11,6 @@ import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.RecordField
-import com.example.openhealth.domain.RecordReminder
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.TimingNote
 import java.math.BigDecimal
@@ -36,7 +35,7 @@ class HealthSqliteTest {
 	@BeforeTest
 	fun setUp() {
 		conn = BundledSQLiteDriver().open(":memory:")
-		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 4)
+		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 5)
 	}
 
 	@AfterTest
@@ -63,7 +62,7 @@ class HealthSqliteTest {
 		insertRecordType(
 			"t1", "Вес", "weight",
 			listOf(RecordField("weight", "Вес", FieldKind.NUMBER, "кг", BigDecimal("1"), BigDecimal("500"), required = true)),
-			active = true, reminder = RecordReminder(enabled = true, intervalDays = 3, time = LocalTime.of(7, 30)),
+			active = true,
 		)
 		insertRecord("r1", "t1", recordedAt = 1_000L, values = mapOf("weight" to "72.25"))
 
@@ -93,7 +92,8 @@ class HealthSqliteTest {
 		assertEquals(listOf("Вес", null), listOf(type[0], type[1]))
 		val field = converters.jsonToFields(type[2]!!).single()
 		assertEquals(RecordField("weight", "Вес", FieldKind.NUMBER, "кг", BigDecimal("1"), BigDecimal("500"), required = true), field)
-		assertEquals(listOf("1", null, "1", "3", "07:30"), type.drop(3))
+		// колонки напоминания устарели: напоминания измерений живут в measurement_schedules
+		assertEquals(listOf("1", null, "0", "1", "09:00"), type.drop(3))
 
 		val record = select("SELECT typeId, recordedAt, `values` FROM record_entries WHERE deleted = 0").single()
 		assertEquals(listOf("t1", "1000"), record.take(2))
@@ -197,11 +197,11 @@ class HealthSqliteTest {
 		)
 	}
 
-	private fun insertRecordType(id: String, name: String, icon: String, fields: List<RecordField>, active: Boolean, reminder: RecordReminder) = exec(
+	private fun insertRecordType(id: String, name: String, icon: String, fields: List<RecordField>, active: Boolean) = exec(
 		"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted, active, activatedAt, " +
 			"reminderEnabled, reminderIntervalDays, reminderTime) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		id, name, null, icon, converters.fieldsToJson(fields), 0, 0L, 0L, false,
-		active, null, reminder.enabled, reminder.intervalDays, converters.timeToString(reminder.time),
+		active, null, false, 1, "09:00",
 	)
 
 	private fun insertRecord(id: String, typeId: String, recordedAt: Long, values: Map<String, String>) = exec(

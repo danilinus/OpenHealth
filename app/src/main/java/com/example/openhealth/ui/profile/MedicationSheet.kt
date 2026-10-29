@@ -7,12 +7,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import com.example.openhealth.ui.common.CornerTrash
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -68,7 +73,7 @@ internal fun defaultUnit(form: MedicationForm): DoseUnit = when (form) {
 	MedicationForm.INJECTION -> DoseUnit.AMPOULE
 	MedicationForm.SYRUP -> DoseUnit.ML
 	MedicationForm.POWDER -> DoseUnit.SACHET
-	MedicationForm.OINTMENT, MedicationForm.CREAM, MedicationForm.GEL -> DoseUnit.APPLICATION
+	MedicationForm.OINTMENT, MedicationForm.CREAM, MedicationForm.GEL, MedicationForm.SHAMPOO -> DoseUnit.APPLICATION
 	MedicationForm.SERUM -> DoseUnit.DROP
 	MedicationForm.LOZENGE, MedicationForm.SUPPOSITORY -> DoseUnit.PIECE
 	MedicationForm.SPRAY, MedicationForm.INHALER -> DoseUnit.PUFF
@@ -87,10 +92,8 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 	val scope = rememberCoroutineScope()
 	var name by remember { mutableStateOf(existing?.name.orEmpty()) }
 	var form by remember { mutableStateOf(existing?.form ?: MedicationForm.TABLET) }
-	var strength by remember { mutableStateOf(existing?.strength.orEmpty()) }
-	var unit by remember { mutableStateOf(existing?.unit ?: DoseUnit.TABLET) }
-	// Единицу подбираем по форме, пока её не выбрали руками (у существующего препарата она уже выбрана)
-	var unitChosen by remember { mutableStateOf(existing != null) }
+	// Единица приёма следует за формой (табл., капс., применение…); у существующего препарата без смены формы остаётся прежней
+	val unit = if (existing != null && form == existing.form) existing.unit else defaultUnit(form)
 	var note by remember { mutableStateOf(existing?.note.orEmpty()) }
 	var expiryOn by remember { mutableStateOf(existing?.expiryDate != null) }
 	var expiry by remember { mutableStateOf(existing?.expiryDate ?: LocalDate.now().plusYears(1)) }
@@ -100,6 +103,10 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 	var notify by remember { mutableStateOf(existing?.lowStockNotify ?: false) }
 	var threshold by remember { mutableStateOf(formatAmount(existing?.lowStockThreshold)) }
 	var attempted by remember { mutableStateOf(false) }
+	// «Дополнительно» раскрыто сразу, если там уже что-то заполнено
+	var advanced by remember {
+		mutableStateOf(existing != null && (existing.stockAmount != null || existing.expiryDate != null || existing.note.isNotBlank()))
+	}
 	val nameFocus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { if (existing == null) nameFocus.requestFocus() }
 
@@ -124,7 +131,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 		id = id,
 		name = name.trim(),
 		form = form,
-		strength = strength.trim(),
+		strength = existing?.strength.orEmpty(),
 		unit = unit,
 		note = note.trim(),
 		stockAmount = stockValue.takeIf { trackStock },
@@ -153,8 +160,29 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 			onDismiss()
 		},
 		onSave = { save(withSchedule = false) },
-		dirty = rememberDirty(name, form, strength, unit, note, expiryOn, expiry, imagePath, trackStock, stock, notify, threshold),
+		dirty = rememberDirty(name, form, note, expiryOn, expiry, imagePath, trackStock, stock, notify, threshold),
 	) {
+		// Картинка препарата по центру: касание выбирает своё изображение, корзина справа сверху удаляет его
+		Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+			Box {
+				MedicationIcon(
+					Medication(id = id, name = name, form = form, imagePath = imagePath),
+					Modifier.clickable(onClickLabel = stringResource(R.string.med_photo_pick)) { picture.launch("image/*") },
+					size = 112.dp,
+				)
+				if (imagePath != null) {
+					CornerTrash(
+						description = stringResource(R.string.med_photo_remove),
+						onClick = {
+							val old = imagePath
+							imagePath = null
+							if (old != existing?.imagePath) scope.launch { removeImage(old) }
+						},
+						modifier = Modifier.align(Alignment.TopEnd),
+					)
+				}
+			}
+		}
 		OutlinedTextField(
 			value = name,
 			onValueChange = { name = it },
@@ -170,98 +198,69 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 				MedicationForm.entries.forEach { option ->
 					FilterChip(
 						selected = option == form,
-						onClick = {
-							form = option
-							if (!unitChosen) unit = defaultUnit(option)
-						},
+						onClick = { form = option },
 						label = { Text(stringResource(formLabel(option))) },
 						leadingIcon = { MedicationFormIcon(option, size = FilterChipDefaults.IconSize) },
 					)
 				}
 			}
-			OutlinedTextField(
-				value = strength,
-				onValueChange = { strength = it },
-				singleLine = true,
-				label = { Text(stringResource(R.string.medication_strength)) },
-				placeholder = { Text(stringResource(R.string.medication_strength_hint)) },
-				modifier = Modifier.fillMaxWidth(),
-			)
 		}
-		FormSection(stringResource(R.string.medication_unit)) {
-			ChipRow {
-				DoseUnit.entries.forEach { option ->
-					FilterChip(
-						selected = option == unit,
-						onClick = { unit = option; unitChosen = true },
-						label = { Text(stringResource(doseUnitRes(option))) },
+		TextButton(shapes = ButtonDefaults.shapes(), onClick = { advanced = !advanced }, modifier = Modifier.fillMaxWidth()) {
+			Text(stringResource(R.string.med_page_note), modifier = Modifier.weight(1f))
+			Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+		}
+		AnimatedVisibility(visible = advanced) {
+			Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+				FormSection(stringResource(R.string.med_page_stock)) {
+					SwitchLine(
+						title = stringResource(R.string.med_track_stock),
+						supporting = stringResource(R.string.med_track_stock_hint),
+						checked = trackStock,
+						onCheckedChange = { trackStock = it },
 					)
-				}
-			}
-		}
-		FormSection(stringResource(R.string.med_page_stock)) {
-			SwitchLine(
-				title = stringResource(R.string.med_track_stock),
-				supporting = stringResource(R.string.med_track_stock_hint),
-				checked = trackStock,
-				onCheckedChange = { trackStock = it },
-			)
-			if (trackStock) {
-				val unitLabel = stringResource(doseUnitRes(unit))
-				OutlinedTextField(
-					value = stock,
-					onValueChange = { stock = it },
-					singleLine = true,
-					label = { Text(stringResource(R.string.medication_stock)) },
-					suffix = { Text(unitLabel) },
-					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-					isError = attempted && !stockOk,
-					supportingText = if (attempted && !stockOk) ({ Text(stringResource(R.string.error_amount)) }) else null,
-					modifier = Modifier.fillMaxWidth(),
-				)
-				SwitchLine(title = stringResource(R.string.medication_low_notify), checked = notify, onCheckedChange = { notify = it })
-				if (notify) {
-					OutlinedTextField(
-						value = threshold,
-						onValueChange = { threshold = it },
-						singleLine = true,
-						label = { Text(stringResource(R.string.medication_threshold)) },
-						suffix = { Text(unitLabel) },
-						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-						isError = attempted && !thresholdOk,
-						supportingText = if (attempted && !thresholdOk) ({ Text(stringResource(R.string.error_amount)) }) else null,
-						modifier = Modifier.fillMaxWidth(),
-					)
-				}
-			}
-		}
-		FormSection(stringResource(R.string.med_page_note)) {
-			SwitchLine(title = stringResource(R.string.med_expiry_enable), checked = expiryOn, onCheckedChange = { expiryOn = it })
-			if (expiryOn) {
-				DateField(stringResource(R.string.med_expiry), expiry, onChange = { expiry = it }, modifier = Modifier.fillMaxWidth())
-			}
-			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-				MedicationIcon(Medication(id = id, name = name, form = form, imagePath = imagePath), size = 56.dp)
-				OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { picture.launch("image/*") }) {
-					Text(stringResource(R.string.med_photo_pick))
-				}
-				if (imagePath != null) {
-					TextButton(shapes = ButtonDefaults.shapes(), onClick = {
-						val old = imagePath
-						imagePath = null
-						if (old != existing?.imagePath) scope.launch { removeImage(old) }
-					}) {
-						Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.med_photo_remove), modifier = Modifier.size(20.dp))
+					if (trackStock) {
+						val unitLabel = stringResource(doseUnitRes(unit))
+						OutlinedTextField(
+							value = stock,
+							onValueChange = { stock = it },
+							singleLine = true,
+							label = { Text(stringResource(R.string.medication_stock)) },
+							suffix = { Text(unitLabel) },
+							keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+							isError = attempted && !stockOk,
+							supportingText = if (attempted && !stockOk) ({ Text(stringResource(R.string.error_amount)) }) else null,
+							modifier = Modifier.fillMaxWidth(),
+						)
+						SwitchLine(title = stringResource(R.string.medication_low_notify), checked = notify, onCheckedChange = { notify = it })
+						if (notify) {
+							OutlinedTextField(
+								value = threshold,
+								onValueChange = { threshold = it },
+								singleLine = true,
+								label = { Text(stringResource(R.string.medication_threshold)) },
+								suffix = { Text(unitLabel) },
+								keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+								isError = attempted && !thresholdOk,
+								supportingText = if (attempted && !thresholdOk) ({ Text(stringResource(R.string.error_amount)) }) else null,
+								modifier = Modifier.fillMaxWidth(),
+							)
+						}
 					}
 				}
+				FormSection(stringResource(R.string.med_expiry)) {
+					SwitchLine(title = stringResource(R.string.med_expiry_enable), checked = expiryOn, onCheckedChange = { expiryOn = it })
+					if (expiryOn) {
+						DateField(stringResource(R.string.med_expiry), expiry, onChange = { expiry = it }, modifier = Modifier.fillMaxWidth())
+					}
+				}
+				OutlinedTextField(
+					value = note,
+					onValueChange = { note = it },
+					label = { Text(stringResource(R.string.note)) },
+					keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+					modifier = Modifier.fillMaxWidth(),
+				)
 			}
-			OutlinedTextField(
-				value = note,
-				onValueChange = { note = it },
-				label = { Text(stringResource(R.string.note)) },
-				keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-				modifier = Modifier.fillMaxWidth(),
-			)
 		}
 		if (existing == null) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { save(withSchedule = true) }, modifier = Modifier.fillMaxWidth()) {

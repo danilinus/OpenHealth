@@ -6,6 +6,18 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.ui.common.ActionIcons
+import com.example.openhealth.ui.common.FormScreen
+import com.example.openhealth.ui.common.rememberDirty
+import java.util.UUID
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -107,58 +119,82 @@ fun MeasurementPickerSheet(
 }
 
 /**
- * Карточка измерения на вкладке «Лечение»: значок, название и график напоминаний. Касание — правка, удержание — меню.
- * Встроенное измерение можно только убрать из списка, своё — удалить вместе с записями.
+ * Карточка измерения на вкладке «Лечение»: значок, название и графики измерений, как у препарата. Касание графика —
+ * правка, удержание — меню. Встроенное измерение можно только убрать из «Лечения» (записи остаются), своё — удалить.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MeasurementCard(
 	type: RecordType,
-	onEdit: () -> Unit,
-	onHide: () -> Unit,
+	schedules: List<MeasurementSchedule>,
+	onEditType: (() -> Unit)?,
+	onAddSchedule: () -> Unit,
+	onEditSchedule: (MeasurementSchedule) -> Unit,
+	onDeleteSchedule: (MeasurementSchedule) -> Unit,
+	onRemove: () -> Unit,
 	onDelete: () -> Unit,
 	modifier: Modifier = Modifier,
 ) {
+	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	var confirmDelete by remember { mutableStateOf(false) }
 	val own = type.builtinKey == null
-	Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
-		Row(
-			Modifier
-				.fillMaxWidth()
-				.combinedClickable(
-					onClick = onEdit,
-					onLongClick = { haptics.longPress(); menu = true },
-					onLongClickLabel = stringResource(R.string.actions),
-				)
-				.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
-			verticalAlignment = Alignment.CenterVertically,
-			horizontalArrangement = Arrangement.spacedBy(14.dp),
-		) {
-			ItemIcon(recordIcon(type))
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-				Text(
-					measurementScheduleText(type),
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
+	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+		Column {
+			Row(
+				Modifier
+					.fillMaxWidth()
+					.combinedClickable(
+						onClick = { if (onEditType != null) onEditType() else onAddSchedule() },
+						onLongClick = { haptics.longPress(); menu = true },
+						onLongClickLabel = stringResource(R.string.actions),
+					)
+					.padding(start = 16.dp, top = 16.dp, bottom = 12.dp, end = 4.dp),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(14.dp),
+			) {
+				ItemIcon(recordIcon(type))
+				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+					Text(type.name, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+					Text(
+						fieldsSummary(type.fields),
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.onSurfaceVariant,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+					)
+				}
+				RowActions(
+					groups = listOfNotNull(
+						listOfNotNull(
+							onEditType?.let { MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = it) },
+							MenuAction(stringResource(R.string.schedule_add), ActionIcons.schedule, onClick = onAddSchedule),
+						),
+						if (own) {
+							listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { confirmDelete = true })
+						} else {
+							listOf(MenuAction(stringResource(R.string.measurement_hide), Icons.Default.VisibilityOff, onClick = onRemove))
+						},
+					),
+					open = menu,
+					onOpenChange = { menu = it },
 				)
 			}
-			RowActions(
-				groups = listOf(
-					listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
-					if (own) {
-						listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { confirmDelete = true })
-					} else {
-						listOf(MenuAction(stringResource(R.string.measurement_hide), Icons.Default.VisibilityOff, onClick = onHide))
-					},
-				),
-				open = menu,
-				onOpenChange = { menu = it },
-			)
+			HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+			schedules.forEach { schedule ->
+				ScheduleLine(
+					schedule = schedule.asSchedule(),
+					showDose = false,
+					onEdit = { onEditSchedule(schedule) },
+					onDelete = { onDeleteSchedule(schedule) },
+				)
+			}
+			TextButton(onClick = onAddSchedule, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)) {
+				Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
+				Spacer(Modifier.width(8.dp))
+				Text(stringResource(R.string.schedule_add))
+			}
 		}
 	}
 	if (confirmDelete) {
@@ -172,15 +208,51 @@ fun MeasurementCard(
 	}
 }
 
-/** График измерения словами: «Каждый день в 09:00», «Каждые 3 дн. в 09:00» или «Без напоминаний». */
+/** Форма графика измерения: те же время, период и даты, что у графика приёма, но для вида записи [type]. */
 @Composable
-internal fun measurementScheduleText(type: RecordType): String {
-	val reminder = type.reminder
-	if (!reminder.enabled) return stringResource(R.string.measurement_no_reminders)
-	val time = formatTime(reminder.time)
-	return if (reminder.intervalDays == 1) {
-		stringResource(R.string.measurement_every_day, time)
-	} else {
-		stringResource(R.string.measurement_every_n, reminder.intervalDays, time)
+fun MeasurementScheduleSheet(
+	existing: MeasurementSchedule?,
+	type: RecordType,
+	onDismiss: () -> Unit,
+	onSave: (MeasurementSchedule) -> Unit,
+) {
+	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
+	val pattern = rememberPatternState(existing)
+	var attempted by remember { mutableStateOf(false) }
+	FormScreen(
+		title = stringResource(if (existing == null) R.string.measurement_schedule_new else R.string.measurement_schedule_edit),
+		onDismiss = onDismiss,
+		onSave = {
+			if (!pattern.valid) {
+				attempted = true
+			} else {
+				onSave(
+					MeasurementSchedule(
+						id = id,
+						typeId = type.id,
+						times = pattern.times.distinct().sorted(),
+						periodType = pattern.periodType,
+						periodN = pattern.everyOrNull(),
+						weekdayMask = pattern.weekdaysOrNull(),
+						takeDays = pattern.takeOrNull(),
+						pauseDays = pattern.pauseOrNull(),
+						startDate = pattern.startDate,
+						endDate = pattern.end,
+						remindersEnabled = pattern.reminders,
+						note = existing?.note.orEmpty(),
+						createdAt = existing?.createdAt ?: 0,
+					),
+				)
+			}
+		},
+		dirty = rememberDirty(*pattern.dirtyValues()),
+	) {
+		Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+			Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+				ItemIcon(recordIcon(type))
+				Text(type.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
+			}
+		}
+		SchedulePatternFields(pattern, attempted)
 	}
 }

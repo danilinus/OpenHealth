@@ -13,6 +13,10 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseUnit
+import com.example.openhealth.domain.PeriodType
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 /** Все запросы к базе профиля. Удаление мягкое: строки помечаются deleted = 1, выборки их не отдают. */
@@ -39,12 +43,15 @@ interface HealthDao {
 	@Query("UPDATE schedules SET deleted = 1, updatedAt = :now WHERE medicationId = :medicationId AND deleted = 0")
 	suspend fun markSchedulesDeletedFor(medicationId: String, now: Long)
 
-	/** Момент события — запланированный, а если его нет (ручная запись), то момент отметки. */
+	/**
+	 * События дня: запланированные ищутся по локальному времени слота ([fromLocal]..[toLocal], см. [DoseEventEntity.plannedLocal]),
+	 * ручные (без плана) — по моменту отметки ([from]..[to], epoch millis). Так смена часового пояса не теряет отметки.
+	 */
 	@Query(
-		"SELECT * FROM dose_events WHERE deleted = 0 AND COALESCE(plannedAt, takenAt) >= :from AND COALESCE(plannedAt, takenAt) < :to " +
-			"ORDER BY COALESCE(plannedAt, takenAt)",
+		"SELECT * FROM dose_events WHERE deleted = 0 AND ((plannedLocal IS NOT NULL AND plannedLocal >= :fromLocal AND plannedLocal < :toLocal) " +
+			"OR (plannedLocal IS NULL AND takenAt >= :from AND takenAt < :to)) ORDER BY COALESCE(plannedLocal, takenAt)",
 	)
-	fun observeDoseEvents(from: Long, to: Long): Flow<List<DoseEventEntity>>
+	fun observeDoseEvents(fromLocal: Long, toLocal: Long, from: Long, to: Long): Flow<List<DoseEventEntity>>
 
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsertDoseEvent(item: DoseEventEntity)
@@ -83,12 +90,37 @@ interface HealthDao {
 	suspend fun upsertSetting(item: SettingEntity)
 
 	/** Приёмы по графикам с плановым моментом в диапазоне (для статуса уже запланированных приёмов). */
-	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId IS NOT NULL AND plannedAt >= :from AND plannedAt < :to")
-	suspend fun plannedDosesBetween(from: Long, to: Long): List<DoseEventEntity>
+	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId IS NOT NULL AND plannedLocal >= :fromLocal AND plannedLocal < :toLocal")
+	suspend fun plannedDosesBetween(fromLocal: Long, toLocal: Long): List<DoseEventEntity>
 
-	/** Запись приёма по графику и плановому моменту; `null`, если её ещё нет. */
-	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId = :scheduleId AND plannedAt = :plannedAt LIMIT 1")
-	suspend fun doseFor(scheduleId: String, plannedAt: Long): DoseEventEntity?
+	/** Запись приёма по графику и локальному времени слота ([plannedLocal]); `null`, если её ещё нет. */
+	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId = :scheduleId AND plannedLocal = :plannedLocal LIMIT 1")
+	suspend fun doseFor(scheduleId: String, plannedLocal: Long): DoseEventEntity?
+
+	@Query("SELECT * FROM measurement_schedules WHERE deleted = 0 AND (:typeId IS NULL OR typeId = :typeId) ORDER BY startDate, id")
+	fun observeMeasurementSchedules(typeId: String?): Flow<List<MeasurementScheduleEntity>>
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertMeasurementSchedule(item: MeasurementScheduleEntity)
+
+	@Query("UPDATE measurement_schedules SET deleted = 1, updatedAt = :now WHERE id = :id")
+	suspend fun markMeasurementScheduleDeleted(id: String, now: Long)
+
+	@Query("UPDATE measurement_schedules SET deleted = 1, updatedAt = :now WHERE typeId = :typeId AND deleted = 0")
+	suspend fun markMeasurementSchedulesDeletedFor(typeId: String, now: Long)
+
+	@Query("SELECT * FROM symptom_entries WHERE deleted = 0 AND day >= :from AND day <= :to ORDER BY day, key")
+	fun observeSymptoms(from: Long, to: Long): Flow<List<SymptomEntryEntity>>
+
+	/** Запись о симптоме за день, в том числе удалённая: её можно вернуть, не плодя дубликаты. */
+	@Query("SELECT * FROM symptom_entries WHERE day = :day AND `key` = :key LIMIT 1")
+	suspend fun findSymptom(day: Long, key: String): SymptomEntryEntity?
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertSymptom(item: SymptomEntryEntity)
+
+	@Query("SELECT * FROM settings WHERE key = :key")
+	suspend fun settingNow(key: String): SettingEntity?
 
 	@Query("SELECT * FROM lab_panels WHERE deleted = 0 ORDER BY date DESC, name")
 	fun observeLabPanels(): Flow<List<LabPanelEntity>>
@@ -130,6 +162,7 @@ interface HealthDao {
 	suspend fun deleteRecordTypeWithRecords(id: String, now: Long) {
 		markRecordTypeDeleted(id, now)
 		markRecordsDeletedFor(id, now)
+		markMeasurementSchedulesDeletedFor(id, now)
 	}
 }
 
@@ -142,9 +175,9 @@ interface HealthDao {
 	entities = [
 		MedicationEntity::class, ScheduleEntity::class, DoseEventEntity::class,
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
-		LabPanelEntity::class, LabValueEntity::class,
+		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 	],
-	version = 4,
+	version = 5,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -220,7 +253,74 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/**
+		 * 4→5: локальное время слота приёма (не зависит от часового пояса), графики измерений вместо напоминаний видов записей
+		 * и симптомы. Напоминания видов (раз в N дней) переносятся в графики измерений.
+		 */
+		val MIGRATION_4_5 = object : Migration(4, 5) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE dose_events ADD COLUMN plannedLocal INTEGER")
+				// Прежние моменты записаны в поясе устройства; переводим каждый в локальное время слота по правилам этого пояса
+				val zone = ZoneId.systemDefault()
+				val slots = ArrayList<Pair<String, Long>>()
+				connection.prepare("SELECT id, plannedAt FROM dose_events WHERE plannedAt IS NOT NULL").use { st ->
+					while (st.step()) slots += st.getText(0) to st.getLong(1)
+				}
+				for ((id, plannedAt) in slots) {
+					connection.prepare("UPDATE dose_events SET plannedLocal = ? WHERE id = ?").use { st ->
+						st.bindLong(1, millisToLocal(plannedAt, zone))
+						st.bindText(2, id)
+						st.step()
+					}
+				}
+
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `measurement_schedules` (`id` TEXT NOT NULL, `typeId` TEXT NOT NULL, `times` TEXT NOT NULL, " +
+						"`periodType` TEXT NOT NULL, `periodN` INTEGER, `weekdayMask` INTEGER, `takeDays` INTEGER, `pauseDays` INTEGER, " +
+						"`startDate` INTEGER NOT NULL, `endDate` INTEGER, `remindersEnabled` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+						"`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+				)
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_measurement_schedules_typeId` ON `measurement_schedules` (`typeId`)")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_measurement_schedules_deleted` ON `measurement_schedules` (`deleted`)")
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `symptom_entries` (`id` TEXT NOT NULL, `day` INTEGER NOT NULL, `key` TEXT NOT NULL, " +
+						"`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+				)
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_symptom_entries_day` ON `symptom_entries` (`day`)")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_symptom_entries_deleted` ON `symptom_entries` (`deleted`)")
+
+				// Напоминание вида «раз в N дней в HH:mm» → график измерения с тем же периодом; начало — дата активации вида
+				val reminders = ArrayList<List<Any?>>()
+				connection.prepare(
+					"SELECT id, reminderIntervalDays, reminderTime, activatedAt, createdAt FROM record_types WHERE deleted = 0 AND reminderEnabled = 1",
+				).use { st ->
+					while (st.step()) {
+						reminders += listOf(st.getText(0), st.getLong(1), st.getText(2), if (st.isNull(3)) null else st.getLong(3), st.getLong(4))
+					}
+				}
+				val now = System.currentTimeMillis()
+				for (r in reminders) {
+					val interval = (r[1] as Long).coerceAtLeast(1)
+					val start = ((r[3] as Long?) ?: (r[4] as Long)).let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toEpochDay() }
+					connection.prepare(
+						"INSERT INTO measurement_schedules (id, typeId, times, periodType, periodN, weekdayMask, takeDays, pauseDays, startDate, endDate, " +
+							"remindersEnabled, note, createdAt, updatedAt, deleted) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, ?, NULL, 1, '', ?, ?, 0)",
+					).use { st ->
+						st.bindText(1, UUID.randomUUID().toString())
+						st.bindText(2, r[0] as String)
+						st.bindText(3, "[\"${r[2]}\"]")
+						st.bindText(4, if (interval == 1L) PeriodType.DAILY.name else PeriodType.EVERY_N_DAYS.name)
+						if (interval == 1L) st.bindNull(5) else st.bindLong(5, interval)
+						st.bindLong(6, start)
+						st.bindLong(7, now)
+						st.bindLong(8, now)
+						st.step()
+					}
+				}
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 	}
 }

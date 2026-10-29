@@ -50,6 +50,12 @@ class MainActivity : ComponentActivity() {
 		)
 	}
 
+	override fun onStart() {
+		super.onStart()
+		// Вернулись в приложение: уведомления и будильники сверяются с дневником (смахнутое или потерянное вернётся)
+		app.reminders.rescheduleAll()
+	}
+
 	override fun onNewIntent(intent: Intent) {
 		super.onNewIntent(intent)
 		handleDeepLink(intent)

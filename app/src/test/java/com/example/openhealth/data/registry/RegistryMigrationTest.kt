@@ -6,9 +6,35 @@ import com.example.openhealth.data.SchemaTestUtil
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Миграция 1→2 реестра профилей на настоящем SQLite. */
+/** Миграции реестра профилей на настоящем SQLite. */
 class RegistryMigrationTest {
 	private val schemaName = "com.example.openhealth.data.registry.RegistryDatabase"
+
+	@Test
+	fun migrate2to3AddsSexAndKeepsProfiles() {
+		val conn = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(conn, schemaName, 2)
+			conn.execSQL("INSERT INTO profiles (id, name, storageMode, serverUrl, createdAt, updatedAt, deleted, avatarPath, lastOpenedAt) VALUES ('p1', 'Мама', 'LOCAL', NULL, 10, 10, 0, NULL, NULL)")
+
+			RegistryDatabase.MIGRATION_2_3.migrate(conn)
+
+			conn.prepare("SELECT name, sex FROM profiles WHERE id = 'p1'").use { st ->
+				assertEquals(true, st.step())
+				assertEquals("Мама", st.getText(0))
+				assertEquals("UNSPECIFIED", st.getText(1))
+			}
+			val expected = BundledSQLiteDriver().open(":memory:")
+			try {
+				SchemaTestUtil.createSchema(expected, schemaName, 3)
+				assertEquals(SchemaTestUtil.columns(expected, "profiles"), SchemaTestUtil.columns(conn, "profiles"))
+			} finally {
+				expected.close()
+			}
+		} finally {
+			conn.close()
+		}
+	}
 
 	@Test
 	fun migrate1to2AddsAvatarAndLastOpenedAndKeepsProfiles() {

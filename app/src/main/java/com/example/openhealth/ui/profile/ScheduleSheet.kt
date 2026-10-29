@@ -85,53 +85,31 @@ fun ScheduleSheet(
 	val unitOptions = medication?.let { DoseUnitOptions.options(it.form, it.unit) }.orEmpty()
 	val dosageUnit = chosenUnit?.takeIf { it in unitOptions } ?: medication?.unit ?: existing?.dosageUnit ?: DoseUnit.TABLET
 	var pickingUnit by remember { mutableStateOf(false) }
-	var times by remember { mutableStateOf(existing?.times?.sorted() ?: listOf(LocalTime.of(9, 0))) }
-	var editingTime by remember { mutableStateOf<LocalTime?>(null) }
-	var addingTime by remember { mutableStateOf(false) }
 	// «Когда принимать» и заметку форма пока не показывает: у существующего графика они сохраняются как были
 	val timing = existing?.timingNote ?: TimingNote.BY_TIME
 	val note = existing?.note.orEmpty()
 	var pickingMedication by remember { mutableStateOf(false) }
-	var periodType by remember { mutableStateOf(existing?.periodType ?: PeriodType.DAILY) }
-	var everyN by remember { mutableStateOf((existing?.periodN ?: 2).toString()) }
-	var weekdays by remember { mutableIntStateOf(existing?.weekdayMask ?: 0b0011111) }
-	var takeDays by remember { mutableStateOf((existing?.takeDays ?: 21).toString()) }
-	var pauseDays by remember { mutableStateOf((existing?.pauseDays ?: 7).toString()) }
-	var startDate by remember { mutableStateOf(existing?.startDate ?: LocalDate.now()) }
-	var hasEnd by remember { mutableStateOf(existing?.endDate != null) }
-	var endDate by remember { mutableStateOf(existing?.endDate ?: startDate.plusDays(13)) }
-	var reminders by remember { mutableStateOf(existing?.remindersEnabled ?: true) }
+	val pattern = rememberPatternState(existing)
 	var attempted by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
 
 	val dose = parseAmount(dosage)?.takeIf { it.signum() > 0 }
-	val every = everyN.toIntOrNull()?.takeIf { it >= 1 }
-	val take = takeDays.toIntOrNull()?.takeIf { it >= 1 }
-	val pause = pauseDays.toIntOrNull()?.takeIf { it >= 0 }
-	val end = endDate.takeIf { hasEnd }
-	val periodError = when {
-		periodType == PeriodType.EVERY_N_DAYS && every == null -> R.string.error_period_n
-		periodType == PeriodType.WEEKDAYS && weekdays == 0 -> R.string.error_weekdays
-		periodType == PeriodType.CYCLE && (take == null || pause == null) -> R.string.error_cycle
-		else -> null
-	}
-	val endError = end != null && end.isBefore(startDate)
-	val valid = medicationId != null && dose != null && times.isNotEmpty() && periodError == null && !endError
+	val valid = medicationId != null && dose != null && pattern.valid
 
 	fun build(): Schedule = Schedule(
 		id = id,
 		medicationId = medicationId!!,
 		dosage = dose!!,
 		dosageUnit = dosageUnit,
-		times = times.distinct().sorted(),
-		periodType = periodType,
-		periodN = every.takeIf { periodType == PeriodType.EVERY_N_DAYS },
-		weekdayMask = weekdays.takeIf { periodType == PeriodType.WEEKDAYS },
-		takeDays = take.takeIf { periodType == PeriodType.CYCLE },
-		pauseDays = pause.takeIf { periodType == PeriodType.CYCLE },
-		startDate = startDate,
-		endDate = end,
-		remindersEnabled = reminders,
+		times = pattern.times.distinct().sorted(),
+		periodType = pattern.periodType,
+		periodN = pattern.everyOrNull(),
+		weekdayMask = pattern.weekdaysOrNull(),
+		takeDays = pattern.takeOrNull(),
+		pauseDays = pattern.pauseOrNull(),
+		startDate = pattern.startDate,
+		endDate = pattern.end,
+		remindersEnabled = pattern.reminders,
 		timingNote = timing,
 		note = note.trim(),
 		createdAt = existing?.createdAt ?: 0,
@@ -141,7 +119,7 @@ fun ScheduleSheet(
 		title = stringResource(if (existing == null) R.string.schedule_new else R.string.schedule_edit),
 		onDismiss = onDismiss,
 		onSave = { if (valid) onSave(build()) else attempted = true },
-		dirty = rememberDirty(medicationId, dosage, dosageUnit, times, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders),
+		dirty = rememberDirty(medicationId, dosage, dosageUnit, *pattern.dirtyValues()),
 	) {
 		// Выбранный препарат: иконка или картинка и название; при нескольких препаратах касание открывает список
 		if (medications.isEmpty()) {
@@ -214,116 +192,7 @@ fun ScheduleSheet(
 				if (attempted && dose == null) Text(stringResource(R.string.error_dosage), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
 		}
-		FormSection(stringResource(R.string.schedule_times)) {
-			FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				times.forEach { time ->
-					InputChip(
-						selected = true,
-						onClick = { editingTime = time },
-						label = { Text(formatTime(time), style = MaterialTheme.typography.titleMedium) },
-						trailingIcon = {
-							Icon(Icons.Default.Close, contentDescription = null)
-						},
-					)
-				}
-				AssistChip(
-					onClick = { addingTime = true },
-					label = { Text(stringResource(R.string.schedule_time_add)) },
-					leadingIcon = { Icon(ActionIcons.add, contentDescription = null) },
-				)
-			}
-			if (attempted && times.isEmpty()) {
-				Text(stringResource(R.string.error_times), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-			}
-		}
-		FormSection(stringResource(R.string.schedule_period)) {
-			ChipRow {
-				listOf(
-					PeriodType.DAILY to R.string.period_daily,
-					PeriodType.EVERY_N_DAYS to R.string.period_every_n,
-					PeriodType.WEEKDAYS to R.string.period_weekdays,
-					PeriodType.CYCLE to R.string.period_cycle,
-				).forEach { (type, label) ->
-					FilterChip(selected = periodType == type, onClick = { periodType = type }, label = { Text(stringResource(label)) })
-				}
-			}
-			when (periodType) {
-				PeriodType.DAILY -> Unit
-				PeriodType.EVERY_N_DAYS -> OutlinedTextField(
-					value = everyN,
-					onValueChange = { everyN = it.filter(Char::isDigit) },
-					singleLine = true,
-					label = { Text(stringResource(R.string.schedule_every_n)) },
-					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-					modifier = Modifier.fillMaxWidth(),
-				)
-				PeriodType.WEEKDAYS -> {
-					val names = stringArrayResource(R.array.weekdays_short)
-					Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-						names.forEachIndexed { i, name ->
-							val bit = 1 shl i
-							FilterChip(
-								selected = (weekdays and bit) != 0,
-								onClick = { weekdays = weekdays xor bit },
-								label = { Text(name, maxLines = 1, softWrap = false) },
-								modifier = Modifier.weight(1f),
-							)
-						}
-					}
-				}
-				PeriodType.CYCLE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-					OutlinedTextField(
-						value = takeDays,
-						onValueChange = { takeDays = it.filter(Char::isDigit) },
-						singleLine = true,
-						label = { Text(stringResource(R.string.schedule_take_days)) },
-						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-						modifier = Modifier.weight(1f),
-					)
-					OutlinedTextField(
-						value = pauseDays,
-						onValueChange = { pauseDays = it.filter(Char::isDigit) },
-						singleLine = true,
-						label = { Text(stringResource(R.string.schedule_pause_days)) },
-						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-						modifier = Modifier.weight(1f),
-					)
-				}
-			}
-			if (attempted && periodError != null) {
-				Text(stringResource(periodError), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-			}
-		}
-		FormSection(stringResource(R.string.sched_page_dates)) {
-			// Дата окончания появляется справа от даты начала
-			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-				DateField(stringResource(R.string.schedule_start), startDate, onChange = { startDate = it }, modifier = Modifier.weight(1f))
-				if (hasEnd) DateField(stringResource(R.string.schedule_end), endDate, onChange = { endDate = it }, modifier = Modifier.weight(1f))
-			}
-			if (hasEnd && endError) {
-				Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-			}
-			SwitchLine(title = stringResource(R.string.schedule_end_enabled), checked = hasEnd, onCheckedChange = { hasEnd = it })
-			SwitchLine(title = stringResource(R.string.schedule_reminders), checked = reminders, onCheckedChange = { reminders = it })
-		}
-	}
-
-	if (addingTime) {
-		val last = times.maxOrNull()
-		TimeDialog(
-			initial = last?.plusHours(4)?.takeIf { it.isAfter(last) } ?: LocalTime.of(21, 0),
-			onConfirm = { time -> times = (times + time).distinct().sorted(); addingTime = false },
-			onDismiss = { addingTime = false },
-		)
-	}
-	editingTime?.let { old ->
-		// Касание времени — изменить или удалить его
-		TimeDialog(
-			initial = old,
-			onConfirm = { time -> times = (times - old + time).distinct().sorted(); editingTime = null },
-			onDismiss = { editingTime = null },
-			onDelete = { times = times - old; editingTime = null },
-		)
+		SchedulePatternFields(pattern, attempted)
 	}
 }
 

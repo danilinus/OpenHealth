@@ -29,7 +29,6 @@ class BuiltinRecordTypesTest {
 		assertTrue(type.active)
 		assertEquals(42L, type.activatedAt)
 		assertEquals(42L, type.createdAt)
-		assertFalse(type.reminder.enabled)
 	}
 
 	@Test

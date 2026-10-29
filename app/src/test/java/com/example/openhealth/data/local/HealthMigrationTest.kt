@@ -71,8 +71,8 @@ class HealthMigrationTest {
 	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
 	 */
 	@Test
-	fun openingVersion1RunsWholeChainToVersion4() {
-		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+	fun openingVersion1RunsWholeChainToVersion5() {
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,11 +82,11 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(4, version)
+		assertEquals(5, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 4)
+			SchemaTestUtil.createSchema(expected, schemaName, 5)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
@@ -113,6 +113,50 @@ class HealthMigrationTest {
 		try {
 			SchemaTestUtil.createSchema(expected, schemaName, 4)
 			assertEquals(SchemaTestUtil.columns(expected, "dose_events"), SchemaTestUtil.columns(conn, "dose_events"))
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
+	fun migrate4to5KeepsDosesAddsLocalSlotAndMovesRecordReminders() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 4)
+		conn.execSQL(
+			"INSERT INTO dose_events (id, medicationId, scheduleId, plannedAt, takenAt, status, dosage, note, createdAt, updatedAt, deleted, snoozedUntil) " +
+				"VALUES ('d1', 'm1', 's1', 1000000, 1000000, 'TAKEN', '2', '', 1, 1, 0, NULL)",
+		)
+		conn.execSQL(
+			"INSERT INTO dose_events (id, medicationId, scheduleId, plannedAt, takenAt, status, dosage, note, createdAt, updatedAt, deleted, snoozedUntil) " +
+				"VALUES ('d2', 'm1', NULL, NULL, 2000000, 'TAKEN', '1', '', 1, 1, 0, NULL)",
+		)
+		conn.execSQL(
+			"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted, active, activatedAt, reminderEnabled, reminderIntervalDays, reminderTime) " +
+				"VALUES ('t1', 'Вес', 'WEIGHT', 'weight', '[]', 0, 1, 1, 0, 1, 86400000, 1, 3, '07:30')",
+		)
+		conn.execSQL(
+			"INSERT INTO record_types (id, name, builtinKey, iconKey, fields, sortOrder, createdAt, updatedAt, deleted, active, activatedAt, reminderEnabled, reminderIntervalDays, reminderTime) " +
+				"VALUES ('t2', 'Пульс', 'PULSE', 'pulse', '[]', 1, 1, 1, 0, 1, NULL, 0, 1, '09:00')",
+		)
+
+		HealthDatabase.MIGRATION_4_5.migrate(conn)
+
+		// слот приёма получил локальное время, ручная отметка осталась без него
+		assertEquals(listOf(listOf("d1", "TAKEN"), listOf("d2", "TAKEN")), conn.rows("SELECT id, status FROM dose_events ORDER BY id"))
+		assertNull(conn.rows("SELECT plannedLocal FROM dose_events WHERE id = 'd2'").single().single())
+		assertEquals(false, conn.rows("SELECT plannedLocal FROM dose_events WHERE id = 'd1'").single().single() == null)
+		// напоминание «раз в 3 дня в 07:30» стало графиком измерения; выключенное — не создаёт график
+		assertEquals(
+			listOf(listOf("t1", "[\"07:30\"]", "EVERY_N_DAYS", "3", "1")),
+			conn.rows("SELECT typeId, times, periodType, periodN, remindersEnabled FROM measurement_schedules"),
+		)
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 5)
+			for (table in SchemaTestUtil.tables(expected)) {
+				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
+				assertEquals(SchemaTestUtil.indexes(expected, table), SchemaTestUtil.indexes(conn, table), "индексы таблицы $table")
+			}
 		} finally {
 			expected.close()
 		}

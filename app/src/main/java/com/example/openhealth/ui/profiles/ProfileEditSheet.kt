@@ -7,11 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -32,13 +31,14 @@ import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.data.registry.ProfileRegistry
 import com.example.openhealth.domain.Profile
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.ui.common.ConnectedChoice
+import androidx.compose.material3.MaterialTheme
+import com.example.openhealth.ui.common.CornerTrash
 import com.example.openhealth.ui.common.EditSheet
 import com.example.openhealth.ui.common.PickerRow
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatTime
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.TextButton
 import java.time.LocalTime
 import com.example.openhealth.ui.common.ProfileAvatar
 import com.example.openhealth.ui.common.removeImage
@@ -62,6 +62,7 @@ fun ProfileEditSheet(
 	var name by remember { mutableStateOf(profile.name) }
 	var picking by remember { mutableStateOf(false) }
 	var avatar by remember { mutableStateOf(profile.avatarPath) }
+	var sex by remember { mutableStateOf(profile.sex) }
 	val scope = rememberCoroutineScope()
 	val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
 		if (uri != null) {
@@ -85,26 +86,27 @@ fun ProfileEditSheet(
 		dirty = rememberDirty(name),
 	) {
 		Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			ProfileAvatar(name = name.ifBlank { profile.name }, path = avatar, size = 96.dp)
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-				OutlinedButton(onClick = { pick.launch("image/*") }) {
-					Icon(Icons.Default.Photo, contentDescription = null)
-					Text(stringResource(R.string.profile_photo_pick), modifier = Modifier.padding(start = 6.dp))
-				}
+			Box {
+				ProfileAvatar(name = name.ifBlank { profile.name }, path = avatar, size = 96.dp)
 				if (avatar != null) {
-					OutlinedButton(onClick = {
-						scope.launch {
-							val old = avatar
-							registry.setAvatar(profile.id, null)
-							removeImage(old)
-							avatar = null
-							onAvatarChanged(null)
-						}
-					}) {
-						Icon(Icons.Default.Delete, contentDescription = null)
-						Text(stringResource(R.string.profile_photo_remove), modifier = Modifier.padding(start = 6.dp))
-					}
+					CornerTrash(
+						description = stringResource(R.string.profile_photo_remove),
+						onClick = {
+							scope.launch {
+								val old = avatar
+								registry.setAvatar(profile.id, null)
+								removeImage(old)
+								avatar = null
+								onAvatarChanged(null)
+							}
+						},
+						modifier = Modifier.align(Alignment.TopEnd),
+					)
 				}
+			}
+			OutlinedButton(onClick = { pick.launch("image/*") }) {
+				Icon(Icons.Default.Photo, contentDescription = null)
+				Text(stringResource(R.string.profile_photo_pick), modifier = Modifier.padding(start = 6.dp))
 			}
 		}
 		OutlinedTextField(
@@ -114,45 +116,23 @@ fun ProfileEditSheet(
 			label = { Text(stringResource(R.string.name)) },
 			modifier = Modifier.fillMaxWidth(),
 		)
+		Text(stringResource(R.string.sex_label), style = MaterialTheme.typography.labelLarge)
+		ConnectedChoice(
+			options = listOf(
+				Sex.UNSPECIFIED to stringResource(R.string.sex_unspecified),
+				Sex.FEMALE to stringResource(R.string.sex_female),
+				Sex.MALE to stringResource(R.string.sex_male),
+			),
+			selected = sex,
+			// Пол сохраняется сразу: от него зависят доступные симптомы и цикл
+			onSelect = { sex = it; scope.launch { registry.setSex(profile.id, it) } },
+			modifier = Modifier.fillMaxWidth(),
+		)
 		if (nightThreshold != null && onNightThreshold != null) {
 			PickerRow(stringResource(R.string.night_threshold), formatTime(nightThreshold), onClick = { picking = true }, modifier = Modifier.fillMaxWidth())
 		}
 	}
 	if (picking && nightThreshold != null && onNightThreshold != null) {
-		NightThresholdDialog(
-			current = nightThreshold,
-			onPick = { onNightThreshold(it); picking = false },
-			onDismiss = { picking = false },
-		)
+		TimeDialog(initial = nightThreshold, onConfirm = { onNightThreshold(it); picking = false }, onDismiss = { picking = false })
 	}
-}
-
-/** Выбор ночного порога: типовые часы от 03:00 до 08:00 или своё время. */
-@Composable
-private fun NightThresholdDialog(current: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
-	var custom by remember { mutableStateOf(false) }
-	if (custom) {
-		TimeDialog(initial = current, onConfirm = onPick, onDismiss = onDismiss)
-		return
-	}
-	AlertDialog(
-		onDismissRequest = onDismiss,
-		title = { Text(stringResource(R.string.night_threshold)) },
-		text = {
-			Column(Modifier.fillMaxWidth()) {
-				(3..8).forEach { hour ->
-					val time = LocalTime.of(hour, 0)
-					TextButton(
-						onClick = { onPick(time) },
-						modifier = Modifier.fillMaxWidth(),
-						shapes = ButtonDefaults.shapes(),
-					) {
-						Text(formatTime(time) + if (time == current) " ✓" else "")
-					}
-				}
-			}
-		},
-		confirmButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { custom = true }) { Text(stringResource(R.string.night_threshold_custom)) } },
-		dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-	)
 }

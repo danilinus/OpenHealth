@@ -7,7 +7,7 @@ import java.time.LocalTime
 /** Форма препарата: от неё зависит базовая иконка, если картинка не задана. На расчёты не влияет. */
 enum class MedicationForm {
 	TABLET, CAPSULE, DROP, INJECTION, SYRUP, POWDER, OINTMENT, SPRAY, INHALER, PATCH,
-	CREAM, GEL, SERUM, LOZENGE, SUPPOSITORY, OTHER,
+	CREAM, GEL, SERUM, LOZENGE, SUPPOSITORY, SHAMPOO, OTHER,
 }
 
 /**
@@ -141,18 +141,47 @@ data class RecordField(
 )
 
 /**
- * Напоминание о записи вида: каждые [intervalDays] дней в [time]. Отсчёт идёт от последней записи вида
- * или от момента активации (см. [RecordReminders]).
+ * График измерения: те же периоды, что у графика приёма ([Schedule]), но для вида записи [typeId] (вес, давление…).
+ * Запланированные измерения показываются в «Дневнике», пока по ним нет записи.
  */
-data class RecordReminder(
-	val enabled: Boolean = false,
-	val intervalDays: Int = 1,
-	val time: LocalTime = LocalTime.of(9, 0),
+data class MeasurementSchedule(
+	val id: String,
+	val typeId: String,
+	val times: List<LocalTime>,
+	val periodType: PeriodType,
+	val periodN: Int? = null,
+	val weekdayMask: Int? = null,
+	val takeDays: Int? = null,
+	val pauseDays: Int? = null,
+	val startDate: LocalDate,
+	val endDate: LocalDate? = null,
+	val remindersEnabled: Boolean = true,
+	val note: String = "",
+	val createdAt: Long = 0,
+	val updatedAt: Long = 0,
+	val deleted: Boolean = false,
 ) {
-	init {
-		require(intervalDays >= 1) { "Интервал напоминания — не меньше одного дня" }
-	}
+	/** Тот же график как [Schedule] для расчётов периодов и напоминаний: вместо препарата — вид записи. */
+	fun asSchedule(): Schedule = Schedule(
+		id = id, medicationId = typeId, dosage = BigDecimal.ONE, dosageUnit = DoseUnit.PIECE, times = times,
+		periodType = periodType, periodN = periodN, weekdayMask = weekdayMask, takeDays = takeDays, pauseDays = pauseDays,
+		startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, note = note,
+		createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	)
 }
+
+/** Пол профиля: от него зависят доступные симптомы и отслеживание цикла. */
+enum class Sex { UNSPECIFIED, FEMALE, MALE }
+
+/** Симптом, отмеченный на день [day]. [key] — ключ из каталога [Symptoms]; один симптом на день не повторяется. */
+data class SymptomEntry(
+	val id: String,
+	val day: LocalDate,
+	val key: String,
+	val createdAt: Long = 0,
+	val updatedAt: Long = 0,
+	val deleted: Boolean = false,
+)
 
 /**
  * Вид записи (дневника): набор полей. Встроенные виды создаются из шаблона при активации
@@ -167,7 +196,6 @@ data class RecordType(
 	val sortOrder: Int = 0,
 	val active: Boolean = false,
 	val activatedAt: Long? = null,
-	val reminder: RecordReminder = RecordReminder(),
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
@@ -199,6 +227,7 @@ data class Profile(
 	val serverUrl: String? = null,
 	val avatarPath: String? = null,
 	val lastOpenedAt: Long? = null,
+	val sex: Sex = Sex.UNSPECIFIED,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

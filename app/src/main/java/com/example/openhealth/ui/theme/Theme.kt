@@ -20,6 +20,9 @@ import com.example.openhealth.data.AppSettings
 import com.example.openhealth.data.ThemeMode
 
 // Запасная палитра для Android < 12 и для выключенного Monet (изумрудный — «здоровье»).
+/** Смысловой цвет «принято»: не зависит от Monet, чтобы выполненное всегда читалось зелёным. Единственное исключение из токенов темы. */
+val SuccessGreen = Color(0xFF2E9E6B)
+
 private val LightFallback = lightColorScheme(
 	primary = Color(0xFF006C4C),
 	onPrimary = Color(0xFFFFFFFF),

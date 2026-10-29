@@ -11,7 +11,10 @@ import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.ProfileTabs
-import com.example.openhealth.domain.RecordReminders
+import com.example.openhealth.domain.MeasurementPlan
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.MeasurementSlot
+import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordEntry
@@ -90,23 +93,6 @@ class ProfileViewModel(
 	/** Видимые вкладки нижней панели в порядке показа; `null` — ещё читаются. */
 	val visibleTabs: StateFlow<List<ProfileTab>?> = repo.observeVisibleTabs().stateIn(viewModelScope, started, null)
 
-	val allRecords: StateFlow<List<RecordEntry>?> = repo.observeRecords().stateIn(viewModelScope, started, null)
-
-	/** Виды, по которым сегодня пора сделать запись (напоминание о записи вида). */
-	val dueRecordTypes: StateFlow<List<RecordType>?> = combine(activeRecordTypes, allRecords, now) { types, records, time ->
-		if (types == null || records == null) null else types.filter { isDueToday(it, records, time.toLocalDate()) }
-	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
-
-	private fun isDueToday(type: RecordType, records: List<RecordEntry>, today: LocalDate): Boolean {
-		if (type.reminder.enabled.not()) return false
-		val last = records.filter { it.typeId == type.id }.maxOfOrNull { it.recordedAt }
-		val anchor = RecordReminders.anchor(last, type.activatedAt) ?: return false
-		// ближайшее напоминание после начала сегодняшнего дня: если оно сегодня — вид «должен» запись
-		val beforeToday = today.atStartOfDay().minusSeconds(1)
-		val next = RecordReminders.next(type, anchor.toLocalDateTime(zone), beforeToday) ?: return false
-		return next.toLocalDate() == today
-	}
-
 	fun saveVisibleTabs(tabs: List<ProfileTab>) = viewModelScope.launch {
 		repo.saveVisibleTabs(ProfileTabs.validate(tabs))
 	}
@@ -144,6 +130,31 @@ class ProfileViewModel(
 		}
 		.stateIn(viewModelScope, started, null)
 
+	/** Графики измерений (вес, давление…): они показываются на «Лечении», а плановые измерения — в «Дневнике». */
+	val measurementSchedules: StateFlow<List<MeasurementSchedule>?> = repo.observeMeasurementSchedules().stateIn(viewModelScope, started, null)
+
+	/** Плановые измерения выбранного дня: измерение закрыто, когда по виду есть запись (записи считаются по порядку). */
+	val measurementSlots: StateFlow<List<MeasurementSlot>?> = combine(measurementSchedules, activeRecordTypes, dayRecords, selectedDay) { schedules, types, records, day ->
+		if (schedules == null || types == null || records == null || day == null) {
+			null
+		} else {
+			val active = types.map { it.id }.toSet()
+			MeasurementPlan.slots(day, schedules.filter { it.typeId in active }, records.groupingBy { it.typeId }.eachCount())
+		}
+	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
+
+	/** Симптомы выбранного дня. */
+	@OptIn(ExperimentalCoroutinesApi::class)
+	val daySymptoms: StateFlow<List<SymptomEntry>?> = selectedDay
+		.flatMapLatest { day -> if (day == null) flowOf(null) else repo.observeSymptoms(day, day) }
+		.stateIn(viewModelScope, started, null)
+
+	/** Симптомы за последний год: частые симптомы и дни месячных. */
+	@OptIn(ExperimentalCoroutinesApi::class)
+	val symptomHistory: StateFlow<List<SymptomEntry>> = today
+		.flatMapLatest { day -> if (day == null) flowOf(emptyList()) else repo.observeSymptoms(day.minusDays(SYMPTOM_HISTORY_DAYS), day) }
+		.stateIn(viewModelScope, started, emptyList())
+
 	/** Плановые приёмы выбранного дня с отметками. Вычисления — на Default. */
 	val plan: StateFlow<List<PlannedDose>?> = combine(medications, schedules, dayEvents, selectedDay) { meds, scheds, events, day ->
 		if (meds == null || scheds == null || events == null || day == null) {
@@ -154,6 +165,66 @@ class ProfileViewModel(
 	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
 
 	fun newId(): String = UUID.randomUUID().toString()
+
+	fun saveMeasurementSchedule(schedule: MeasurementSchedule) = viewModelScope.launch {
+		val now = now()
+		repo.saveMeasurementSchedule(schedule.copy(createdAt = created(schedule.createdAt, now), updatedAt = now))
+		onSchedulesChanged()
+	}
+
+	fun deleteMeasurementSchedule(schedule: MeasurementSchedule) = viewModelScope.launch {
+		repo.deleteMeasurementSchedule(schedule.id)
+		onSchedulesChanged()
+	}
+
+	fun restoreMeasurementSchedule(schedule: MeasurementSchedule) = viewModelScope.launch {
+		repo.saveMeasurementSchedule(schedule.copy(deleted = false, updatedAt = now()))
+		onSchedulesChanged()
+	}
+
+	/** Убирает измерение из «Лечения»: графики удаляются, вид и записи остаются. */
+	fun removeMeasurement(typeId: String) = viewModelScope.launch {
+		repo.deleteMeasurementSchedulesFor(typeId)
+		onSchedulesChanged()
+	}
+
+	/** Приводит симптомы дня [day] к набору [keys]: недостающие добавляются, лишние снимаются. */
+	fun saveSymptoms(day: LocalDate, keys: Set<String>) = viewModelScope.launch {
+		val current = repo.observeSymptoms(day, day).first().map { it.key }.toSet()
+		(keys - current).forEach { repo.setSymptom(day, it, true) }
+		(current - keys).forEach { repo.setSymptom(day, it, false) }
+	}
+
+	/**
+	 * Быстрая отметка прошлых дней: все приёмы препарата [medicationId] за [day] становятся принятыми (в плановое время)
+	 * или, при [taken] = false, снимаются. Остаток пересчитывается так же, как при обычной отметке.
+	 */
+	fun setDayTaken(medicationId: String, day: LocalDate, taken: Boolean) = viewModelScope.launch {
+		dosesOf(medicationId, day).forEach { applyTaken(it, taken) }
+	}
+
+	/** То же для одного приёма дня: график [scheduleId] и плановое время [moment]. */
+	fun setSlotTaken(medicationId: String, scheduleId: String, moment: LocalDateTime, taken: Boolean) = viewModelScope.launch {
+		dosesOf(medicationId, moment.toLocalDate()).firstOrNull { it.schedule.id == scheduleId && it.plannedAt.toLocalDateTime(zone) == moment }
+			?.let { applyTaken(it, taken) }
+	}
+
+	private suspend fun dosesOf(medicationId: String, day: LocalDate): List<PlannedDose> {
+		val medications = repo.observeMedications().first().associateBy { it.id }
+		val schedules = repo.observeSchedules(medicationId).first()
+		val events = repo.observeDoseEvents(day.startOfDayMillis(zone), day.plusDays(1).startOfDayMillis(zone)).first()
+		return DoseLogic.plan(day, schedules, medications, events, zone)
+	}
+
+	private suspend fun applyTaken(dose: PlannedDose, taken: Boolean) {
+		val previous = dose.event
+		val now = now()
+		when {
+			taken && previous?.status != DoseStatus.TAKEN ->
+				saveDose(previous, DoseActions.take(previous, doseKey(dose), minOf(dose.plannedAt, now), previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, newId()))
+			!taken && previous != null -> deleteDose(previous)
+		}
+	}
 
 	fun saveMedication(medication: Medication) = viewModelScope.launch {
 		val now = now()
@@ -306,6 +377,11 @@ class ProfileViewModel(
 	}
 
 	private fun now(): Long = System.currentTimeMillis()
+
+	private companion object {
+		/** За сколько дней назад читаются симптомы для частых симптомов и расчёта цикла. */
+		const val SYMPTOM_HISTORY_DAYS = 400L
+	}
 
 	/** Момент создания: у нового объекта (0) — сейчас, у существующего — прежний. */
 	private fun created(createdAt: Long, now: Long): Long = if (createdAt > 0) createdAt else now

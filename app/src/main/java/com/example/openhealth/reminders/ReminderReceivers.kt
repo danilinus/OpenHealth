@@ -16,6 +16,8 @@ internal object ReminderIntents {
 	const val ACTION_SNOOZE_DUE = "com.example.openhealth.reminders.SNOOZE_DUE"
 	const val ACTION_RECORD_DUE = "com.example.openhealth.reminders.RECORD_DUE"
 	const val ACTION_MISSED_CHECK = "com.example.openhealth.reminders.MISSED_CHECK"
+	const val ACTION_HEARTBEAT = "com.example.openhealth.reminders.HEARTBEAT"
+	const val ACTION_DISMISSED = "com.example.openhealth.reminders.DISMISSED"
 
 	private const val EXTRA_PROFILE = "profileId"
 	private const val EXTRA_SCHEDULE = "scheduleId"
@@ -28,6 +30,10 @@ internal object ReminderIntents {
 	/** Намерение ежедневной проверки порога. Профиль нужен только для различия будильников (по одному на профиль). */
 	fun missedIntent(context: Context, profileId: String): Intent =
 		Intent(context, MissedCheckReceiver::class.java).setAction(ACTION_MISSED_CHECK).putExtra(EXTRA_PROFILE, profileId)
+
+	/** Страховочная сверка уведомлений с дневником. */
+	fun heartbeatIntent(context: Context): Intent =
+		Intent(context, MissedCheckReceiver::class.java).setAction(ACTION_HEARTBEAT)
 
 	/** Намерение напоминания о записи. */
 	fun recordAlarmIntent(context: Context, alarm: ReminderAlarm): Intent =
@@ -70,7 +76,11 @@ class DoseAlarmReceiver : BroadcastReceiver() {
 class MissedCheckReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		val reminders = context.app.reminders
-		reminders.runAsync(goAsync()) { reminders.onMissedCheck() }
+		if (intent.action == ReminderIntents.ACTION_HEARTBEAT) {
+			reminders.runAsync(goAsync()) { reminders.onHeartbeat() }
+		} else {
+			reminders.runAsync(goAsync()) { reminders.onMissedCheck() }
+		}
 	}
 }
 
@@ -90,6 +100,11 @@ class DoseActionReceiver : BroadcastReceiver() {
 		val status = when (intent.action) {
 			ReminderIntents.ACTION_TAKEN -> DoseStatus.TAKEN
 			ReminderIntents.ACTION_SKIPPED -> DoseStatus.SKIPPED
+			ReminderIntents.ACTION_DISMISSED -> {
+				val reminders = context.app.reminders
+				reminders.runAsync(goAsync()) { reminders.onDismissed(alarm) }
+				return
+			}
 			ReminderIntents.ACTION_SNOOZE -> {
 				val reminders = context.app.reminders
 				reminders.runAsync(goAsync()) { reminders.snooze(alarm) }

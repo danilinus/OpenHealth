@@ -13,20 +13,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronLeft
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,17 +45,14 @@ import com.example.openhealth.domain.PeriodOverview
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.ActionIcons
-import com.example.openhealth.ui.common.ConnectedChoice
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EmptyState
 import com.example.openhealth.ui.common.ItemIcon
 import com.example.openhealth.ui.common.LoadingPane
 import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.SectionHeader
-import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.formatShortDate
-import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.ui.common.listPadding
 import com.example.openhealth.ui.common.startOfDayMillis
 import com.example.openhealth.ui.profile.formatRecordValues
@@ -63,58 +62,107 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Длительности периода в днях: неделя, месяц, три месяца. */
-private val PeriodLengths = listOf(7, 30, 90)
+/** Периоды, из которых выбирается свой для каждого препарата и измерения. */
+private val PeriodOptions = listOf(7, 14, 30, 60, 90, 180, 365)
 
-/** Всё для экрана за период: препараты с отметками по дням и ряды записей. */
-private class OverviewData(
-	val medications: List<Pair<Medication, MedicationOverview>>,
-	val records: List<Triple<RecordType, List<FieldSeries>, List<RecordEntry>>>,
+/** Период по умолчанию: приёмы смотрят за неделю, измерения (вес, давление) — за месяц. */
+private const val DEFAULT_MEDICATION_DAYS = 7
+private const val DEFAULT_MEASUREMENT_DAYS = 30
+
+/** Самый длинный период: столько дней данных читается. */
+private const val MAX_DAYS = 365
+
+private class MedicationItem(val medication: Medication, val overview: MedicationOverview, val length: Int)
+
+private class MeasurementItem(
+	val type: RecordType,
+	val length: Int,
+	val overview: MedicationOverview?,
+	val series: List<FieldSeries>,
+	val records: List<RecordEntry>,
+	val fromMillis: Long,
+	val toMillis: Long,
+)
+
+/** Всё для экрана: препараты с отметками по дням и измерения с графиками. */
+private class OverviewData(val medications: List<MedicationItem>, val measurements: List<MeasurementItem>)
+
+private class BaseData(
+	val medications: List<Medication>,
+	val threshold: java.time.LocalTime,
+	val types: List<RecordType>,
+	val periods: Map<String, Int>,
+	val measurementSchedules: List<com.example.openhealth.domain.MeasurementSchedule>,
 )
 
 /**
- * Сводка (вкладка профиля) за выбранный период — 7, 30 или 90 дней, листается назад стрелками.
- * Для каждого препарата — кружки по дням: принято, пропущено, частично. Для каждого вида записей — график
- * числовых полей (вес, давление и пульс, шкалы) или, если чисел нет, число записей и последняя из них.
- * Данные наблюдаются: отметка на «Сегодня» сразу видна здесь.
+ * Сводка (вкладка профиля). У каждого препарата и измерения свой период (7 дней … год), он запоминается в профиле:
+ * лекарства удобно смотреть за неделю, вес и давление — за месяц и дольше. Для препарата — кружки по дням (при нескольких
+ * приёмах в день — «выполнено/всего»), для измерения — то же по графику и график значений. Касание карточки открывает
+ * подробный календарь с быстрой отметкой прошлых дней.
  */
 @Composable
-fun SummaryScreen(repository: HealthRepository, padding: PaddingValues) {
-	var length by rememberSaveable { mutableIntStateOf(PeriodLengths.first()) }
-	var endDay by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
-	val end = LocalDate.ofEpochDay(endDay)
-	val (from, to) = PeriodOverview.range(end, length)
-	val fromMillis = from.startOfDayMillis()
-	val toMillis = to.plusDays(1).startOfDayMillis()
-
-	val flow = remember(repository, from, to) {
-		combine(
+fun SummaryScreen(
+	repository: HealthRepository,
+	padding: PaddingValues,
+	onOpenMedication: (Medication) -> Unit = {},
+	onOpenMeasurement: (RecordType) -> Unit = {},
+) {
+	val scope = rememberCoroutineScope()
+	val today = LocalDate.now()
+	val flow = remember(repository, today) {
+		val fromMillis = today.minusDays(MAX_DAYS - 1L).startOfDayMillis()
+		val toMillis = today.plusDays(1).startOfDayMillis()
+		val base = combine(
 			repository.observeMedications(),
+			repository.observeNightThreshold(),
+			repository.observeRecordTypes(activeOnly = true),
+			repository.observeSummaryPeriods(),
+			repository.observeMeasurementSchedules(),
+		) { meds, threshold, types, periods, schedules -> BaseData(meds, threshold, types, periods, schedules) }
+		val changes = combine(
 			repository.observeSchedules(),
 			repository.observeDoseEvents(fromMillis, toMillis),
-			repository.observeNightThreshold(),
-		) { meds, _, _, threshold -> meds to threshold }
-			.combine(repository.observeRecordTypes(activeOnly = true)) { a, types -> Triple(a.first, a.second, types) }
-			.combine(repository.observeRecords(null, fromMillis, toMillis)) { a, records -> a to records }
-			.mapLatest { (a, records) ->
-				val (meds, threshold, types) = a
-				val doses = repository.plannedDoses(from, to)
-				val byId = meds.associateBy { it.id }
-				val overview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold)
-					.mapNotNull { o -> byId[o.medicationId]?.let { it to o } }
-					.sortedBy { it.first.name.lowercase() }
-				val recordRows = types.mapNotNull { type ->
-					val own = records.filter { it.typeId == type.id }
-					if (own.isEmpty()) null else Triple(type, PeriodOverview.series(type, own), own)
+			repository.observeRecords(null, fromMillis, toMillis),
+		) { _, _, records -> records }
+		base.combine(changes) { b, records -> b to records }
+			.mapLatest { (b, records) ->
+				val now = LocalDateTime.now()
+				val end = LocalDate.now()
+				val doses = repository.plannedDoses(end.minusDays(MAX_DAYS - 1L), end)
+				val byId = b.medications.associateBy { it.id }
+				val medications = byId.values.mapNotNull { medication ->
+					val length = b.periods[medication.id] ?: DEFAULT_MEDICATION_DAYS
+					val (from, to) = PeriodOverview.range(end, length)
+					PeriodOverview.medications(doses.filter { it.medicationId == medication.id }, from, to, now, b.threshold)
+						.firstOrNull()?.let { MedicationItem(medication, it, length) }
+				}.sortedBy { it.medication.name.lowercase() }
+				val measurements = b.types.mapNotNull { type ->
+					val length = b.periods[type.id] ?: DEFAULT_MEASUREMENT_DAYS
+					val (from, to) = PeriodOverview.range(end, length)
+					val fromMs = from.startOfDayMillis()
+					val toMs = to.plusDays(1).startOfDayMillis()
+					val own = records.filter { it.typeId == type.id && it.recordedAt in fromMs until toMs }
+					val schedules = b.measurementSchedules.filter { it.typeId == type.id }
+					if (own.isEmpty() && schedules.isEmpty()) return@mapNotNull null
+					val overview = schedules.takeIf { it.isNotEmpty() }?.let {
+						PeriodOverview.measurement(type.id, it, own.map { r -> java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }, from, to, now, b.threshold)
+					}
+					MeasurementItem(type, length, overview, PeriodOverview.series(type, own), own, fromMs, toMs)
 				}
-				OverviewData(overview, recordRows)
+				OverviewData(medications, measurements)
 			}
 			.flowOn(Dispatchers.Default)
 	}
 	val data by flow.collectAsState(initial = null)
+
+	fun setPeriod(id: String, days: Int) {
+		scope.launch { repository.saveSummaryPeriod(id, days) }
+	}
 
 	ContentWidth {
 		LazyColumn(
@@ -122,26 +170,10 @@ fun SummaryScreen(repository: HealthRepository, padding: PaddingValues) {
 			contentPadding = listPadding(padding, bottomExtra = 24.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
-			item(key = "period") {
-				ConnectedChoice(
-					options = PeriodLengths.map { it to stringResource(R.string.summary_days, it) },
-					selected = length,
-					onSelect = { length = it },
-					modifier = Modifier.fillMaxWidth(),
-				)
-			}
-			item(key = "nav") {
-				val today = LocalDate.now()
-				PeriodNav(
-					label = "${formatShortDate(from)} – ${formatShortDate(to)}",
-					onPrev = { endDay = end.minusDays(length.toLong()).toEpochDay() },
-					onNext = if (end.isBefore(today)) ({ endDay = minOf(end.plusDays(length.toLong()), today).toEpochDay() }) else null,
-				)
-			}
 			val loaded = data
 			when {
 				loaded == null -> item(key = "loading") { LoadingPane(PaddingValues(top = 48.dp)) }
-				loaded.medications.isEmpty() && loaded.records.isEmpty() -> item(key = "empty") {
+				loaded.medications.isEmpty() && loaded.measurements.isEmpty() -> item(key = "empty") {
 					EmptyState(
 						icon = ActionIcons.chart,
 						title = stringResource(R.string.summary_empty_title),
@@ -151,14 +183,14 @@ fun SummaryScreen(repository: HealthRepository, padding: PaddingValues) {
 				else -> {
 					if (loaded.medications.isNotEmpty()) {
 						item(key = "meds-header") { SectionHeader(stringResource(R.string.summary_medications)) }
-						items(loaded.medications, key = { "med-${it.first.id}" }) { (medication, overview) ->
-							MedicationCard(medication, overview, length, Modifier.animateItem())
+						items(loaded.medications, key = { "med-${it.medication.id}" }) { item ->
+							MedicationCard(item, onClick = { onOpenMedication(item.medication) }, onPeriod = { setPeriod(item.medication.id, it) }, modifier = Modifier.animateItem())
 						}
 					}
-					if (loaded.records.isNotEmpty()) {
-						item(key = "records-header") { SectionHeader(stringResource(R.string.section_records)) }
-						items(loaded.records, key = { "rec-${it.first.id}" }) { (type, series, records) ->
-							RecordCard(type, series, records, fromMillis, toMillis, Modifier.animateItem())
+					if (loaded.measurements.isNotEmpty()) {
+						item(key = "records-header") { SectionHeader(stringResource(R.string.measurements_section)) }
+						items(loaded.measurements, key = { "rec-${it.type.id}" }) { item ->
+							MeasurementCard(item, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, modifier = Modifier.animateItem())
 						}
 					}
 				}
@@ -167,76 +199,84 @@ fun SummaryScreen(repository: HealthRepository, padding: PaddingValues) {
 	}
 }
 
-/** Стрелки листают период назад и вперёд (вперёд — не дальше сегодняшнего дня). */
+/** Число колонок сетки дней: чем длиннее период, тем плотнее. */
+private fun columnsFor(length: Int): Int = when {
+	length <= 31 -> 7
+	length <= 90 -> 15
+	else -> 30
+}
+
+/** Кнопка периода карточки: «30 дн.» и список вариантов. */
 @Composable
-private fun PeriodNav(label: String, onPrev: () -> Unit, onNext: (() -> Unit)?) {
-	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-		TooltipIconButton(stringResource(R.string.summary_prev), Icons.Rounded.ChevronLeft, onPrev)
-		Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-			Text(label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1)
+private fun PeriodMenu(length: Int, onChange: (Int) -> Unit) {
+	var open by remember { mutableStateOf(false) }
+	Box {
+		TextButton(onClick = { open = true }) {
+			Text(stringResource(R.string.summary_days, length))
+			Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.summary_period_choose))
 		}
-		TooltipIconButton(stringResource(R.string.summary_next), Icons.Rounded.ChevronRight, { onNext?.invoke() }, enabled = onNext != null)
+		DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+			PeriodOptions.forEach { option ->
+				DropdownMenuItem(text = { Text(stringResource(R.string.summary_days, option)) }, onClick = { open = false; onChange(option) })
+			}
+		}
 	}
 }
 
-/** Карточка препарата: название, «принято N из M» и кружки по дням периода. */
+/** Карточка препарата: название, «принято N из M», период и кружки по дням. */
 @Composable
-private fun MedicationCard(medication: Medication, overview: MedicationOverview, length: Int, modifier: Modifier) {
+private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
-	Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-		Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+	val overview = item.overview
+	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+		Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-				MedicationIcon(medication, size = 40.dp)
+				MedicationIcon(item.medication, size = 40.dp)
 				Column(Modifier.weight(1f)) {
-					Text(medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					Text(item.medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
 					Text(
-						stringResource(R.string.summary_taken_of, overview.taken, overview.planned),
+						stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
+							if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else "",
 						style = MaterialTheme.typography.bodySmall,
-						color = colors.onSurfaceVariant,
+						color = if (overview.failed > 0) colors.error else colors.onSurfaceVariant,
 					)
 				}
-				if (overview.failed > 0) {
-					Text(
-						stringResource(R.string.summary_missed_count, overview.failed),
-						style = MaterialTheme.typography.labelLarge,
-						color = colors.error,
-					)
-				}
+				PeriodMenu(item.length, onPeriod)
 			}
-			DayGrid(overview.days, columns = if (length <= 31) 7 else 15, showLabels = length <= 7)
+			DayGrid(overview.days, columns = columnsFor(item.length), showLabels = item.length <= 7, counts = overview.counts, modifier = Modifier.padding(end = 8.dp))
 		}
 	}
 }
 
 /**
- * Карточка вида записей. Есть числа — график по полям с легендой и последнее значение; нет — сколько записей
- * за период и последняя из них.
+ * Карточка измерения: период, отметки по графику (если он есть), график числовых полей с легендой и последнее значение
+ * или, если чисел нет, число записей.
  */
 @Composable
-private fun RecordCard(
-	type: RecordType,
-	series: List<FieldSeries>,
-	records: List<RecordEntry>,
-	fromMillis: Long,
-	toMillis: Long,
-	modifier: Modifier,
-) {
+private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
-	val fromDay = fromMillis.toLocalDateTime().toLocalDate().toEpochDay()
-	val toDay = (toMillis - 1).toLocalDateTime().toLocalDate().toEpochDay()
+	val type = item.type
+	val records = item.records
+	val series = item.series
+	val fromDay = LocalDate.now().minusDays(item.length - 1L)
 	val last = records.maxByOrNull { it.recordedAt }
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
-	Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
-		Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
+		Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 				ItemIcon(recordIcon(type), Modifier)
 				Column(Modifier.weight(1f)) {
-					Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized)
+					Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					val overview = item.overview
 					Text(
-						stringResource(R.string.summary_records_count, records.size),
+						if (overview != null && overview.planned > 0) {
+							stringResource(R.string.summary_done_of, overview.taken, overview.planned)
+						} else {
+							stringResource(R.string.summary_records_count, records.size)
+						},
 						style = MaterialTheme.typography.bodySmall,
-						color = colors.onSurfaceVariant,
+						color = if ((overview?.failed ?: 0) > 0) colors.error else colors.onSurfaceVariant,
 					)
 				}
 				if (last != null) {
@@ -250,24 +290,26 @@ private fun RecordCard(
 						modifier = Modifier.weight(1f, fill = false),
 					)
 				}
+				PeriodMenu(item.length, onPeriod)
+			}
+			item.overview?.let { overview ->
+				DayGrid(overview.days, columns = columnsFor(item.length), showLabels = item.length <= 7, counts = overview.counts, modifier = Modifier.padding(end = 8.dp))
 			}
 			if (series.isNotEmpty()) {
-				RecordChart(series, fromMillis, toMillis)
-				Row(Modifier.fillMaxWidth()) {
-					Text(formatShortDate(LocalDate.ofEpochDay(fromDay)), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-					Text(formatShortDate(LocalDate.ofEpochDay(toDay)), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+					RecordChart(series, item.fromMillis, item.toMillis)
+					Row(Modifier.fillMaxWidth()) {
+						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+					}
+					val stats = series.map { s ->
+						val values = s.points.map { it.value }
+						val unit = s.field.unit?.let { " $it" }.orEmpty()
+						"${s.field.label}: ${formatAmount(values.min())}–${formatAmount(values.max())}$unit"
+					}
+					if (series.size > 1) SeriesLegend(series.map { it.field.label })
+					Text(stats.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 				}
-				val stats = series.map { s ->
-					val values = s.points.map { it.value }
-					val unit = s.field.unit?.let { " $it" }.orEmpty()
-					"${s.field.label}: ${formatAmount(values.min())}–${formatAmount(values.max())}$unit"
-				}
-				if (series.size > 1) SeriesLegend(series.map { it.field.label })
-				Text(
-					stats.joinToString("\n"),
-					style = MaterialTheme.typography.bodySmall,
-					color = colors.onSurfaceVariant,
-				)
 			}
 		}
 	}

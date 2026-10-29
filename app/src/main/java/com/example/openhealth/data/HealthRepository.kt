@@ -6,6 +6,8 @@ import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.LabPanel
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.PlannedDose
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.RecordEntry
@@ -103,6 +105,22 @@ interface HealthRepository {
 	fun observeLabValues(): Flow<List<LabValue>>
 	suspend fun saveLabValue(value: LabValue)
 	suspend fun deleteLabValue(id: String)
+
+	/** Графики измерений (вес, давление…); при [typeId] — только этого вида. */
+	fun observeMeasurementSchedules(typeId: String? = null): Flow<List<MeasurementSchedule>>
+	suspend fun saveMeasurementSchedule(schedule: MeasurementSchedule)
+	suspend fun deleteMeasurementSchedule(id: String)
+	/** Удаляет все графики вида: измерение пропадает из «Лечения», записи остаются. */
+	suspend fun deleteMeasurementSchedulesFor(typeId: String)
+
+	/** Симптомы, отмеченные за дни [from]..[to] включительно. */
+	fun observeSymptoms(from: LocalDate, to: LocalDate): Flow<List<SymptomEntry>>
+	/** Отмечает ([present]) или снимает симптом [key] на день [day]. */
+	suspend fun setSymptom(day: LocalDate, key: String, present: Boolean)
+
+	/** Период сводки (дней) для каждого препарата и измерения; нет записи — период по умолчанию. */
+	fun observeSummaryPeriods(): Flow<Map<String, Int>>
+	suspend fun saveSummaryPeriod(itemId: String, days: Int)
 
 	/** Видимые вкладки профиля в порядке показа (минимум две). По умолчанию — все. */
 	fun observeVisibleTabs(): Flow<List<ProfileTab>>

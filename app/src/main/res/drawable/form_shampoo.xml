@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+	android:width="24dp"
+	android:height="24dp"
+	android:viewportWidth="24"
+	android:viewportHeight="24">
+	<!-- Флакон шампуня: носик-дозатор и корпус -->
+	<path
+		android:fillColor="#FF000000"
+		android:pathData="M10,2.5 H15 A1,1 0 0 1 16,3.5 V4.5 H18 V6 H13.5 V7.5 H16.5 A2,2 0 0 1 18.5,9.5 V19.5 A2,2 0 0 1 16.5,21.5 H7.5 A2,2 0 0 1 5.5,19.5 V9.5 A2,2 0 0 1 7.5,7.5 H11.5 V6 H9 V4.5 H10 V3.5 Z" />
+</vector>
