@@ -1,8 +1,12 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.example.openhealth.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +80,16 @@ fun SymptomPickerSheet(
 	val names = remember(available) { available.associate { it.key to context.getString(symptomName(it.key)) } }
 	var chosen by remember { mutableStateOf(selected) }
 	var query by remember { mutableStateOf("") }
+	// Касание отмеченной капсулы наверху прокручивает список к её месту (в своей группе)
+	val requesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
+	var scrollTarget by remember { mutableStateOf<String?>(null) }
+	LaunchedEffect(scrollTarget, query) {
+		val target = scrollTarget ?: return@LaunchedEffect
+		// ждём кадр: после сброса поиска список перестраивается
+		withFrameNanos { }
+		runCatching { requesters[target]?.bringIntoView() }
+		scrollTarget = null
+	}
 	val favoriteSymptoms = remember(favorites, available) { favorites.mapNotNull { key -> available.firstOrNull { it.key == key } } }
 	val frequent = remember(usage, available, favorites) { Symptoms.favorites(usage, available, 8).filter { it.key !in favorites }.take(6) }
 
@@ -135,7 +149,7 @@ fun SymptomPickerSheet(
 								key,
 								selected = true,
 								category = symptom?.category ?: SymptomCategory.GENERAL,
-								onClick = if (symptom?.countable == true) ({ chosen = chosen + (key to (count + 1).coerceAtMost(MAX_COUNT)) }) else null,
+								onClick = { query = ""; scrollTarget = key },
 								count = count,
 								onRemove = { remove(key) },
 							)
@@ -153,7 +167,7 @@ fun SymptomPickerSheet(
 					if (found.isEmpty()) {
 						Text(stringResource(R.string.symptoms_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant)
 					} else {
-						SymptomGroup(null, found, chosen, favorites, ::tap, onToggleFavorite, ::lessCount)
+						SymptomGroup(null, found, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, requesters)
 					}
 				} else {
 					if (favoriteSymptoms.isNotEmpty()) {
@@ -164,7 +178,7 @@ fun SymptomPickerSheet(
 					if (frequent.isNotEmpty()) SymptomGroup(stringResource(R.string.symptoms_frequent), frequent, chosen, favorites, ::tap, onToggleFavorite, ::lessCount)
 					SymptomCategory.entries.forEach { category ->
 						val items = available.filter { it.category == category }
-						if (items.isNotEmpty()) SymptomGroup(stringResource(symptomCategoryName(category)), items, chosen, favorites, ::tap, onToggleFavorite, ::lessCount)
+						if (items.isNotEmpty()) SymptomGroup(stringResource(symptomCategoryName(category)), items, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, requesters)
 					}
 				}
 			}
@@ -184,6 +198,8 @@ private fun SymptomGroup(
 	onTap: (Symptom) -> Unit,
 	onToggleFavorite: (String) -> Unit,
 	onLess: (String) -> Unit,
+	/** Ориентиры для прокрутки к капсуле; `null` — группа без них (избранное и частые дублируют капсулы из групп). */
+	requesters: MutableMap<String, BringIntoViewRequester>? = null,
 ) {
 	Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
 		if (title != null) Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
@@ -192,7 +208,7 @@ private fun SymptomGroup(
 				var menu by remember { mutableStateOf(false) }
 				val count = chosen[symptom.key]
 				val favorite = symptom.key in favorites
-				Box {
+				Box(if (requesters != null) Modifier.bringIntoViewRequester(requesters.getOrPut(symptom.key) { BringIntoViewRequester() }) else Modifier) {
 					SymptomChip(
 						symptom.key,
 						selected = count != null,
