@@ -282,18 +282,17 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 						color = if ((overview?.failed ?: 0) > 0) colors.error else colors.onSurfaceVariant,
 					)
 				}
-				if (last != null) {
-					Text(
-						formatRecordValues(type.fields.filter { it.kind != FieldKind.TEXT }, last.values, yes, no)
-							.ifBlank { formatRecordValues(type.fields, last.values, yes, no) },
-						style = MaterialTheme.typography.titleMediumEmphasized,
-						color = colors.primary,
-						maxLines = 1,
-						overflow = TextOverflow.Ellipsis,
-						modifier = Modifier.weight(1f, fill = false),
-					)
-				}
 				PeriodMenu(item.length, onPeriod)
+			}
+			if (last != null) {
+				Text(
+					formatRecordValues(type.fields.filter { it.kind != FieldKind.TEXT }, last.values, yes, no)
+						.ifBlank { formatRecordValues(type.fields, last.values, yes, no) },
+					style = MaterialTheme.typography.headlineSmall,
+					color = colors.primary,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
 			}
 			// Измерения с числами (давление, вес…) показываются только графиком; кружки по дням — для измерений без чисел
 			val numeric = type.fields.any { it.kind == FieldKind.NUMBER || it.kind == FieldKind.SCALE }

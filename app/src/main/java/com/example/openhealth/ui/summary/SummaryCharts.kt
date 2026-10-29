@@ -168,14 +168,15 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 
 /** Легенда рядов: цветная точка и подпись поля. */
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 internal fun SeriesLegend(labels: List<String>) {
 	val colors = seriesColors()
-	Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+	androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
 		labels.forEachIndexed { i, label ->
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i % colors.size]))
 				Spacer(Modifier.width(6.dp))
-				Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
 			}
 		}
 	}
