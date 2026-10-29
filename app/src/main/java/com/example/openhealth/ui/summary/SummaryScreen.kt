@@ -1,10 +1,11 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalCoroutinesApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalCoroutinesApi::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 
 package com.example.openhealth.ui.summary
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -246,7 +247,7 @@ private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: 
 				}
 				PeriodMenu(item.length, onPeriod)
 			}
-			DayGrid(overview.days, columns = columnsFor(item.length), showLabels = item.length <= 7, counts = overview.counts, modifier = Modifier.padding(end = 8.dp))
+			DaysView(overview, item.length, Modifier.padding(end = 8.dp))
 		}
 	}
 }
@@ -284,20 +285,28 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 				}
 				PeriodMenu(item.length, onPeriod)
 			}
-			if (last != null) {
+			if (series.isNotEmpty()) {
+				// Последние значения: крупно, цветом линии графика, с подписью — ничего не обрезается
+				val lineColors = seriesColors()
+				FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					series.forEachIndexed { i, s ->
+						Column {
+							Text(formatAmount(s.points.last().value), style = MaterialTheme.typography.headlineSmall, color = lineColors[i % lineColors.size])
+							Text(listOfNotNull(s.field.label, s.field.unit).joinToString(", "), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+						}
+					}
+				}
+			} else if (last != null) {
 				Text(
-					formatRecordValues(type.fields.filter { it.kind != FieldKind.TEXT }, last.values, yes, no)
-						.ifBlank { formatRecordValues(type.fields, last.values, yes, no) },
-					style = MaterialTheme.typography.headlineSmall,
+					formatRecordValues(type.fields, last.values, yes, no),
+					style = MaterialTheme.typography.titleLarge,
 					color = colors.primary,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
 				)
 			}
 			// Измерения с числами (давление, вес…) показываются только графиком; кружки по дням — для измерений без чисел
 			val numeric = type.fields.any { it.kind == FieldKind.NUMBER || it.kind == FieldKind.SCALE }
 			item.overview?.takeIf { !numeric }?.let { overview ->
-				DayGrid(overview.days, columns = columnsFor(item.length), showLabels = item.length <= 7, counts = overview.counts, modifier = Modifier.padding(end = 8.dp))
+				DaysView(overview, item.length, Modifier.padding(end = 8.dp))
 			}
 			if (series.isNotEmpty()) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -81,4 +81,13 @@ class PeriodOverviewTest {
 		// ни плана, ни разовых приёмов в периоде — препарата в сводке нет
 		assertEquals(null, PeriodOverview.withManual(null, "m", from, to, listOf(LocalDateTime.of(2026, 4, 1, 9, 0))))
 	}
+
+	@Test
+	fun streakCountsLastTakenDaysAndStopsAtMissed() {
+		val d = LocalDate.of(2026, 3, 1)
+		fun days(vararg marks: DayMark) = marks.mapIndexed { i, m -> d.plusDays(i.toLong()) to m }
+		assertEquals(3, PeriodOverview.streak(days(DayMark.MISSED, DayMark.TAKEN, DayMark.NONE, DayMark.TAKEN, DayMark.TAKEN, DayMark.PENDING)))
+		assertEquals(0, PeriodOverview.streak(days(DayMark.TAKEN, DayMark.PARTIAL)))
+		assertEquals(0, PeriodOverview.streak(emptyList()))
+	}
 }

@@ -35,7 +35,7 @@ class HealthSqliteTest {
 	@BeforeTest
 	fun setUp() {
 		conn = BundledSQLiteDriver().open(":memory:")
-		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 5)
+		SchemaTestUtil.createSchema(conn, "com.example.openhealth.data.local.HealthDatabase", 6)
 	}
 
 	@AfterTest

@@ -19,6 +19,9 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
+/** Строка выборки: график и число его принятых приёмов. */
+data class TakenCountRow(val scheduleId: String, val n: Int)
+
 /** Все запросы к базе профиля. Удаление мягкое: строки помечаются deleted = 1, выборки их не отдают. */
 @Dao
 interface HealthDao {
@@ -96,6 +99,10 @@ interface HealthDao {
 	/** Запись приёма по графику и локальному времени слота ([plannedLocal]); `null`, если её ещё нет. */
 	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId = :scheduleId AND plannedLocal = :plannedLocal LIMIT 1")
 	suspend fun doseFor(scheduleId: String, plannedLocal: Long): DoseEventEntity?
+
+	/** Сколько приёмов принято по каждому графику за всё время его действия (текущий курс). */
+	@Query("SELECT scheduleId, COUNT(*) AS n FROM dose_events WHERE deleted = 0 AND status = 'TAKEN' AND scheduleId IS NOT NULL GROUP BY scheduleId")
+	fun observeTakenCounts(): Flow<List<TakenCountRow>>
 
 	@Query("SELECT * FROM measurement_schedules WHERE deleted = 0 AND (:typeId IS NULL OR typeId = :typeId) ORDER BY startDate, id")
 	fun observeMeasurementSchedules(typeId: String?): Flow<List<MeasurementScheduleEntity>>
@@ -177,7 +184,7 @@ interface HealthDao {
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 	],
-	version = 5,
+	version = 6,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -320,7 +327,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 5→6: чередование приёмов — времена по дням цикла (rotation) у графика. */
+		val MIGRATION_5_6 = object : Migration(5, 6) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE schedules ADD COLUMN rotation TEXT NOT NULL DEFAULT '[]'")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
 	}
 }

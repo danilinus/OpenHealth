@@ -134,6 +134,9 @@ class ProfileViewModel(
 	/** Графики измерений (вес, давление…): они показываются на «Лечении», а плановые измерения — в «Дневнике». */
 	val measurementSchedules: StateFlow<List<MeasurementSchedule>?> = repo.observeMeasurementSchedules().stateIn(viewModelScope, started, null)
 
+	/** Принято приёмов по каждому графику: прогресс курса на «Лечении». */
+	val takenCounts: StateFlow<Map<String, Int>> = repo.observeTakenCounts().stateIn(viewModelScope, started, emptyMap())
+
 	/** Плановые измерения выбранного дня: измерение закрыто, когда по виду есть запись (записи считаются по порядку). */
 	val measurementSlots: StateFlow<List<MeasurementSlot>?> = combine(measurementSchedules, activeRecordTypes, dayRecords, selectedDay) { schedules, types, records, day ->
 		if (schedules == null || types == null || records == null || day == null) {
@@ -208,6 +211,9 @@ class ProfileViewModel(
 		val takenAt = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
 		saveDose(null, DoseEvent(id = newId(), medicationId = medicationId, takenAt = takenAt, status = DoseStatus.TAKEN, dosage = dosage, createdAt = now()))
 	}
+
+	/** Отмечает или снимает один симптом дня. */
+	fun setSymptom(day: LocalDate, key: String, present: Boolean) = viewModelScope.launch { repo.setSymptom(day, key, present) }
 
 	/** Приводит симптомы дня [day] к набору [keys]: недостающие добавляются, лишние снимаются. */
 	fun saveSymptoms(day: LocalDate, keys: Set<String>) = viewModelScope.launch {

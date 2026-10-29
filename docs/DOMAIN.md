@@ -38,7 +38,7 @@
 | `dosage` | BigDecimal | Доза одного приёма |
 | `dosageUnit` | enum `DoseUnit` | Единица дозы: по умолчанию `unit` препарата; у форм, кроме таблеток, капсул и пастилок, можно выбрать «применение» (`DoseUnitOptions`). Приём в другой единице, чем остаток, остаток не списывает |
 | `times` | JSON-массив `HH:mm` | Несколько приёмов в сутки с одинаковой дозой |
-| `periodType` | enum | DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE |
+| `periodType` | enum | DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE, ROTATION |
 | `periodN` | число | Для EVERY_N_DAYS |
 | `weekdayMask` | число (7 бит) | Для WEEKDAYS |
 | `takeDays`, `pauseDays` | числа | Для CYCLE |
@@ -47,6 +47,7 @@
 | `remindersEnabled` | bool | Напоминать |
 | `timingNote` | enum | Когда принимать: BY_TIME, до/после/во время еды, натощак, утром, вечером, перед сном, при необходимости, OTHER |
 | `note` | текст | Свой текст (обязателен при OTHER) |
+| `rotation` | JSON-массив массивов `HH:mm` | Для ROTATION; у остальных пустой |
 
 ### Периоды приёма
 | `periodType` | Когда приём происходит |
@@ -55,6 +56,7 @@
 | EVERY_N_DAYS | Дни `startDate + k * periodN` |
 | WEEKDAYS | Дни недели из маски: бит 0 — понедельник … бит 6 — воскресенье |
 | CYCLE | `takeDays` дней приёма, затем `pauseDays` дней паузы, повтор от `startDate` |
+| ROTATION | Чередование: `rotation` — времена приёма по дням цикла от `startDate` (1 приём, 2 приёма, пустой день — пауза), цикл повторяется. `times` — объединение всех времён |
 
 В день приёма по каждому времени из `times` создаётся плановый приём. Вне диапазона `startDate..endDate` приёмов нет.
 

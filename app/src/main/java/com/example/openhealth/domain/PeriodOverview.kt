@@ -142,6 +142,22 @@ object PeriodOverview {
 		return base.copy(days = days, planned = base.planned + extra, taken = base.taken + extra, counts = counts)
 	}
 
+	/**
+	 * Серия: сколько последних дней подряд всё принято. Дни без плана серию не прерывают, ещё идущий день не считается;
+	 * пропуск или частичный приём — обрывают.
+	 */
+	fun streak(days: List<Pair<LocalDate, DayMark>>): Int {
+		var count = 0
+		for ((_, mark) in days.asReversed()) {
+			when (mark) {
+				DayMark.TAKEN -> count++
+				DayMark.NONE, DayMark.PENDING -> Unit
+				DayMark.PARTIAL, DayMark.MISSED -> return count
+			}
+		}
+		return count
+	}
+
 	/** Отметка дня по числу приёмов: всего [planned], принято [taken], не состоялось [failed], остальные ждут. */
 	fun mark(planned: Int, taken: Int, failed: Int): DayMark = when {
 		planned == 0 -> DayMark.NONE

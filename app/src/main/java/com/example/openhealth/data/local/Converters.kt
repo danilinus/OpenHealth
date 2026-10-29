@@ -28,6 +28,7 @@ private data class RecordFieldJson(
 )
 
 private val timesSerializer: KSerializer<List<String>> = ListSerializer(String.serializer())
+private val rotationSerializer = ListSerializer(timesSerializer)
 private val fieldsSerializer = ListSerializer(RecordFieldJson.serializer())
 private val valuesSerializer = MapSerializer(String.serializer(), String.serializer())
 
@@ -47,6 +48,12 @@ class Converters {
 
 	@TypeConverter fun jsonToTimes(v: String): List<LocalTime> =
 		json.decodeFromString(timesSerializer, v).map(LocalTime::parse)
+
+	@TypeConverter fun rotationToJson(v: List<List<LocalTime>>): String =
+		json.encodeToString(rotationSerializer, v.map { day -> day.map(LocalTime::toString) })
+
+	@TypeConverter fun jsonToRotation(v: String): List<List<LocalTime>> =
+		json.decodeFromString(rotationSerializer, v).map { day -> day.map(LocalTime::parse) }
 
 	@TypeConverter fun fieldsToJson(v: List<RecordField>): String =
 		json.encodeToString(fieldsSerializer, v.map { RecordFieldJson(it.key, it.label, it.kind.name, it.unit, it.min?.toPlainString(), it.max?.toPlainString(), it.required) })

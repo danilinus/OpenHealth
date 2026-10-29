@@ -39,4 +39,13 @@ internal fun periodText(schedule: Schedule): String = when (schedule.periodType)
 		stringResource(R.string.period_weekdays_summary, days.joinToString(", "))
 	}
 	PeriodType.CYCLE -> stringResource(R.string.period_cycle_summary, schedule.takeDays ?: 0, schedule.pauseDays ?: 0)
+	PeriodType.ROTATION -> stringResource(R.string.period_rotation_summary, schedule.rotation.joinToString(" → ") { it.distinct().size.toString() })
 }
+
+/** Времена приёма строкой: у чередования — по дням цикла через « | », пустой день — «—». */
+internal fun scheduleTimesText(schedule: Schedule): String =
+	if (schedule.periodType == PeriodType.ROTATION) {
+		schedule.rotation.joinToString(" | ") { day -> day.sorted().joinToString(" ") { com.example.openhealth.ui.common.formatTime(it) }.ifEmpty { "—" } }
+	} else {
+		schedule.times.sorted().joinToString("  ") { com.example.openhealth.ui.common.formatTime(it) }
+	}

@@ -598,4 +598,26 @@
 	<string name="cycle_open">Календарь</string>
 	<string name="calendar_manual">Разовый приём</string>
 	<string name="calendar_add_manual">Добавить разовый приём</string>
+	<string name="day_calendar_expand">Развернуть календарь</string>
+	<string name="day_calendar_collapse">Свернуть календарь</string>
+	<string name="symptoms_panel_title">Самочувствие</string>
+	<string name="symptoms_panel_hint">Отметьте, что беспокоит сегодня</string>
+	<string name="symptoms_all">Все симптомы</string>
+	<plurals name="symptoms_marked">
+		<item quantity="one">Отмечен %1$d симптом</item>
+		<item quantity="few">Отмечено %1$d симптома</item>
+		<item quantity="many">Отмечено %1$d симптомов</item>
+		<item quantity="other">Отмечено %1$d симптома</item>
+	</plurals>
+	<string name="summary_missed_caption">Пропуски</string>
+	<string name="period_rotation">Чередование</string>
+	<string name="period_rotation_summary">Чередование по дням: %1$s</string>
+	<string name="error_rotation">Добавьте приём хотя бы в один день цикла</string>
+	<string name="rotation_hint">Цикл повторяется с даты начала: день 1, день 2 и так далее. День без приёма — пауза.</string>
+	<string name="rotation_day">День %1$d</string>
+	<string name="rotation_pause">Пауза</string>
+	<string name="rotation_add_day">Добавить день</string>
+	<string name="rotation_remove_day">Убрать день</string>
+	<string name="course_progress">Принято за курс: %1$d из %2$d</string>
+	<string name="course_taken">Принято за курс: %1$d</string>
 </resources>

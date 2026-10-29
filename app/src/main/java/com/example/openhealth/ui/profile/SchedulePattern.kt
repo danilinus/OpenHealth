@@ -5,6 +5,7 @@ package com.example.openhealth.ui.profile
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,7 +59,10 @@ class PatternState(
 	start: LocalDate,
 	end: LocalDate?,
 	reminders: Boolean,
+	rotation: List<List<LocalTime>> = listOf(listOf(LocalTime.of(9, 0)), listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))),
 ) {
+	/** Чередование: времена по дням цикла (пустой день — пауза). Используется при [PeriodType.ROTATION]. */
+	var rotation by mutableStateOf(rotation)
 	var times by mutableStateOf(times)
 	var periodType by mutableStateOf(periodType)
 	var everyN by mutableStateOf(every.toString())
@@ -80,13 +84,21 @@ class PatternState(
 			periodType == PeriodType.EVERY_N_DAYS && every == null -> R.string.error_period_n
 			periodType == PeriodType.WEEKDAYS && weekdays == 0 -> R.string.error_weekdays
 			periodType == PeriodType.CYCLE && (take == null || pause == null) -> R.string.error_cycle
+			periodType == PeriodType.ROTATION && rotation.none { it.isNotEmpty() } -> R.string.error_rotation
 			else -> null
 		}
 	val endError: Boolean get() = end?.isBefore(startDate) == true
-	val valid: Boolean get() = times.isNotEmpty() && periodError == null && !endError
+	val valid: Boolean get() = (periodType == PeriodType.ROTATION || times.isNotEmpty()) && periodError == null && !endError
 
 	/** Значения для [com.example.openhealth.ui.common.rememberDirty]. */
-	fun dirtyValues(): Array<Any?> = arrayOf(times, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders)
+	fun dirtyValues(): Array<Any?> = arrayOf(rotation, times, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders)
+
+	/** Времена графика для сохранения: у чередования — объединение времён всех дней цикла. */
+	fun effectiveTimes(): List<LocalTime> =
+		(if (periodType == PeriodType.ROTATION) rotation.flatten() else times).distinct().sorted()
+
+	fun rotationOrEmpty(): List<List<LocalTime>> =
+		if (periodType == PeriodType.ROTATION) rotation.map { it.distinct().sorted() } else emptyList()
 
 	fun everyOrNull(): Int? = every.takeIf { periodType == PeriodType.EVERY_N_DAYS }
 	fun weekdaysOrNull(): Int? = weekdays.takeIf { periodType == PeriodType.WEEKDAYS }
@@ -106,6 +118,7 @@ fun rememberPatternState(schedule: Schedule?): PatternState = remember {
 		start = schedule?.startDate ?: LocalDate.now(),
 		end = schedule?.endDate,
 		reminders = schedule?.remindersEnabled ?: true,
+		rotation = schedule?.rotation?.takeIf { it.isNotEmpty() } ?: listOf(listOf(LocalTime.of(9, 0)), listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))),
 	)
 }
 
@@ -114,10 +127,12 @@ fun rememberPatternState(schedule: MeasurementSchedule?): PatternState = remembe
 
 /** Разделы формы: время, период, даты и переключатели. [attempted] включает показ ошибок после первой попытки сохранить. */
 @Composable
-fun SchedulePatternFields(state: PatternState, attempted: Boolean) {
+fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation: Boolean = false) {
 	var editingTime by remember { mutableStateOf<LocalTime?>(null) }
 	var addingTime by remember { mutableStateOf(false) }
-	FormSection(stringResource(R.string.schedule_times)) {
+	// Время в чередовании: (день цикла, время) — правка; время `null` — новое время в этот день
+	var rotationEdit by remember { mutableStateOf<Pair<Int, LocalTime?>?>(null) }
+	if (state.periodType != PeriodType.ROTATION) FormSection(stringResource(R.string.schedule_times)) {
 		FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			state.times.forEach { time ->
 				InputChip(
@@ -144,7 +159,8 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean) {
 				PeriodType.EVERY_N_DAYS to R.string.period_every_n,
 				PeriodType.WEEKDAYS to R.string.period_weekdays,
 				PeriodType.CYCLE to R.string.period_cycle,
-			).forEach { (type, label) ->
+				PeriodType.ROTATION to R.string.period_rotation,
+			).filter { allowRotation || it.first != PeriodType.ROTATION }.forEach { (type, label) ->
 				FilterChip(selected = state.periodType == type, onClick = { state.periodType = type }, label = { Text(stringResource(label)) })
 			}
 		}
@@ -172,6 +188,7 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean) {
 					}
 				}
 			}
+			PeriodType.ROTATION -> RotationEditor(state, onEdit = { day, time -> rotationEdit = day to time })
 			PeriodType.CYCLE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedTextField(
 					value = state.takeDays,
@@ -209,6 +226,22 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean) {
 		SwitchLine(title = stringResource(R.string.schedule_reminders), checked = state.reminders, onCheckedChange = { state.reminders = it })
 	}
 
+	rotationEdit?.let { (day, old) ->
+		TimeDialog(
+			initial = old ?: state.rotation.getOrNull(day)?.maxOrNull()?.plusHours(4)?.takeIf { t -> t.isAfter(state.rotation[day].max()) } ?: LocalTime.of(9, 0),
+			onConfirm = { time ->
+				state.rotation = state.rotation.mapIndexed { i, times -> if (i == day) ((times - listOfNotNull(old)) + time).distinct().sorted() else times }
+				rotationEdit = null
+			},
+			onDismiss = { rotationEdit = null },
+			onDelete = old?.let { value ->
+				{
+					state.rotation = state.rotation.mapIndexed { i, times -> if (i == day) times - value else times }
+					rotationEdit = null
+				}
+			},
+		)
+	}
 	if (addingTime) {
 		val last = state.times.maxOrNull()
 		TimeDialog(
@@ -226,4 +259,40 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean) {
 			onDelete = { state.times = state.times - old; editingTime = null },
 		)
 	}
+}
+
+/** Редактор чередования: строка на каждый день цикла с его временами; пустой день — пауза. */
+@Composable
+private fun RotationEditor(state: PatternState, onEdit: (day: Int, time: LocalTime?) -> Unit) {
+	Text(stringResource(R.string.rotation_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	state.rotation.forEachIndexed { index, day ->
+		Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			Text(stringResource(R.string.rotation_day, index + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(64.dp))
+			FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				day.forEach { time ->
+					InputChip(
+						selected = true,
+						onClick = { onEdit(index, time) },
+						label = { Text(formatTime(time), style = MaterialTheme.typography.titleMedium) },
+						trailingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
+					)
+				}
+				AssistChip(
+					onClick = { onEdit(index, null) },
+					label = { Text(stringResource(if (day.isEmpty()) R.string.rotation_pause else R.string.schedule_time_add)) },
+					leadingIcon = { Icon(ActionIcons.add, contentDescription = null) },
+				)
+			}
+			if (state.rotation.size > 1) {
+				androidx.compose.material3.IconButton(onClick = { state.rotation = state.rotation.filterIndexed { i, _ -> i != index } }) {
+					Icon(Icons.Default.Close, contentDescription = stringResource(R.string.rotation_remove_day))
+				}
+			}
+		}
+	}
+	AssistChip(
+		onClick = { state.rotation = state.rotation + listOf(emptyList<LocalTime>()) },
+		label = { Text(stringResource(R.string.rotation_add_day)) },
+		leadingIcon = { Icon(ActionIcons.add, contentDescription = null) },
+	)
 }

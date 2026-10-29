@@ -19,12 +19,18 @@ object StockCalculator {
 	 */
 	fun dailyUsage(schedule: Schedule): BigDecimal {
 		if (schedule.deleted) return BigDecimal.ZERO
+		if (schedule.periodType == PeriodType.ROTATION) {
+			// Чередование: в среднем приёмов за день цикла
+			val total = schedule.rotation.sumOf { it.distinct().size }
+			return schedule.dosage.multiply(BigDecimal(total)).divide(BigDecimal(schedule.rotation.size), MathContext.DECIMAL64)
+		}
 		val perDay = schedule.dosage.multiply(BigDecimal(schedule.times.distinct().size))
 		val (numerator, denominator) = when (schedule.periodType) {
 			PeriodType.DAILY -> 1 to 1
 			PeriodType.EVERY_N_DAYS -> 1 to schedule.periodN!!
 			PeriodType.WEEKDAYS -> Integer.bitCount(schedule.weekdayMask!!) to 7
 			PeriodType.CYCLE -> schedule.takeDays!! to (schedule.takeDays + schedule.pauseDays!!)
+			PeriodType.ROTATION -> 1 to 1
 		}
 		return perDay.multiply(BigDecimal(numerator)).divide(BigDecimal(denominator), MathContext.DECIMAL64)
 	}

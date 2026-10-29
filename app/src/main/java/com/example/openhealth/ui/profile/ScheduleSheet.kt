@@ -101,7 +101,8 @@ fun ScheduleSheet(
 		medicationId = medicationId!!,
 		dosage = dose!!,
 		dosageUnit = dosageUnit,
-		times = pattern.times.distinct().sorted(),
+		times = pattern.effectiveTimes(),
+		rotation = pattern.rotationOrEmpty(),
 		periodType = pattern.periodType,
 		periodN = pattern.everyOrNull(),
 		weekdayMask = pattern.weekdaysOrNull(),
@@ -192,7 +193,7 @@ fun ScheduleSheet(
 				if (attempted && dose == null) Text(stringResource(R.string.error_dosage), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
 		}
-		SchedulePatternFields(pattern, attempted)
+		SchedulePatternFields(pattern, attempted, allowRotation = true)
 	}
 }
 

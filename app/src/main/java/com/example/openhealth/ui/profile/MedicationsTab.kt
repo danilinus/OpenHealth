@@ -54,6 +54,7 @@ import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.ScheduleCalculator
 import com.example.openhealth.domain.StockCalculator
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.ActionMenu
@@ -92,6 +93,8 @@ fun MedicationsTab(
 	/** Активные виды записей; в «Измерениях» показываются только те, у которых есть график. `null` — ещё читаются. */
 	measurements: List<RecordType>? = null,
 	measurementSchedules: List<MeasurementSchedule>? = null,
+	/** Принято приёмов по графикам (id графика → число): прогресс курса. */
+	takenCounts: Map<String, Int> = emptyMap(),
 	onEditMeasurement: (RecordType) -> Unit = {},
 	onAddMeasurementSchedule: (RecordType) -> Unit = {},
 	onEditMeasurementSchedule: (MeasurementSchedule, RecordType) -> Unit = { _, _ -> },
@@ -126,6 +129,7 @@ fun MedicationsTab(
 						onDelete = { deleting = medication },
 						onAddSchedule = { onAddSchedule(medication) },
 						onEditSchedule = onEditSchedule,
+						takenCounts = takenCounts,
 						onDeleteSchedule = onDeleteSchedule,
 						modifier = Modifier.animateItem(),
 					)
@@ -170,6 +174,7 @@ private fun MedicationCard(
 	onAddSchedule: () -> Unit,
 	onEditSchedule: (Schedule) -> Unit,
 	onDeleteSchedule: (Schedule) -> Unit,
+	takenCounts: Map<String, Int>,
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
@@ -240,7 +245,12 @@ private fun MedicationCard(
 			}
 			HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
 			schedules.forEach { schedule ->
-				ScheduleLine(schedule = schedule, onEdit = { onEditSchedule(schedule) }, onDelete = { onDeleteSchedule(schedule) })
+				ScheduleLine(
+	schedule = schedule,
+	onEdit = { onEditSchedule(schedule) },
+	onDelete = { onDeleteSchedule(schedule) },
+	progress = courseProgress(schedule, takenCounts[schedule.id] ?: 0),
+)
 			}
 			TextButton(
 				onClick = onAddSchedule,
@@ -273,7 +283,7 @@ private fun Badge(text: String, warn: Boolean, icon: ImageVector) {
 /** Строка графика внутри карточки препарата: время крупно, ниже доза и период. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -> Unit, showDose: Boolean = true) {
+internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -> Unit, showDose: Boolean = true, progress: String? = null) {
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val colors = MaterialTheme.colorScheme
@@ -295,9 +305,10 @@ internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -
 			Icon(ActionIcons.schedule, contentDescription = null, tint = colors.primary)
 			Column(Modifier.weight(1f)) {
 				Text(
-					schedule.times.sorted().joinToString("  ") { com.example.openhealth.ui.common.formatTime(it) },
+					scheduleTimesText(schedule),
 					style = MaterialTheme.typography.titleMedium,
 				)
+				if (progress != null) Text(progress, style = MaterialTheme.typography.labelLarge, color = colors.primary)
 				Text(scheduleDetails(schedule, showDose), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 			if (!schedule.remindersEnabled) {
@@ -343,4 +354,18 @@ internal fun formLabel(form: MedicationForm): Int = when (form) {
 	MedicationForm.SUPPOSITORY -> R.string.form_suppository
 	MedicationForm.SHAMPOO -> R.string.form_shampoo
 	MedicationForm.OTHER -> R.string.form_other
+}
+
+/**
+ * Сколько принято за текущий курс (действие графика): «Принято за курс: 12 из 28», если у графика есть конец, иначе
+ * «Принято за курс: 12». Пока ничего не принято и конца нет — `null`.
+ */
+@Composable
+internal fun courseProgress(schedule: Schedule, taken: Int): String? {
+	val total = remember(schedule) { schedule.endDate?.let { ScheduleCalculator.plannedMoments(schedule, schedule.startDate, it).size } }
+	return when {
+		total != null -> stringResource(R.string.course_progress, taken, total)
+		taken > 0 -> stringResource(R.string.course_taken, taken)
+		else -> null
+	}
 }

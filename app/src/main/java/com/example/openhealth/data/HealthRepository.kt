@@ -106,6 +106,9 @@ interface HealthRepository {
 	suspend fun saveLabValue(value: LabValue)
 	suspend fun deleteLabValue(id: String)
 
+	/** Число принятых приёмов по каждому графику (id графика → число) — прогресс текущего курса. */
+	fun observeTakenCounts(): Flow<Map<String, Int>>
+
 	/** Графики измерений (вес, давление…); при [typeId] — только этого вида. */
 	fun observeMeasurementSchedules(typeId: String? = null): Flow<List<MeasurementSchedule>>
 	suspend fun saveMeasurementSchedule(schedule: MeasurementSchedule)

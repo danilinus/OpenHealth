@@ -19,7 +19,12 @@ enum class DoseUnit {
 }
 
 /** Как график распределяет приёмы по дням. См. [ScheduleCalculator]. */
-enum class PeriodType { DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE }
+enum class PeriodType {
+	DAILY, EVERY_N_DAYS, WEEKDAYS, CYCLE,
+
+	/** Чередование: свой набор времён на каждый день цикла (1 приём, 2 приёма, пауза…), цикл повторяется. */
+	ROTATION,
+}
 
 /** Заметка-шаблон о времени приёма; свой текст хранится отдельно в [Schedule.note]. */
 enum class TimingNote {
@@ -92,6 +97,11 @@ data class Schedule(
 	val timingNote: TimingNote = TimingNote.BY_TIME,
 	/** Свой текст: нужен при [TimingNote.OTHER], но можно добавить и к любому шаблону. */
 	val note: String = "",
+	/**
+	 * Для [PeriodType.ROTATION]: времена приёма по дням цикла от [startDate]; пустой день — пауза. [times] при этом —
+	 * объединение всех времён.
+	 */
+	val rotation: List<List<LocalTime>> = emptyList(),
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
@@ -105,6 +115,7 @@ data class Schedule(
 			PeriodType.CYCLE -> require((takeDays ?: 0) >= 1 && (pauseDays ?: -1) >= 0) {
 				"Для CYCLE нужны takeDays >= 1 и pauseDays >= 0"
 			}
+			PeriodType.ROTATION -> require(rotation.any { it.isNotEmpty() }) { "Для ROTATION нужен хотя бы один день с приёмом" }
 		}
 	}
 }

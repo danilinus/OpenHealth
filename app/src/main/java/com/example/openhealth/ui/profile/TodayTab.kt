@@ -29,12 +29,23 @@ import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.CycleInfo
 import com.example.openhealth.domain.CyclePhase
 import com.example.openhealth.domain.MeasurementSlot
+import com.example.openhealth.domain.Symptom
 import com.example.openhealth.domain.SymptomCategory
+import androidx.compose.material.icons.filled.Sick
+import androidx.compose.material.icons.filled.WaterDrop
+import androidx.compose.ui.res.pluralStringResource
 import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.Symptoms
 import com.example.openhealth.ui.common.SymptomChip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import java.time.YearMonth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Add
@@ -166,6 +177,9 @@ fun TodayTab(
 	/** Симптомы дня и открытие выбора симптомов. */
 	symptoms: List<SymptomEntry> = emptyList(),
 	onEditSymptoms: () -> Unit = {},
+	/** Частые симптомы для быстрой отметки и сама отметка/снятие симптома выбранного дня. */
+	symptomFavorites: List<Symptom> = emptyList(),
+	onToggleSymptom: (String, Boolean) -> Unit = { _, _ -> },
 	/** Цикл (для женских профилей): состояние на сегодня, календарь месячных и номер дня цикла для ленты дат. */
 	showCycle: Boolean = false,
 	cycle: CycleInfo? = null,
@@ -238,7 +252,9 @@ fun TodayTab(
 						)
 					}
 				}
-				item(key = "symptoms") { SymptomsSection(symptoms, canMark, onEditSymptoms, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem()) }
+				item(key = "symptoms") {
+	SymptomsSection(symptoms, symptomFavorites, canMark, onToggleSymptom, onEditSymptoms, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem())
+}
 				if (records.isNotEmpty()) {
 					item(key = "records") {
 						SectionHeader(stringResource(R.string.section_records))
@@ -283,6 +299,11 @@ private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDat
 		val visible = state.layoutInfo.visibleItemsInfo
 		if (visible.none { it.index == selectedIndex }) state.animateScrollToItem((selectedIndex - 3).coerceAtLeast(0))
 	}
+	val scope = rememberCoroutineScope()
+	var expanded by rememberSaveable { mutableStateOf(false) }
+	val todayIndex = ChronoUnit.DAYS.between(first, today).toInt().coerceIn(0, count - 1)
+	// Сегодня вне видимой части ленты (её далеко прокрутили): появляется кнопка «Сегодня»
+	val todayVisible by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.any { it.index == todayIndex } } }
 	val title = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
 		.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 	Column(Modifier.fillMaxWidth()) {
@@ -291,66 +312,83 @@ private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDat
 			verticalAlignment = Alignment.CenterVertically,
 		) {
 			Text(title, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
-			if (selected != today) {
-				TextButton(onClick = { haptics.tick(); onSelect(today) }, shapes = ButtonDefaults.shapes()) {
+			if (selected != today || !todayVisible) {
+				TextButton(
+					onClick = {
+						haptics.tick()
+						onSelect(today)
+						scope.launch { state.animateScrollToItem((todayIndex - 3).coerceAtLeast(0)) }
+					},
+					shapes = ButtonDefaults.shapes(),
+				) {
 					Text(stringResource(R.string.day_today))
 				}
 			}
+			IconButton(onClick = { haptics.tick(); expanded = !expanded }) {
+				Icon(
+					if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+					contentDescription = stringResource(if (expanded) R.string.day_calendar_collapse else R.string.day_calendar_expand),
+				)
+			}
 		}
-		LazyRow(
-			state = state,
-			contentPadding = PaddingValues(horizontal = 12.dp),
-			horizontalArrangement = Arrangement.spacedBy(4.dp),
-			modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-		) {
-			items(count, key = { it }) { index ->
-				val date = first.plusDays(index.toLong())
-				val isSelected = date == selected
-				val isToday = date == today
-				Column(
-					Modifier
-						.width(48.dp)
-						.clip(MaterialTheme.shapes.large)
-						.clickable { haptics.tick(); onSelect(date) }
-						.padding(vertical = 6.dp),
-					horizontalAlignment = Alignment.CenterHorizontally,
-					verticalArrangement = Arrangement.spacedBy(4.dp),
-				) {
-					Text(
-						date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-						style = MaterialTheme.typography.labelMedium,
-						color = if (isSelected || isToday) colors.primary else colors.onSurfaceVariant,
-					)
-					Box(
+if (expanded) {
+	MonthGrid(selected, today, cycleDay, onPick = { onSelect(it); expanded = false })
+} else {
+			LazyRow(
+				state = state,
+				contentPadding = PaddingValues(horizontal = 12.dp),
+				horizontalArrangement = Arrangement.spacedBy(4.dp),
+				modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+			) {
+				items(count, key = { it }) { index ->
+					val date = first.plusDays(index.toLong())
+					val isSelected = date == selected
+					val isToday = date == today
+					Column(
 						Modifier
-							.size(38.dp)
-							.clip(CircleShape)
-							.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-							.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
-						contentAlignment = Alignment.Center,
+							.width(48.dp)
+							.clip(MaterialTheme.shapes.large)
+							.clickable { haptics.tick(); onSelect(date) }
+							.padding(vertical = 6.dp),
+						horizontalAlignment = Alignment.CenterHorizontally,
+						verticalArrangement = Arrangement.spacedBy(4.dp),
 					) {
 						Text(
-							date.dayOfMonth.toString(),
-							style = MaterialTheme.typography.titleMedium,
-							color = when {
-								isSelected -> colors.onPrimary
-								date.isAfter(today) -> colors.onSurfaceVariant
-								else -> colors.onSurface
-							},
+							date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+							style = MaterialTheme.typography.labelMedium,
+							color = if (isSelected || isToday) colors.primary else colors.onSurfaceVariant,
 						)
-					}
-					// Женский профиль: под числом — номер дня цикла, совсем мелко
-					if (cycleDay != null) {
-						Text(
-							cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
-							fontSize = 9.sp,
-							lineHeight = 10.sp,
-							color = colors.tertiary,
-							maxLines = 1,
-						)
+						Box(
+							Modifier
+								.size(38.dp)
+								.clip(CircleShape)
+								.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
+								.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+							contentAlignment = Alignment.Center,
+						) {
+							Text(
+								date.dayOfMonth.toString(),
+								style = MaterialTheme.typography.titleMedium,
+								color = when {
+									isSelected -> colors.onPrimary
+									date.isAfter(today) -> colors.onSurfaceVariant
+									else -> colors.onSurface
+								},
+							)
+						}
+						// Женский профиль: под числом — номер дня цикла, совсем мелко
+						if (cycleDay != null) {
+							Text(
+								cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
+								fontSize = 9.sp,
+								lineHeight = 10.sp,
+								color = colors.tertiary,
+								maxLines = 1,
+							)
+						}
 					}
 				}
-			}
+}
 		}
 	}
 }
@@ -643,51 +681,76 @@ private fun MeasurementRow(
 	}
 }
 
-/** Симптомы дня капсулами; кнопка открывает выбор. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Панель самочувствия: отмеченные симптомы дня и частые для быстрой отметки капсулами (касание ставит и снимает),
+ * «Все симптомы» открывает полный выбор. Для женского профиля внизу — тихая строка цикла со входом в календарь месячных.
+ */
 @Composable
 private fun SymptomsSection(
 	symptoms: List<SymptomEntry>,
+	favorites: List<Symptom>,
 	canEdit: Boolean,
-	onEdit: () -> Unit,
+	onToggle: (String, Boolean) -> Unit,
+	onOpenPicker: () -> Unit,
 	cycle: CycleInfo?,
 	showCycle: Boolean,
 	onOpenCycle: () -> Unit,
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	Column(modifier.fillMaxWidth()) {
-		SectionHeader(stringResource(R.string.section_symptoms))
-		Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-			Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-				if (symptoms.isNotEmpty()) {
-					FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-						symptoms.forEach { entry ->
-							val symptom = Symptoms.find(entry.key)
-							SymptomChip(entry.key, selected = true, category = symptom?.category ?: SymptomCategory.GENERAL, onClick = if (canEdit) onEdit else null)
-						}
-					}
-				} else {
-					Text(stringResource(R.string.symptoms_none), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+	val selected = symptoms.map { it.key }
+	// Сначала отмеченные, затем частые, которых ещё нет в дне
+	val chips = selected + favorites.map { it.key }.filter { it !in selected }.take(6)
+	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = modifier.fillMaxWidth().padding(top = 12.dp)) {
+		Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+				Box(Modifier.size(40.dp).clip(CircleShape).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
+					Icon(Icons.Default.Sick, contentDescription = null, tint = colors.onTertiaryContainer)
+				}
+				Column(Modifier.weight(1f)) {
+					Text(stringResource(R.string.symptoms_panel_title), style = MaterialTheme.typography.titleMediumEmphasized)
+					Text(
+						if (selected.isEmpty()) stringResource(R.string.symptoms_panel_hint) else pluralStringResource(R.plurals.symptoms_marked, selected.size, selected.size),
+						style = MaterialTheme.typography.bodySmall,
+						color = colors.onSurfaceVariant,
+					)
 				}
 				if (canEdit) {
-					TextButton(onClick = onEdit, shapes = ButtonDefaults.shapes()) {
-						Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
-						Spacer(Modifier.width(8.dp))
-						Text(stringResource(if (symptoms.isEmpty()) R.string.symptom_add else R.string.symptom_edit))
+					TextButton(onClick = onOpenPicker, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.symptoms_all)) }
+				}
+			}
+			if (chips.isNotEmpty()) {
+				FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					chips.forEach { key ->
+						val isSelected = key in selected
+						SymptomChip(
+							key,
+							selected = isSelected,
+							category = Symptoms.find(key)?.category ?: SymptomCategory.GENERAL,
+							onClick = if (canEdit) ({ onToggle(key, !isSelected) }) else null,
+						)
 					}
 				}
-				// Цикл — тихой строкой под симптомами: состояние и вход в календарь месячных
-				if (showCycle) {
-					Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle), verticalAlignment = Alignment.CenterVertically) {
-						Text(
-							cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
-							style = MaterialTheme.typography.bodySmall,
-							color = colors.onSurfaceVariant,
-							modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-						)
-						Text(stringResource(R.string.cycle_open), style = MaterialTheme.typography.labelLarge, color = colors.primary)
-					}
+			}
+			if (showCycle) {
+				Row(
+					Modifier
+						.fillMaxWidth()
+						.clip(MaterialTheme.shapes.large)
+						.background(colors.surfaceContainerHigh)
+						.clickable(onClick = onOpenCycle)
+						.padding(horizontal = 12.dp, vertical = 10.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(10.dp),
+				) {
+					Icon(Icons.Default.WaterDrop, contentDescription = null, tint = colors.error, modifier = Modifier.size(20.dp))
+					Text(
+						cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.onSurfaceVariant,
+						modifier = Modifier.weight(1f),
+					)
+					Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cycle_open), tint = colors.onSurfaceVariant)
 				}
 			}
 		}
@@ -703,4 +766,73 @@ private fun cycleSummary(cycle: CycleInfo): String {
 		else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
 	}
 	return stringResource(R.string.cycle_day, cycle.day) + " · " + next
+}
+
+/** Месяц целиком под лентой: выбор дня касанием; для женского профиля мелким числом — день цикла. */
+@Composable
+private fun MonthGrid(selected: LocalDate, today: LocalDate, cycleDay: ((LocalDate) -> Int?)?, onPick: (LocalDate) -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	var month by remember(selected) { mutableStateOf(YearMonth.from(selected)) }
+	val from = month.atDay(1)
+	val cells: List<LocalDate?> = List(from.dayOfWeek.value - 1) { null } + generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(month.atEndOfMonth()) }.toList()
+	Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.summary_prev)) }
+			Text(
+				month.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) } + " " + month.year,
+				style = MaterialTheme.typography.titleMediumEmphasized,
+				textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+				modifier = Modifier.weight(1f),
+			)
+			IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.summary_next)) }
+		}
+		Row {
+			(1..7).forEach { n ->
+				Text(
+					java.time.DayOfWeek.of(n).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+					style = MaterialTheme.typography.labelSmall,
+					color = colors.onSurfaceVariant,
+					textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+					modifier = Modifier.weight(1f),
+				)
+			}
+		}
+		cells.chunked(7).forEach { week ->
+			Row {
+				week.forEach { date ->
+					Box(Modifier.weight(1f).padding(2.dp), contentAlignment = Alignment.Center) {
+						if (date != null) {
+							val isSelected = date == selected
+							Column(
+								Modifier
+									.fillMaxWidth()
+									.clip(MaterialTheme.shapes.large)
+									.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
+									.then(if (date == today && !isSelected) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.large) else Modifier)
+									.clickable { onPick(date) }
+									.padding(vertical = 4.dp),
+								horizontalAlignment = Alignment.CenterHorizontally,
+							) {
+								Text(
+									date.dayOfMonth.toString(),
+									style = MaterialTheme.typography.titleSmall,
+									color = if (isSelected) colors.onPrimary else if (date.isAfter(today)) colors.onSurfaceVariant else colors.onSurface,
+								)
+								if (cycleDay != null) {
+									Text(
+										cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
+										fontSize = 9.sp,
+										lineHeight = 10.sp,
+										color = if (isSelected) colors.onPrimary else colors.tertiary,
+										maxLines = 1,
+									)
+								}
+							}
+						}
+					}
+				}
+				repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+			}
+		}
+	}
 }

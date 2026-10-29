@@ -190,6 +190,7 @@ fun ProfileScreen(
 	val manual by vm.manualDoses.collectAsState()
 	val measurementSlots by vm.measurementSlots.collectAsState()
 	val measurementSchedules by vm.measurementSchedules.collectAsState()
+	val takenCounts by vm.takenCounts.collectAsState()
 	val daySymptoms by vm.daySymptoms.collectAsState()
 	val symptomHistory by vm.symptomHistory.collectAsState()
 	val now by vm.now.collectAsState()
@@ -203,6 +204,7 @@ fun ProfileScreen(
 	val medications = medicationsOrNull.orEmpty()
 	val sex = profile?.sex ?: Sex.UNSPECIFIED
 	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
+	val symptomFavorites = remember(symptomUsage, sex) { Symptoms.favorites(symptomUsage, Symptoms.availableFor(sex), limit = 6) }
 	val flowDays = remember(symptomHistory) { Symptoms.flowDays(symptomHistory) }
 	val cycle = remember(flowDays, today) { today?.let { Cycle.info(flowDays, it) } }
 	// Номер дня цикла для ленты дат и календаря месячных (только женский профиль)
@@ -389,6 +391,8 @@ fun ProfileScreen(
 							},
 							symptoms = daySymptoms.orEmpty(),
 							onEditSymptoms = { sheet = Sheet.Symptoms },
+							symptomFavorites = symptomFavorites,
+							onToggleSymptom = { key, on -> selectedDay?.let { vm.setSymptom(it, key, on) } },
 							showCycle = sex == Sex.FEMALE,
 							cycle = cycle,
 							onOpenCycle = { sheet = Sheet.CycleCalendar },
@@ -407,6 +411,7 @@ fun ProfileScreen(
 							measurements = activeTypesOrNull?.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE },
 							onEditMeasurement = { sheet = Sheet.MeasurementEdit(it, isNew = false) },
 							measurementSchedules = measurementSchedules,
+							takenCounts = takenCounts,
 							onAddMeasurementSchedule = { sheet = Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) },
 							onEditMeasurementSchedule = { schedule, type -> sheet = Sheet.MeasurementScheduleEdit(type, schedule, typeIsNew = false) },
 							onDeleteMeasurementSchedule = { schedule ->
