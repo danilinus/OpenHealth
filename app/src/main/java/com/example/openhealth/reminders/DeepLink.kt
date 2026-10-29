@@ -9,7 +9,8 @@ import com.example.openhealth.MainActivity
  * [typeId] нужен для [Target.RECORD] — вид записи, который нужно внести.
  */
 data class DeepLink(val profileId: String, val target: Target, val typeId: String? = null) {
-	enum class Target { DOSE, RECORD }
+	/** [DOSE_GROUP] — объединённое уведомление о нескольких приёмах: открывает окно подтверждения сразу всех. */
+	enum class Target { DOSE, RECORD, DOSE_GROUP }
 }
 
 /** Намерение перехода из уведомления в [MainActivity] и разбор этого намерения. */

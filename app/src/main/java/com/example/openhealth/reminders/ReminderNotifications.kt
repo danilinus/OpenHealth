@@ -91,6 +91,45 @@ internal class ReminderNotifications(private val context: Context) {
 		NotificationManagerCompat.from(context).cancel(recordId(alarm))
 	}
 
+	/**
+	 * Одно уведомление вместо нескольких: лекарства, которые пора принять, списком. Нажатие открывает окно подтверждения
+	 * сразу всех ([DeepLink.Target.DOSE_GROUP]); кнопки — «Принять все» и «Отложить N мин» для всех.
+	 */
+	fun showDoseGroup(profileId: String, items: List<Pair<Medication, Schedule>>, snoozeMinutes: Int, alert: Boolean = false) {
+		val style = NotificationCompat.InboxStyle()
+		items.forEach { (medication, schedule) ->
+			val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit))).joinToString(" ")
+			style.addLine("${medication.name} — $dosage")
+		}
+		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
+			.setSmallIcon(R.drawable.ic_notification_dose)
+			.setContentTitle(context.getString(R.string.notify_group_title, items.size))
+			.setContentText(items.joinToString(", ") { it.first.name })
+			.setStyle(style)
+			.setCategory(NotificationCompat.CATEGORY_REMINDER)
+			.setPriority(NotificationCompat.PRIORITY_HIGH)
+			.setOngoing(true)
+			.setOnlyAlertOnce(true)
+			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE_GROUP), requestCode = "group|$profileId"))
+			.setDeleteIntent(groupIntent(ReminderIntents.ACTION_GROUP_DISMISSED, profileId))
+			.addAction(0, context.getString(R.string.notify_action_taken_all), groupIntent(ReminderIntents.ACTION_GROUP_TAKEN, profileId))
+			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), groupIntent(ReminderIntents.ACTION_GROUP_SNOOZE, profileId))
+			.build()
+		if (alert) NotificationManagerCompat.from(context).cancel(groupId(profileId))
+		post(groupId(profileId), notification)
+	}
+
+	fun cancelDoseGroup(profileId: String) {
+		NotificationManagerCompat.from(context).cancel(groupId(profileId))
+	}
+
+	private fun groupIntent(action: String, profileId: String): PendingIntent = PendingIntent.getBroadcast(
+		context,
+		"group|$profileId|$action".hashCode(),
+		ReminderIntents.groupActionIntent(context, action, profileId),
+		PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+	)
+
 	fun cancelDose(alarm: ReminderAlarm) {
 		NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
 	}
@@ -141,5 +180,8 @@ internal class ReminderNotifications(private val context: Context) {
 
 		/** id уведомления о записи: отдельно от приёмов, даже при совпадении строк. */
 		fun recordId(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
+
+		/** id объединённого уведомления о приёмах профиля. */
+		fun groupId(profileId: String): Int = "group|$profileId".hashCode()
 	}
 }

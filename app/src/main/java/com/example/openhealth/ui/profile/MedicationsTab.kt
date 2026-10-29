@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Medication
@@ -311,7 +312,12 @@ internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -
 				Text(scheduleDetails(schedule, showDose), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 			// Принято за курс — очень мелко справа: только число (или «принято/всего»)
-			if (progress != null) Text(progress, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+			if (progress != null) {
+				Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+					Icon(Icons.Default.Check, contentDescription = stringResource(R.string.course_taken_description), tint = colors.onSurfaceVariant, modifier = Modifier.size(12.dp))
+					Text(progress, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+				}
+			}
 			if (!schedule.remindersEnabled) {
 				Icon(Icons.Default.NotificationsOff, contentDescription = stringResource(R.string.schedule_no_reminders), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
 			}

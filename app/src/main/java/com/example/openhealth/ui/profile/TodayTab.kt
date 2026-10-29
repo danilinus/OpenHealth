@@ -167,6 +167,8 @@ fun TodayTab(
 	onSelectDay: (LocalDate) -> Unit,
 	onMark: (PlannedDose, DoseStatus?) -> Unit,
 	onOpenDose: (PlannedDose) -> Unit,
+	/** Открыть окно подтверждения сразу для нескольких приёмов (объединённая карточка). */
+	onOpenGroup: (List<PlannedDose>) -> Unit = {},
 	onEditDose: (DoseEvent) -> Unit,
 	onDeleteDose: (DoseEvent) -> Unit,
 	onEditRecord: (RecordEntry) -> Unit,
@@ -219,8 +221,8 @@ fun TodayTab(
 						)
 					}
 				}
-				doseGroup(R.string.today_due_now, "active", active, canMark, onMark, onOpenDose)
-				doseGroup(if (day == today) R.string.today_later else R.string.today_planned, "later", later, canMark, onMark, onOpenDose)
+				doseGroup(R.string.today_due_now, "active", active, canMark, onMark, onOpenDose, onOpenGroup)
+				doseGroup(if (day == today) R.string.today_later else R.string.today_planned, "later", later, canMark, onMark, onOpenDose, onOpenGroup)
 				if (done.isNotEmpty()) {
 					item(key = "done-toggle") {
 						DoneToggle(count = done.size, open = showDone, onToggle = { showDone = !showDone }, modifier = Modifier.animateItem())
@@ -400,11 +402,69 @@ private fun LazyListScope.doseGroup(
 	canMark: Boolean,
 	onMark: (PlannedDose, DoseStatus?) -> Unit,
 	onOpen: (PlannedDose) -> Unit,
+	onOpenGroup: (List<PlannedDose>) -> Unit,
 ) {
 	if (items.isEmpty()) return
+	// Приёмы, которые отмечаются разом (наступившие; одно время), — одной карточкой
+	val groups = items.groupBy { DoseLogic.groupKey(it.state, it.dose.plannedAt, it.dose.event?.snoozedUntil) }.values.toList()
 	item(key = "group-$key") { SectionHeader(stringResource(title), modifier = Modifier.animateItem()) }
-	itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
-		DoseCard(item, index, items.size, canMark, onMark, onOpen, Modifier.animateItem())
+	itemsIndexed(groups, key = { _, group -> group.joinToString("+") { it.key } }) { index, group ->
+		if (group.size == 1) {
+			DoseCard(group.first(), index, groups.size, canMark, onMark, onOpen, Modifier.animateItem())
+		} else {
+			DoseGroupCard(group, canMark, onMark, onOpenGroup, Modifier.animateItem())
+		}
+	}
+}
+
+/**
+ * Объединённая карточка: несколько лекарств, приём которых отмечается разом. Строки — лекарство, плановое время и доза;
+ * круг справа подтверждает все, касание карточки открывает окно, где можно снять галочки, перенести или пропустить.
+ */
+@Composable
+private fun DoseGroupCard(
+	group: List<DoseItem>,
+	canMark: Boolean,
+	onMark: (PlannedDose, DoseStatus?) -> Unit,
+	onOpenGroup: (List<PlannedDose>) -> Unit,
+	modifier: Modifier,
+) {
+	val colors = MaterialTheme.colorScheme
+	val state = group.first().state
+	val container = if (state == DoseState.DUE) lerp(colors.surfaceContainer, colors.errorContainer, 0.55f) else colors.surfaceContainer
+	val stateText = when (state) {
+		DoseState.DUE -> stringResource(R.string.dose_due)
+		DoseState.SNOOZED -> group.first().dose.event?.snoozedUntil?.let { stringResource(R.string.dose_snoozed_until, formatTime(it.toLocalDateTime().toLocalTime())) }
+		else -> null
+	}
+	Surface(
+		onClick = { if (canMark) onOpenGroup(group.map { it.dose }) },
+		shape = MaterialTheme.shapes.large,
+		color = container,
+		modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+	) {
+		Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+				group.forEach { item ->
+					val dose = item.dose
+					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+						MedicationIcon(dose.medication, size = 40.dp)
+						Column {
+							Text(dose.medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+							Text(
+								formatTime(dose.plannedAt.toLocalDateTime().toLocalTime()) + " · " + formatAmount(dose.schedule.dosage) + " " + stringResource(doseUnitRes(dose.schedule.dosageUnit)),
+								style = MaterialTheme.typography.bodyMedium,
+								color = colors.onSurfaceVariant,
+								maxLines = 1,
+								overflow = TextOverflow.Ellipsis,
+							)
+						}
+					}
+				}
+				if (stateText != null) Text(stateText, style = MaterialTheme.typography.labelLarge, color = if (state == DoseState.DUE) colors.error else colors.onSurfaceVariant)
+			}
+			if (canMark) DoseCheckbox(status = null, onClick = { group.forEach { onMark(it.dose, DoseStatus.TAKEN) } })
+		}
 	}
 }
 

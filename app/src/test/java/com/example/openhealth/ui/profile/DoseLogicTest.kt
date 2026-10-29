@@ -11,6 +11,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -144,5 +145,17 @@ class DoseLogicTest {
 	fun logicalDayBeforeCutoffIsYesterday() {
 		assertEquals(day, DoseLogic.logicalDay(at(2, plusDays = 1), cutoff))
 		assertEquals(day.plusDays(1), DoseLogic.logicalDay(at(5, plusDays = 1), cutoff))
+	}
+
+	@Test
+	fun dueDosesShareOneGroupWhileUpcomingAndSnoozedAreGroupedByTime() {
+		// наступившие приёмы в разное время — одна группа
+		assertEquals(DoseLogic.groupKey(DoseState.DUE, 1_000_000L, null), DoseLogic.groupKey(DoseState.DUE, 5_000_000L, null))
+		// предстоящие — по минуте планового времени
+		assertEquals(DoseLogic.groupKey(DoseState.UPCOMING, 120_000L, null), DoseLogic.groupKey(DoseState.UPCOMING, 150_000L, null))
+		assertNotEquals(DoseLogic.groupKey(DoseState.UPCOMING, 120_000L, null), DoseLogic.groupKey(DoseState.UPCOMING, 180_000L, null))
+		// отложенные — по моменту, до которого отложены
+		assertEquals(DoseLogic.groupKey(DoseState.SNOOZED, 1L, 600_000L), DoseLogic.groupKey(DoseState.SNOOZED, 2L, 630_000L))
+		assertNotEquals(DoseLogic.groupKey(DoseState.DUE, 1L, null), DoseLogic.groupKey(DoseState.UPCOMING, 1L, null))
 	}
 }

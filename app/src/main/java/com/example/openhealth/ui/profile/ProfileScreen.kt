@@ -84,6 +84,7 @@ import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.domain.Cycle
 import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.Sex
@@ -153,6 +154,8 @@ private sealed interface Sheet {
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
 	data class DoseDetail(val dose: PlannedDose) : Sheet
+	/** Подтверждение нескольких приёмов сразу (объединённая карточка или уведомление). */
+	data class DoseGroup(val doses: List<PlannedDose>) : Sheet
 	data object TabsEdit : Sheet
 	data object ProfileEdit : Sheet
 }
@@ -226,14 +229,29 @@ fun ProfileScreen(
 	var creatingLabPanel by remember { mutableStateOf(false) }
 	val context = LocalContext.current
 	LaunchedEffect(profileId) { registry.markOpened(profileId) }
+	// Уведомление об объединённом приёме: когда план сегодняшнего дня загружен, открываем окно подтверждения
+	var openGroupPending by remember { mutableStateOf(false) }
+	LaunchedEffect(openGroupPending, plan, now, selectedDay, today) {
+		val doses = plan
+		if (!openGroupPending || doses == null || selectedDay != today || today == null) return@LaunchedEffect
+		openGroupPending = false
+		val cutoff = nightThresholdOrNull ?: com.example.openhealth.domain.DoseAttribution.DEFAULT_THRESHOLD
+		val due = doses.filter { DoseLogic.state(it.event, it.plannedAt.toLocalDateTime(), now, cutoff) == DoseState.DUE }
+		sheet = when {
+			due.size >= 2 -> Sheet.DoseGroup(due)
+			due.size == 1 -> Sheet.DoseDetail(due.first())
+			else -> null
+		}
+	}
 	// Переход из уведомления: «Сегодня» для приёма, лист ввода значения для записи (ждём загрузки видов)
 	LaunchedEffect(deepLink, typesOrNull) {
 		val link = deepLink ?: return@LaunchedEffect
 		when (link.target) {
-			DeepLink.Target.DOSE -> {
+			DeepLink.Target.DOSE, DeepLink.Target.DOSE_GROUP -> {
 				sectionName = if (ProfileSection.TODAY in visible) ProfileSection.TODAY.name else visible.first().name
 				// уведомление — о сегодняшних приёмах: «Дневник» возвращается на сегодня
 				today?.let { vm.selectDay(it) }
+				if (link.target == DeepLink.Target.DOSE_GROUP) openGroupPending = true
 			}
 			DeepLink.Target.RECORD -> {
 				if (typesOrNull == null) return@LaunchedEffect
@@ -382,6 +400,7 @@ fun ProfileScreen(
 							padding = padding,
 							onMark = { dose, status -> mark(dose, status) },
 							onOpenDose = { sheet = Sheet.DoseDetail(it) },
+							onOpenGroup = { sheet = Sheet.DoseGroup(it) },
 							onEditDose = { sheet = Sheet.DoseEdit(it) },
 							onDeleteDose = { deleteDose(it) },
 							measurementSlots = measurementSlots,
@@ -573,6 +592,21 @@ fun ProfileScreen(
 			nextSortOrder = types.size,
 			onDismiss = { sheet = Sheet.RecordTypeList },
 			onSave = { vm.saveRecordType(it); sheet = Sheet.RecordTypeList },
+		)
+		is Sheet.DoseGroup -> DoseGroupSheet(
+			doses = open.doses,
+			day = selectedDay ?: LocalDate.now(),
+			onDismiss = { sheet = null },
+			onTake = { doses, takenAt ->
+				doses.forEach { vm.takeDose(it, takenAt, it.event?.dosage ?: it.schedule.dosage, it.event?.note.orEmpty()) }
+				sheet = null
+			},
+			onSkip = { doses -> doses.forEach { vm.skipDose(it, it.event?.note.orEmpty()) }; sheet = null },
+			// Перенос — те же будильники, что у «Отложить» в уведомлении; отметку не создаёт
+			onSnooze = { doses, minutes ->
+				doses.forEach { dose -> scope.launch { context.app.reminders.snooze(ReminderAlarm(profileId, dose.schedule.id, dose.plannedAt), minutes) } }
+				sheet = null
+			},
 		)
 		is Sheet.DoseDetail -> DoseDetailSheet(
 			dose = open.dose,

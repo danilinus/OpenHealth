@@ -638,4 +638,12 @@
 	<string name="symptom_sex_unprotected">Секс без защиты</string>
 	<string name="symptom_masturbation">Мастурбация</string>
 	<string name="chart_hint">Коснитесь графика или проведите по нему, чтобы увидеть значения</string>
+	<string name="notify_group_title">Пора принять: %1$d</string>
+	<string name="notify_action_taken_all">Принять все</string>
+	<string name="dose_group_title">Приём лекарств</string>
+	<string name="dose_group_time">Время приёма</string>
+	<string name="dose_group_skip">Пропустить (%1$d)</string>
+	<string name="dose_group_snooze">Перенести (%1$d)</string>
+	<string name="dose_group_confirm">Подтвердить (%1$d)</string>
+	<string name="course_taken_description">Принято за курс</string>
 </resources>

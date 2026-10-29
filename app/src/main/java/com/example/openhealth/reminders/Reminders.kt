@@ -139,10 +139,64 @@ class Reminders(private val app: App) {
 			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
 			addNotice(alarm)
 		}
+		renderNotices(alarm.profileId, alert = false)
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */
 	suspend fun onSnoozeDue(alarm: ReminderAlarm) = notifyIfDue(alarm, repeat = true)
+
+	/** Приёмы профиля, которые сейчас ждут отметки и показываются уведомлением: наступили, срок не вышел, не отмечены. */
+	private suspend fun pendingNotices(profileId: String): List<PendingNotice> {
+		if (!profileExists(profileId)) return emptyList()
+		val repo = app.registry.repository(profileId)
+		val nowLocal = nowLocal()
+		val today = nowLocal.toLocalDate()
+		val threshold = repo.observeNightThreshold().first()
+		val nowMillis = System.currentTimeMillis()
+		val medications = repo.observeMedications().first().associateBy { it.id }
+		return repo.observeSchedules().first().filter { it.remindersEnabled }.flatMap { schedule ->
+			val medication = medications[schedule.medicationId] ?: return@flatMap emptyList()
+			ScheduleCalculator.plannedMoments(schedule, today.minusDays(1), today)
+				.filter { MissedDoses.isPending(it, nowLocal, threshold) }
+				.mapNotNull { moment ->
+					val alarm = ReminderAlarm(profileId, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
+					if (waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) PendingNotice(alarm, medication, schedule) else null
+				}
+		}.sortedBy { it.alarm.atMillis }
+	}
+
+	/**
+	 * Приводит уведомления приёмов профиля к дневнику: один приём — своё уведомление с кнопками, два и больше — одно
+	 * объединённое (отдельные снимаются). [alert] — прозвучать заново (наступил новый приём или сработал повтор).
+	 */
+	private suspend fun renderNotices(profileId: String, alert: Boolean) {
+		val pending = pendingNotices(profileId)
+		val minutes = snoozeMinutes()
+		if (pending.size >= 2) {
+			pending.forEach { notifications.cancelDose(it.alarm) }
+			notifications.showDoseGroup(profileId, pending.map { it.medication to it.schedule }, minutes, alert)
+		} else {
+			notifications.cancelDoseGroup(profileId)
+			pending.firstOrNull()?.let { notifications.showDose(it.alarm, it.medication, it.schedule, minutes, alert) }
+		}
+	}
+
+	/** «Принять все» из объединённого уведомления: отмечает все ожидающие приёмы профиля. */
+	suspend fun markGroup(profileId: String, status: DoseStatus) {
+		pendingNotices(profileId).forEach { markDose(it.alarm, status) }
+	}
+
+	/** «Отложить» из объединённого уведомления: откладывает все ожидающие приёмы профиля на срок по умолчанию. */
+	suspend fun snoozeGroup(profileId: String) {
+		pendingNotices(profileId).forEach { snooze(it.alarm) }
+	}
+
+	/** Смахнули объединённое уведомление: повторы всех его приёмов ставятся заново. */
+	suspend fun onGroupDismissed(profileId: String) = mutex.withLock {
+		if (!profileExists(profileId)) return@withLock
+		val repo = app.registry.repository(profileId)
+		pendingNotices(profileId).forEach { armRepeat(it.alarm, force = true, repo = repo) }
+	}
 
 	/** Отметка приёма из уведомления: «принял» или «пропустил». Списывает остаток так же, как отметка на экране. */
 	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) {
@@ -166,6 +220,7 @@ class Reminders(private val app: App) {
 			repo.saveMedication(updated.copy(updatedAt = now))
 			lowStockCheck(alarm.profileId, medication.id)
 		}
+		renderNotices(alarm.profileId, alert = false)
 	}
 
 	/** Уведомление о приёме, если график ещё напоминает и приём не отмечен. */
@@ -184,9 +239,10 @@ class Reminders(private val app: App) {
 		val nowMillis = System.currentTimeMillis()
 		if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return
 		val minutes = snoozeMinutes()
-		notifications.showDose(alarm, medication, schedule, minutes, alert = repeat)
 		addNotice(alarm)
 		armRepeat(alarm, force = true, repo = repo)
+		// Несколько приёмов, которые пора принять, показываются одним уведомлением
+		renderNotices(alarm.profileId, alert = true)
 	}
 
 	/**
@@ -337,12 +393,12 @@ class Reminders(private val app: App) {
 					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
 					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
-					notifications.showDose(alarm, medication, schedule, snoozeMinutes)
 					addNotice(alarm)
 						// Повтор: ставим, только если запомненный уже прошёл или его нет, иначе каждый запуск приложения отодвигал бы его
 					armRepeat(alarm, force = false, repo = repo)
 				}
 			}
+			renderNotices(profile.id, alert = false)
 		}
 		dropStaleNotices(slotKeys)
 	}
@@ -549,3 +605,5 @@ private fun waitsForNotice(event: DoseEvent?, nowMillis: Long): Boolean = when (
 	else -> false
 }
 
+/** Приём, который сейчас ждёт отметки: для уведомления. */
+private class PendingNotice(val alarm: ReminderAlarm, val medication: Medication, val schedule: Schedule)

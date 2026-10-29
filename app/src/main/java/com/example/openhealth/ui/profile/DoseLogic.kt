@@ -55,6 +55,16 @@ object DoseLogic {
 		}
 	}
 
+	/**
+	 * Ключ объединения карточек в «Дневнике»: все наступившие (пора принять) — одна группа, потому что отмечаются они,
+	 * скорее всего, разом; отложенные — по времени, на которое отложены; остальные — по плановому времени.
+	 */
+	fun groupKey(state: DoseState, plannedAt: Long, snoozedUntil: Long?): String = when (state) {
+		DoseState.DUE -> "due"
+		DoseState.SNOOZED -> "snz-${(snoozedUntil ?: plannedAt) / 60_000}"
+		else -> "at-${plannedAt / 60_000}"
+	}
+
 	/** Приём ещё ждёт действия пользователя: его можно принять, пропустить или отложить. */
 	fun isOpen(state: DoseState): Boolean = state == DoseState.UPCOMING || state == DoseState.DUE || state == DoseState.SNOOZED
 

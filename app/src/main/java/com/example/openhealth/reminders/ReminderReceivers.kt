@@ -18,6 +18,9 @@ internal object ReminderIntents {
 	const val ACTION_MISSED_CHECK = "com.example.openhealth.reminders.MISSED_CHECK"
 	const val ACTION_HEARTBEAT = "com.example.openhealth.reminders.HEARTBEAT"
 	const val ACTION_DISMISSED = "com.example.openhealth.reminders.DISMISSED"
+	const val ACTION_GROUP_TAKEN = "com.example.openhealth.reminders.GROUP_TAKEN"
+	const val ACTION_GROUP_SNOOZE = "com.example.openhealth.reminders.GROUP_SNOOZE"
+	const val ACTION_GROUP_DISMISSED = "com.example.openhealth.reminders.GROUP_DISMISSED"
 	const val ACTION_RECORD_REPEAT = "com.example.openhealth.reminders.RECORD_REPEAT"
 	const val ACTION_RECORD_DISMISSED = "com.example.openhealth.reminders.RECORD_DISMISSED"
 
@@ -48,6 +51,12 @@ internal object ReminderIntents {
 	/** Намерение отложенного срабатывания; в отличие от основного будильника, не совпадает с ним по действию. */
 	fun snoozeIntent(context: Context, alarm: ReminderAlarm): Intent =
 		Intent(context, DoseAlarmReceiver::class.java).setAction(ACTION_SNOOZE_DUE).putAlarm(alarm)
+
+	/** Действие объединённого уведомления: относится ко всем ожидающим приёмам профиля. */
+	fun groupActionIntent(context: Context, action: String, profileId: String): Intent =
+		Intent(context, DoseActionReceiver::class.java).setAction(action).putExtra(EXTRA_PROFILE, profileId)
+
+	fun profileFrom(intent: Intent): String? = intent.getStringExtra(EXTRA_PROFILE)
 
 	fun actionIntent(context: Context, action: String, alarm: ReminderAlarm): Intent =
 		Intent(context, DoseActionReceiver::class.java).setAction(action).putAlarm(alarm)
@@ -106,6 +115,17 @@ class RecordAlarmReceiver : BroadcastReceiver() {
 /** Кнопки «Принял» и «Пропустить» в уведомлении: отметка приёма без открытия приложения. */
 class DoseActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
+		// Объединённое уведомление: действие для всех ожидающих приёмов профиля
+		if (intent.action in setOf(ReminderIntents.ACTION_GROUP_TAKEN, ReminderIntents.ACTION_GROUP_SNOOZE, ReminderIntents.ACTION_GROUP_DISMISSED)) {
+			val profileId = ReminderIntents.profileFrom(intent) ?: return
+			val reminders = context.app.reminders
+			when (intent.action) {
+				ReminderIntents.ACTION_GROUP_TAKEN -> reminders.runAsync(goAsync()) { reminders.markGroup(profileId, DoseStatus.TAKEN) }
+				ReminderIntents.ACTION_GROUP_SNOOZE -> reminders.runAsync(goAsync()) { reminders.snoozeGroup(profileId) }
+				else -> reminders.runAsync(goAsync()) { reminders.onGroupDismissed(profileId) }
+			}
+			return
+		}
 		val alarm = ReminderIntents.alarmFrom(intent) ?: return
 		val status = when (intent.action) {
 			ReminderIntents.ACTION_TAKEN -> DoseStatus.TAKEN
