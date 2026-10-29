@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,14 +83,21 @@ fun SymptomPickerSheet(
 	val names = remember(available) { available.associate { it.key to context.getString(symptomName(it.key)) } }
 	var chosen by remember { mutableStateOf(selected) }
 	var query by remember { mutableStateOf("") }
-	// Касание отмеченной капсулы наверху прокручивает список к её месту (в своей группе)
-	val requesters = remember { mutableMapOf<String, BringIntoViewRequester>() }
+	// Касание отмеченной капсулы наверху прокручивает список так, что её место (в своей группе) оказывается в центре
+	val anchors = remember { mutableMapOf<String, ChipAnchor>() }
+	var viewportPx by remember { mutableIntStateOf(0) }
 	var scrollTarget by remember { mutableStateOf<String?>(null) }
 	LaunchedEffect(scrollTarget, query) {
 		val target = scrollTarget ?: return@LaunchedEffect
 		// ждём кадр: после сброса поиска список перестраивается
 		withFrameNanos { }
-		runCatching { requesters[target]?.bringIntoView() }
+		// Прокрутка так, чтобы капсула оказалась в центре видимой части списка
+		runCatching {
+			anchors[target]?.let { anchor ->
+				val half = viewportPx / 2f
+				anchor.requester.bringIntoView(Rect(0f, anchor.height / 2f - half, 1f, anchor.height / 2f + half))
+			}
+		}
 		scrollTarget = null
 	}
 	val favoriteSymptoms = remember(favorites, available) { favorites.mapNotNull { key -> available.firstOrNull { it.key == key } } }
@@ -158,7 +168,7 @@ fun SymptomPickerSheet(
 				}
 			}
 			Column(
-				Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+				Modifier.weight(1f, fill = false).onSizeChanged { viewportPx = it.height }.verticalScroll(rememberScrollState()),
 				verticalArrangement = Arrangement.spacedBy(10.dp),
 			) {
 				val needle = query.trim().lowercase()
@@ -167,7 +177,7 @@ fun SymptomPickerSheet(
 					if (found.isEmpty()) {
 						Text(stringResource(R.string.symptoms_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant)
 					} else {
-						SymptomGroup(null, found, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, requesters)
+						SymptomGroup(null, found, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, anchors)
 					}
 				} else {
 					if (favoriteSymptoms.isNotEmpty()) {
@@ -178,7 +188,7 @@ fun SymptomPickerSheet(
 					if (frequent.isNotEmpty()) SymptomGroup(stringResource(R.string.symptoms_frequent), frequent, chosen, favorites, ::tap, onToggleFavorite, ::lessCount)
 					SymptomCategory.entries.forEach { category ->
 						val items = available.filter { it.category == category }
-						if (items.isNotEmpty()) SymptomGroup(stringResource(symptomCategoryName(category)), items, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, requesters)
+						if (items.isNotEmpty()) SymptomGroup(stringResource(symptomCategoryName(category)), items, chosen, favorites, ::tap, onToggleFavorite, ::lessCount, anchors)
 					}
 				}
 			}
@@ -199,7 +209,7 @@ private fun SymptomGroup(
 	onToggleFavorite: (String) -> Unit,
 	onLess: (String) -> Unit,
 	/** Ориентиры для прокрутки к капсуле; `null` — группа без них (избранное и частые дублируют капсулы из групп). */
-	requesters: MutableMap<String, BringIntoViewRequester>? = null,
+	anchors: MutableMap<String, ChipAnchor>? = null,
 ) {
 	Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
 		if (title != null) Text(title, style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
@@ -208,7 +218,14 @@ private fun SymptomGroup(
 				var menu by remember { mutableStateOf(false) }
 				val count = chosen[symptom.key]
 				val favorite = symptom.key in favorites
-				Box(if (requesters != null) Modifier.bringIntoViewRequester(requesters.getOrPut(symptom.key) { BringIntoViewRequester() }) else Modifier) {
+				Box(
+					if (anchors != null) {
+						val anchor = anchors.getOrPut(symptom.key) { ChipAnchor() }
+						Modifier.onSizeChanged { anchor.height = it.height }.bringIntoViewRequester(anchor.requester)
+					} else {
+						Modifier
+					},
+				) {
 					SymptomChip(
 						symptom.key,
 						selected = count != null,
@@ -231,4 +248,10 @@ private fun SymptomGroup(
 			}
 		}
 	}
+}
+
+/** Ориентир капсулы в списке: по нему список прокручивается к ней. [height] — высота капсулы в пикселях. */
+private class ChipAnchor {
+	val requester = BringIntoViewRequester()
+	var height = 0
 }
