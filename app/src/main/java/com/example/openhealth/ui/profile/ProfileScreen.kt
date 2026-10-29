@@ -492,6 +492,7 @@ fun ProfileScreen(
 		)
 		Sheet.MeasurementPicker -> MeasurementPickerSheet(
 			types = types,
+			scheduledTypeIds = measurementSchedules.orEmpty().map { it.typeId }.toSet(),
 			onDismiss = { sheet = null },
 			onPickTemplate = { key ->
 				// Выключенный ранее вид включается тем же объектом, нового вида из шаблона ещё нет — создаётся здесь

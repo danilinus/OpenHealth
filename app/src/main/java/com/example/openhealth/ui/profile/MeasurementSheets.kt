@@ -67,6 +67,8 @@ import com.example.openhealth.ui.common.rowColors
 @Composable
 fun MeasurementPickerSheet(
 	types: List<RecordType>,
+	/** Виды, у которых уже есть график: только они считаются добавленными. */
+	scheduledTypeIds: Set<String>,
 	onDismiss: () -> Unit,
 	onPickTemplate: (BuiltinRecordType) -> Unit,
 	onCustom: () -> Unit,
@@ -80,7 +82,7 @@ fun MeasurementPickerSheet(
 			Text(stringResource(R.string.measurement_pick_title), style = MaterialTheme.typography.headlineSmall)
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 				templates.forEachIndexed { index, template ->
-					val added = types.any { it.builtinKey == template.key && it.active }
+					val added = types.any { it.builtinKey == template.key && it.active && it.id in scheduledTypeIds }
 					SegmentedListItem(
 						onClick = { onPickTemplate(template.key) },
 						enabled = !added,

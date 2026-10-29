@@ -68,7 +68,7 @@ internal class ReminderNotifications(private val context: Context) {
 	}
 
 	/** Напоминание о записи вида: «Подтвердить» открывает ввод значения этого вида в профиле. */
-	fun showRecord(alarm: ReminderAlarm, type: RecordType) {
+	fun showRecord(alarm: ReminderAlarm, type: RecordType, alert: Boolean = false) {
 		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id)
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
@@ -76,10 +76,14 @@ internal class ReminderNotifications(private val context: Context) {
 			.setContentTitle(type.name)
 			.setContentText(context.getString(R.string.notify_record_text))
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
-			.setAutoCancel(true)
+			// Как у приёма: не уходит, пока запись не внесена; смахнули — вернётся (повтор)
+			.setOngoing(true)
+			.setOnlyAlertOnce(true)
+			.setDeleteIntent(actionIntent(ReminderIntents.ACTION_RECORD_DISMISSED, alarm))
 			.setContentIntent(openProfile(link, requestCode = alarm.key))
 			.addAction(0, context.getString(R.string.notify_action_confirm), openProfile(link, requestCode = "${alarm.key}|confirm"))
 			.build()
+		if (alert) NotificationManagerCompat.from(context).cancel(recordId(alarm))
 		post(recordId(alarm), notification)
 	}
 

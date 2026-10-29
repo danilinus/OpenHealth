@@ -221,14 +221,55 @@ class Reminders(private val app: App) {
 	 * Уведомление о записи. Если отсчёт сместился (запись внесли после постановки будильника), момент уже не совпадает
 	 * с расчётом: такое напоминание не нужно, а следующее уже поставлено перепланированием.
 	 */
-	private suspend fun notifyRecordIfDue(alarm: ReminderAlarm) {
-		if (!profileExists(alarm.profileId)) return
+	private suspend fun notifyRecordIfDue(alarm: ReminderAlarm, repeat: Boolean = false) {
+		if (!profileExists(alarm.profileId)) return dropRecordNotice(alarm)
 		val repo = app.registry.repository(alarm.profileId)
-		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId }?.takeIf { it.remindersEnabled } ?: return
-		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return
+		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId }?.takeIf { it.remindersEnabled }
+			?: return dropRecordNotice(alarm)
+		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return dropRecordNotice(alarm)
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
-		if (isMeasurementDone(repo, schedule.typeId, moment)) return
-		notifications.showRecord(alarm, type)
+		if (isMeasurementDone(repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return dropRecordNotice(alarm)
+		notifications.showRecord(alarm, type, alert = repeat)
+		armRecordRepeat(alarm, force = true, repo = repo)
+	}
+
+	/** Срок измерения вышел: ночной порог после планового момента, как у приёма. */
+	private suspend fun recordDeadlinePassed(repo: HealthRepository, moment: LocalDateTime): Boolean {
+		val deadline = DoseAttribution.deadline(moment, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
+		return System.currentTimeMillis() >= deadline
+	}
+
+	/** Повтор уведомления измерения, как у приёма ([armRepeat]): через срок отсрочки по умолчанию, до ночного порога. */
+	private suspend fun armRecordRepeat(alarm: ReminderAlarm, force: Boolean, repo: HealthRepository) {
+		val nowMillis = System.currentTimeMillis()
+		val key = RECORD_REPEAT_PREFIX + alarm.key
+		if (!force && loadRepeats()[key].let { it != null && it > nowMillis }) return
+		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
+		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
+		val at = SnoozePolicy.repeatAt(nowMillis, snoozeMinutes(), deadline)
+		if (at == null) return synchronized(prefs) { saveRepeats(loadRepeats() - key) }
+		SystemAlarms.set(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm), at)
+		synchronized(prefs) { saveRepeats(loadRepeats() + (key to at)) }
+	}
+
+	/** Снимает уведомление измерения и его повтор. */
+	private fun dropRecordNotice(alarm: ReminderAlarm) {
+		notifications.cancelRecord(alarm)
+		SystemAlarms.cancel(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm))
+		synchronized(prefs) { saveRepeats(loadRepeats() - (RECORD_REPEAT_PREFIX + alarm.key)) }
+	}
+
+	/** Повторное срабатывание уведомления измерения: показывается заново (со звуком), если записи всё ещё нет. */
+	suspend fun onRecordRepeat(alarm: ReminderAlarm) = notifyRecordIfDue(alarm, repeat = true)
+
+	/** Смахнули уведомление измерения: оно вернётся через срок отсрочки по умолчанию, пока записи нет. */
+	suspend fun onRecordDismissed(alarm: ReminderAlarm) = mutex.withLock {
+		if (!profileExists(alarm.profileId)) return@withLock
+		val repo = app.registry.repository(alarm.profileId)
+		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId } ?: return@withLock
+		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
+		if (isMeasurementDone(repo, schedule.typeId, moment)) return@withLock
+		armRecordRepeat(alarm, force = true, repo = repo)
 	}
 
 	/** Измерение на [moment] уже внесено: записей этого вида за день не меньше, чем плановых измерений до него включительно. */
@@ -240,17 +281,26 @@ class Reminders(private val app: App) {
 	}
 
 	/**
-	 * Снимает уведомления измерений, по которым запись уже внесена (сегодня и вчера: запись после полуночи относится к вчерашнему
-	 * измерению). Новые уведомления не показывает. Вызывать под [mutex].
+	 * Уведомления измерений сверяются с дневником (сегодня и вчера: запись после полуночи относится к вчерашнему измерению):
+	 * внесённое или просроченное снимается, а наступившее и не внесённое показывается снова — смахнутое возвращается.
+	 * Вызывать под [mutex].
 	 */
 	private suspend fun syncRecordNotices(nowLocal: LocalDateTime) {
 		val today = nowLocal.toLocalDate()
 		for (profile in app.registry.profiles.first()) {
 			val repo = app.registry.repository(profile.id)
+			val types = repo.observeRecordTypes(activeOnly = true).first().associateBy { it.id }
 			for (schedule in repo.observeMeasurementSchedules().first()) {
+				val type = types[schedule.typeId]
 				for (slot in ScheduleCalculator.plannedMoments(schedule.asSchedule(), today.minusDays(1), today)) {
-					if (isMeasurementDone(repo, schedule.typeId, slot)) {
-						notifications.cancelRecord(ReminderAlarm(profile.id, schedule.id, slot.atZone(zone).toInstant().toEpochMilli()))
+					val alarm = ReminderAlarm(profile.id, schedule.id, slot.atZone(zone).toInstant().toEpochMilli())
+					val pending = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) &&
+						!isMeasurementDone(repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
+					if (pending && type != null) {
+						notifications.showRecord(alarm, type)
+						armRecordRepeat(alarm, force = false, repo = repo)
+					} else {
+						dropRecordNotice(alarm)
 					}
 				}
 			}
@@ -447,6 +497,9 @@ class Reminders(private val app: App) {
 		private const val KEY_NOTICES = "dose_notices"
 		private const val KEY_REPEATS = "dose_repeats"
 
+		/** Приставка ключа повтора измерения в [KEY_REPEATS]: не пересекается с повторами приёмов. */
+		private const val RECORD_REPEAT_PREFIX = "rec#"
+
 		/** Период страховочной сверки уведомлений с дневником. */
 		private const val HEARTBEAT_MILLIS = 3 * 60 * 60_000L
 
@@ -465,6 +518,9 @@ class Reminders(private val app: App) {
 
 		/** requestCode ежедневной проверки порога профиля. */
 		private fun missedRequestCode(profileId: String): Int = "missed|$profileId".hashCode()
+
+		/** requestCode повтора уведомления измерения. */
+		private fun recordRepeatRequestCode(alarm: ReminderAlarm): Int = "recrep|${alarm.key}".hashCode()
 
 		/** requestCode напоминания о записи: отдельное пространство от приёмов. */
 		private fun recordRequestCode(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
