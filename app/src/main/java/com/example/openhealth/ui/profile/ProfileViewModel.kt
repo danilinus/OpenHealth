@@ -15,6 +15,7 @@ import com.example.openhealth.domain.MeasurementPlan
 import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.MeasurementSlot
 import com.example.openhealth.domain.SymptomEntry
+import com.example.openhealth.domain.Symptoms
 import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordEntry
@@ -186,6 +187,16 @@ class ProfileViewModel(
 	fun removeMeasurement(typeId: String) = viewModelScope.launch {
 		repo.deleteMeasurementSchedulesFor(typeId)
 		onSchedulesChanged()
+	}
+
+	/** Отмечает день [day] как день месячных (средняя интенсивность) или снимает все отметки месячных за этот день. */
+	fun setPeriodDay(day: LocalDate, on: Boolean) = viewModelScope.launch {
+		val flow = repo.observeSymptoms(day, day).first().map { it.key }.filter { it in Symptoms.flowKeys }
+		if (on) {
+			if (flow.isEmpty()) repo.setSymptom(day, "flow_medium", true)
+		} else {
+			flow.forEach { repo.setSymptom(day, it, false) }
+		}
 	}
 
 	/** Приводит симптомы дня [day] к набору [keys]: недостающие добавляются, лишние снимаются. */
@@ -380,7 +391,7 @@ class ProfileViewModel(
 
 	private companion object {
 		/** За сколько дней назад читаются симптомы для частых симптомов и расчёта цикла. */
-		const val SYMPTOM_HISTORY_DAYS = 400L
+		const val SYMPTOM_HISTORY_DAYS = 1100L
 	}
 
 	/** Момент создания: у нового объекта (0) — сейчас, у существующего — прежний. */

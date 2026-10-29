@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
@@ -213,48 +214,50 @@ fun symptomCategoryName(category: SymptomCategory): Int = when (category) {
 }
 
 /**
- * Цвет группы симптомов: оттенки из токенов темы (Monet и AMOLED подстраивают их сами). Группы различаются
- * смесью соседних контейнерных цветов.
+ * Цвет группы симптомов: оттенки основных токенов темы (Monet и AMOLED подстраивают их сами). Группы различаются
+ * смесью соседних цветов.
  */
 @Composable
 fun symptomCategoryColor(category: SymptomCategory): Color {
 	val c = MaterialTheme.colorScheme
 	return when (category) {
-		SymptomCategory.HEAD -> c.primaryContainer
-		SymptomCategory.GENERAL -> c.secondaryContainer
-		SymptomCategory.DIGESTIVE -> c.tertiaryContainer
-		SymptomCategory.RESPIRATORY -> lerp(c.primaryContainer, c.tertiaryContainer, 0.5f)
-		SymptomCategory.HEART -> c.errorContainer
-		SymptomCategory.PAIN -> lerp(c.secondaryContainer, c.errorContainer, 0.5f)
-		SymptomCategory.SKIN -> lerp(c.tertiaryContainer, c.errorContainer, 0.5f)
-		SymptomCategory.MOOD -> lerp(c.primaryContainer, c.secondaryContainer, 0.5f)
-		SymptomCategory.CYCLE -> lerp(c.errorContainer, c.error, 0.35f)
-		SymptomCategory.DISCHARGE -> lerp(c.tertiaryContainer, c.primary, 0.3f)
-		SymptomCategory.WOMEN -> lerp(c.primaryContainer, c.errorContainer, 0.5f)
+		SymptomCategory.HEAD -> c.primary
+		SymptomCategory.GENERAL -> c.secondary
+		SymptomCategory.DIGESTIVE -> c.tertiary
+		SymptomCategory.RESPIRATORY -> lerp(c.primary, c.tertiary, 0.5f)
+		SymptomCategory.HEART -> c.error
+		SymptomCategory.PAIN -> lerp(c.secondary, c.error, 0.5f)
+		SymptomCategory.SKIN -> lerp(c.tertiary, c.error, 0.5f)
+		SymptomCategory.MOOD -> lerp(c.primary, c.secondary, 0.5f)
+		SymptomCategory.CYCLE -> c.error
+		SymptomCategory.DISCHARGE -> lerp(c.tertiary, c.primary, 0.3f)
+		SymptomCategory.WOMEN -> lerp(c.primary, c.error, 0.5f)
 	}
 }
 
 /**
- * Капсула симптома: значок и название. Выбранная залита цветом группы, невыбранная — контур цвета группы;
- * [onClick] = `null` — только показ.
+ * Капсула симптома: значок и название. Фон — цвет группы с прозрачностью (у выбранной плотнее), текст и значок — тот же
+ * цвет без прозрачности; [onClick] = `null` — только показ.
  */
 @Composable
 fun SymptomChip(key: String, selected: Boolean, category: SymptomCategory, onClick: (() -> Unit)?) {
 	val tone = symptomCategoryColor(category)
-	val colors = MaterialTheme.colorScheme
-	val shape = CircleShape
+	val container = tone.copy(alpha = if (selected) 0.38f else 0.13f)
 	val content: @Composable () -> Unit = {
 		Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(symptomIcon(key), contentDescription = null, modifier = Modifier.size(18.dp), tint = colors.onSurface)
+			Icon(symptomIcon(key), contentDescription = null, modifier = Modifier.size(18.dp), tint = tone)
 			Spacer(Modifier.width(6.dp))
-			Text(stringResource(symptomName(key)), style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+			Text(
+				stringResource(symptomName(key)),
+				style = MaterialTheme.typography.labelLarge,
+				fontWeight = if (selected) FontWeight.Bold else null,
+				color = tone,
+			)
 		}
 	}
-	val container = if (selected) tone else colors.surface.copy(alpha = 0f)
-	val border = BorderStroke(if (selected) 0.dp else 1.5.dp, tone)
 	if (onClick == null) {
-		Surface(shape = shape, color = container, border = border, content = content)
+		Surface(shape = CircleShape, color = container, content = content)
 	} else {
-		Surface(onClick = onClick, shape = shape, color = container, border = border, content = content)
+		Surface(onClick = onClick, shape = CircleShape, color = container, content = content)
 	}
 }

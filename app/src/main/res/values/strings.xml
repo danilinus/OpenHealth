@@ -593,4 +593,7 @@
 	<string name="calendar_day_reset">Снять отметки</string>
 	<string name="calendar_no_records">Записей за день нет</string>
 	<string name="calendar_add_record">Добавить запись</string>
+	<string name="cycle_calendar_title">Месячные</string>
+	<string name="cycle_calendar_hint">Отмечайте дни галочками, в том числе за прошлое. Под числом — день цикла.</string>
+	<string name="cycle_open">Календарь</string>
 </resources>

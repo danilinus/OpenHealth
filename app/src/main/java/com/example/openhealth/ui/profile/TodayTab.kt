@@ -34,6 +34,7 @@ import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.Symptoms
 import com.example.openhealth.ui.common.SymptomChip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.Add
@@ -165,10 +166,11 @@ fun TodayTab(
 	/** Симптомы дня и открытие выбора симптомов. */
 	symptoms: List<SymptomEntry> = emptyList(),
 	onEditSymptoms: () -> Unit = {},
-	/** Цикл (для женских профилей): состояние на сегодня и отметка месячных. */
+	/** Цикл (для женских профилей): состояние на сегодня, календарь месячных и номер дня цикла для ленты дат. */
 	showCycle: Boolean = false,
 	cycle: CycleInfo? = null,
-	onMarkPeriod: () -> Unit = {},
+	onOpenCycle: () -> Unit = {},
+	cycleDay: ((LocalDate) -> Int?)? = null,
 	/** Ночной порог профиля: приём без отметки после него считается пропущенным. */
 	nightThreshold: LocalTime? = null,
 ) {
@@ -189,13 +191,13 @@ fun TodayTab(
 	val done = items.filter { !DoseLogic.isOpen(it.state) }
 	ContentWidth {
 		Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-			DateStrip(selected = day, today = today, onSelect = onSelectDay)
+			DateStrip(selected = day, today = today, onSelect = onSelectDay, cycleDay = cycleDay)
 			LazyColumn(
 				Modifier.fillMaxSize(),
 				contentPadding = listPadding(PaddingValues(bottom = padding.calculateBottomPadding())),
 				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
-				if (items.isEmpty() && manualDoses.isEmpty() && records.isEmpty() && slots.isEmpty() && symptoms.isEmpty() && !showCycle) {
+				if (items.isEmpty() && manualDoses.isEmpty() && records.isEmpty() && slots.isEmpty() && symptoms.isEmpty()) {
 					item(key = "empty") {
 						EmptyState(
 							icon = Icons.Default.Event,
@@ -203,9 +205,6 @@ fun TodayTab(
 							text = stringResource(if (day == today) R.string.today_empty_text else R.string.day_empty_text),
 						)
 					}
-				}
-				if (showCycle && day == today) {
-					item(key = "cycle") { CycleCard(cycle, onMarkPeriod, Modifier.animateItem()) }
 				}
 				doseGroup(R.string.today_due_now, "active", active, canMark, onMark, onOpenDose)
 				doseGroup(if (day == today) R.string.today_later else R.string.today_planned, "later", later, canMark, onMark, onOpenDose)
@@ -239,7 +238,7 @@ fun TodayTab(
 						)
 					}
 				}
-				item(key = "symptoms") { SymptomsSection(symptoms, canMark, onEditSymptoms, Modifier.animateItem()) }
+				item(key = "symptoms") { SymptomsSection(symptoms, canMark, onEditSymptoms, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem()) }
 				if (records.isNotEmpty()) {
 					item(key = "records") {
 						SectionHeader(stringResource(R.string.section_records))
@@ -270,7 +269,7 @@ private const val STRIP_DAYS_FORWARD = 60L
  * дата словами и кнопка «Сегодня», если выбран другой день. Лента прокручивается к выбранному дню.
  */
 @Composable
-private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit, cycleDay: ((LocalDate) -> Int?)? = null) {
 	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
 	val first = remember(today) { today.minusDays(STRIP_DAYS_BACK) }
@@ -338,6 +337,16 @@ private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDat
 								date.isAfter(today) -> colors.onSurfaceVariant
 								else -> colors.onSurface
 							},
+						)
+					}
+					// Женский профиль: под числом — номер дня цикла, совсем мелко
+					if (cycleDay != null) {
+						Text(
+							cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
+							fontSize = 9.sp,
+							lineHeight = 10.sp,
+							color = colors.tertiary,
+							maxLines = 1,
 						)
 					}
 				}
@@ -637,7 +646,15 @@ private fun MeasurementRow(
 /** Симптомы дня капсулами; кнопка открывает выбор. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SymptomsSection(symptoms: List<SymptomEntry>, canEdit: Boolean, onEdit: () -> Unit, modifier: Modifier) {
+private fun SymptomsSection(
+	symptoms: List<SymptomEntry>,
+	canEdit: Boolean,
+	onEdit: () -> Unit,
+	cycle: CycleInfo?,
+	showCycle: Boolean,
+	onOpenCycle: () -> Unit,
+	modifier: Modifier,
+) {
 	val colors = MaterialTheme.colorScheme
 	Column(modifier.fillMaxWidth()) {
 		SectionHeader(stringResource(R.string.section_symptoms))
@@ -660,40 +677,30 @@ private fun SymptomsSection(symptoms: List<SymptomEntry>, canEdit: Boolean, onEd
 						Text(stringResource(if (symptoms.isEmpty()) R.string.symptom_add else R.string.symptom_edit))
 					}
 				}
+				// Цикл — тихой строкой под симптомами: состояние и вход в календарь месячных
+				if (showCycle) {
+					Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle), verticalAlignment = Alignment.CenterVertically) {
+						Text(
+							cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
+							style = MaterialTheme.typography.bodySmall,
+							color = colors.onSurfaceVariant,
+							modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+						)
+						Text(stringResource(R.string.cycle_open), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+					}
+				}
 			}
 		}
 	}
 }
 
-/** Карточка цикла: день цикла и ожидание следующих месячных; без отметок — приглашение отметить первый день. */
+/** «День 12 · следующие месячные через 16 дн.» одной строкой. */
 @Composable
-private fun CycleCard(cycle: CycleInfo?, onMarkPeriod: () -> Unit, modifier: Modifier) {
-	val colors = MaterialTheme.colorScheme
-	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.tertiaryContainer, modifier = modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-		Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				if (cycle == null) {
-					Text(stringResource(R.string.cycle_title), style = MaterialTheme.typography.titleMediumEmphasized, color = colors.onTertiaryContainer)
-					Text(stringResource(R.string.cycle_start_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onTertiaryContainer)
-				} else {
-					Text(stringResource(R.string.cycle_day, cycle.day), style = MaterialTheme.typography.titleMediumEmphasized, color = colors.onTertiaryContainer)
-					val phase = stringResource(
-						when (cycle.phase) {
-							CyclePhase.MENSTRUATION -> R.string.cycle_phase_menstruation
-							CyclePhase.FOLLICULAR -> R.string.cycle_phase_follicular
-							CyclePhase.FERTILE -> R.string.cycle_phase_fertile
-							CyclePhase.LUTEAL -> R.string.cycle_phase_luteal
-						},
-					)
-					val next = when {
-						cycle.daysUntilNext > 0 -> stringResource(R.string.cycle_next_in, cycle.daysUntilNext)
-						cycle.daysUntilNext == 0 -> stringResource(R.string.cycle_next_today)
-						else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
-					}
-					Text("$phase · $next", style = MaterialTheme.typography.bodyMedium, color = colors.onTertiaryContainer)
-				}
-			}
-			TextButton(onClick = onMarkPeriod, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.cycle_mark)) }
-		}
+private fun cycleSummary(cycle: CycleInfo): String {
+	val next = when {
+		cycle.daysUntilNext > 0 -> stringResource(R.string.cycle_next_in, cycle.daysUntilNext)
+		cycle.daysUntilNext == 0 -> stringResource(R.string.cycle_next_today)
+		else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
 	}
+	return stringResource(R.string.cycle_day, cycle.day) + " · " + next
 }

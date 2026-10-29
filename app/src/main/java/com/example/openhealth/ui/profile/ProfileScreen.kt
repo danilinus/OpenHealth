@@ -3,6 +3,7 @@
 package com.example.openhealth.ui.profile
 
 import java.time.LocalTime
+import java.time.LocalDate
 import java.time.LocalDateTime
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -145,6 +146,8 @@ private sealed interface Sheet {
 	data class MeasurementScheduleEdit(val type: RecordType, val schedule: MeasurementSchedule?, val typeIsNew: Boolean) : Sheet
 	/** Выбор симптомов выбранного дня. */
 	data object Symptoms : Sheet
+	/** Календарь месячных: дни отмечаются галочками, в том числе за прошлое. */
+	data object CycleCalendar : Sheet
 	/** Подробный календарь препарата или измерения из «Сводки». */
 	data class ItemCalendar(val target: CalendarTarget) : Sheet
 	data object RecordTypeList : Sheet
@@ -200,7 +203,12 @@ fun ProfileScreen(
 	val medications = medicationsOrNull.orEmpty()
 	val sex = profile?.sex ?: Sex.UNSPECIFIED
 	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
-	val cycle = remember(symptomHistory, today) { today?.let { Cycle.info(Symptoms.flowDays(symptomHistory), it) } }
+	val flowDays = remember(symptomHistory) { Symptoms.flowDays(symptomHistory) }
+	val cycle = remember(flowDays, today) { today?.let { Cycle.info(flowDays, it) } }
+	// Номер дня цикла для ленты дат и календаря месячных (только женский профиль)
+	val cycleDay: ((LocalDate) -> Int?)? = remember(flowDays, cycle, sex) {
+		if (sex != Sex.FEMALE) null else { date -> Cycle.dayOf(date, Cycle.starts(flowDays), cycle?.cycleLength ?: Cycle.DEFAULT_CYCLE_DAYS) }
+	}
 	val medicationById = remember(medications) { medications.associateBy { it.id } }
 	val types = typesOrNull.orEmpty()
 	val activeTypesOrNull by vm.activeRecordTypes.collectAsState()
@@ -383,7 +391,8 @@ fun ProfileScreen(
 							onEditSymptoms = { sheet = Sheet.Symptoms },
 							showCycle = sex == Sex.FEMALE,
 							cycle = cycle,
-							onMarkPeriod = { sheet = Sheet.Symptoms },
+							onOpenCycle = { sheet = Sheet.CycleCalendar },
+							cycleDay = cycleDay,
 						)
 						ProfileSection.MEDICATIONS -> MedicationsTab(
 							medications = medicationsOrNull,
@@ -527,6 +536,12 @@ fun ProfileScreen(
 			usage = symptomUsage,
 			onDismiss = { sheet = null },
 			onSave = { keys -> selectedDay?.let { vm.saveSymptoms(it, keys) }; sheet = null },
+		)
+		Sheet.CycleCalendar -> CycleCalendarSheet(
+			flowDays = flowDays,
+			cycleDay = cycleDay,
+			onDismiss = { sheet = null },
+			onToggle = { day, on -> vm.setPeriodDay(day, on) },
 		)
 		is Sheet.ItemCalendar -> ItemCalendarSheet(
 			repository = repository,

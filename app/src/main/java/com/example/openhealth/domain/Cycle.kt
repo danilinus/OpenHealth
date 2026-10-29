@@ -41,6 +41,21 @@ object Cycle {
 		return result
 	}
 
+	/** Дни начала месячных по порядку. */
+	fun starts(flowDays: Set<LocalDate>): List<LocalDate> = periods(flowDays).map { it.first() }
+
+	/**
+	 * Номер дня цикла для [date] по началам месячных [starts]; `null`, если отметок до этой даты нет или цикл давно
+	 * закончился. Для дат после последнего начала счёт идёт по средней длине цикла [cycleLength] и начинается заново
+	 * в ожидаемый день следующих месячных.
+	 */
+	fun dayOf(date: LocalDate, starts: List<LocalDate>, cycleLength: Int): Int? {
+		val start = starts.lastOrNull { !it.isAfter(date) } ?: return null
+		val days = ChronoUnit.DAYS.between(start, date).toInt()
+		if (start == starts.last()) return days % cycleLength + 1
+		return (days + 1).takeIf { it <= MAX_CYCLE }
+	}
+
 	/** Состояние цикла на [today]; `null`, если месячных ещё не отмечали. */
 	fun info(flowDays: Set<LocalDate>, today: LocalDate): CycleInfo? {
 		val periods = periods(flowDays.filter { !it.isAfter(today) }.toSet())

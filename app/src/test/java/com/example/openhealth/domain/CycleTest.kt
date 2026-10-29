@@ -52,4 +52,17 @@ class CycleTest {
 	fun futureFlowDaysAreIgnored() {
 		assertNull(Cycle.info(days(10), LocalDate.of(2026, 1, 1)))
 	}
+
+	@Test
+	fun dayOfCycleCountsFromLastStartAndWrapsByAverageLength() {
+		val start = LocalDate.of(2026, 1, 1)
+		val starts = Cycle.starts(days(0, 1, 28, 29))
+		// внутри отмеченного цикла — обычный счёт, после последнего начала — по средней длине (28)
+		assertEquals(1, Cycle.dayOf(start, starts, 28))
+		assertEquals(28, Cycle.dayOf(start.plusDays(27), starts, 28))
+		assertEquals(1, Cycle.dayOf(start.plusDays(28), starts, 28))
+		assertEquals(3, Cycle.dayOf(start.plusDays(30), starts, 28))
+		assertEquals(1, Cycle.dayOf(start.plusDays(56), starts, 28))
+		assertNull(Cycle.dayOf(start.minusDays(1), starts, 28))
+	}
 }
