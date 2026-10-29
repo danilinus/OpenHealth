@@ -177,9 +177,8 @@ fun TodayTab(
 	/** Симптомы дня и открытие выбора симптомов. */
 	symptoms: List<SymptomEntry> = emptyList(),
 	onEditSymptoms: () -> Unit = {},
-	/** Частые симптомы для быстрой отметки и сама отметка/снятие симптома выбранного дня. */
-	symptomFavorites: List<Symptom> = emptyList(),
-	onToggleSymptom: (String, Boolean) -> Unit = { _, _ -> },
+	/** Постановка отметки выбранного дня с количеством (0 снимает). */
+	onSetMark: (String, Int) -> Unit = { _, _ -> },
 	/** Цикл (для женских профилей): состояние на сегодня, календарь месячных и номер дня цикла для ленты дат. */
 	showCycle: Boolean = false,
 	cycle: CycleInfo? = null,
@@ -253,7 +252,7 @@ fun TodayTab(
 					}
 				}
 				item(key = "symptoms") {
-	SymptomsSection(symptoms, symptomFavorites, canMark, onToggleSymptom, onEditSymptoms, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem())
+	SymptomsSection(symptoms, canMark, onSetMark, onEditSymptoms, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem())
 }
 				if (records.isNotEmpty()) {
 					item(key = "records") {
@@ -682,15 +681,14 @@ private fun MeasurementRow(
 }
 
 /**
- * Панель самочувствия: отмеченные симптомы дня и частые для быстрой отметки капсулами (касание ставит и снимает),
- * «Все симптомы» открывает полный выбор. Для женского профиля внизу — тихая строка цикла со входом в календарь месячных.
+ * Отметки дня внизу «Дневника»: только то, что действительно отмечено (капсулы с крестиком), и одна ненавязчивая кнопка.
+ * Для женского профиля — тихая строка цикла со входом в календарь месячных.
  */
 @Composable
 private fun SymptomsSection(
 	symptoms: List<SymptomEntry>,
-	favorites: List<Symptom>,
 	canEdit: Boolean,
-	onToggle: (String, Boolean) -> Unit,
+	onSetMark: (String, Int) -> Unit,
 	onOpenPicker: () -> Unit,
 	cycle: CycleInfo?,
 	showCycle: Boolean,
@@ -698,60 +696,45 @@ private fun SymptomsSection(
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val selected = symptoms.map { it.key }
-	// Сначала отмеченные, затем частые, которых ещё нет в дне
-	val chips = selected + favorites.map { it.key }.filter { it !in selected }.take(6)
-	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = modifier.fillMaxWidth().padding(top = 12.dp)) {
-		Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-				Box(Modifier.size(40.dp).clip(CircleShape).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
-					Icon(Icons.Default.Sick, contentDescription = null, tint = colors.onTertiaryContainer)
-				}
-				Column(Modifier.weight(1f)) {
-					Text(stringResource(R.string.symptoms_panel_title), style = MaterialTheme.typography.titleMediumEmphasized)
-					Text(
-						if (selected.isEmpty()) stringResource(R.string.symptoms_panel_hint) else pluralStringResource(R.plurals.symptoms_marked, selected.size, selected.size),
-						style = MaterialTheme.typography.bodySmall,
-						color = colors.onSurfaceVariant,
+	Column(modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+		if (symptoms.isNotEmpty()) {
+			SectionHeader(stringResource(R.string.section_symptoms))
+			FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+				symptoms.forEach { entry ->
+					val symptom = Symptoms.find(entry.key)
+					SymptomChip(
+						entry.key,
+						selected = true,
+						category = symptom?.category ?: SymptomCategory.GENERAL,
+						// Касание: у отметки со счётчиком прибавляет количество; крестик снимает отметку
+						onClick = if (canEdit && symptom?.countable == true) ({ onSetMark(entry.key, entry.count + 1) }) else null,
+						count = entry.count,
+						onRemove = if (canEdit) ({ onSetMark(entry.key, 0) }) else null,
 					)
 				}
-				if (canEdit) {
-					TextButton(onClick = onOpenPicker, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.symptoms_all)) }
-				}
 			}
-			if (chips.isNotEmpty()) {
-				FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					chips.forEach { key ->
-						val isSelected = key in selected
-						SymptomChip(
-							key,
-							selected = isSelected,
-							category = Symptoms.find(key)?.category ?: SymptomCategory.GENERAL,
-							onClick = if (canEdit) ({ onToggle(key, !isSelected) }) else null,
-						)
-					}
-				}
+		}
+		if (canEdit) {
+			TextButton(onClick = onOpenPicker, shapes = ButtonDefaults.shapes()) {
+				Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
+				Spacer(Modifier.width(8.dp))
+				Text(stringResource(if (symptoms.isEmpty()) R.string.symptom_add else R.string.symptom_edit))
 			}
-			if (showCycle) {
-				Row(
-					Modifier
-						.fillMaxWidth()
-						.clip(MaterialTheme.shapes.large)
-						.background(colors.surfaceContainerHigh)
-						.clickable(onClick = onOpenCycle)
-						.padding(horizontal = 12.dp, vertical = 10.dp),
-					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.spacedBy(10.dp),
-				) {
-					Icon(Icons.Default.WaterDrop, contentDescription = null, tint = colors.error, modifier = Modifier.size(20.dp))
-					Text(
-						cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
-						style = MaterialTheme.typography.bodyMedium,
-						color = colors.onSurfaceVariant,
-						modifier = Modifier.weight(1f),
-					)
-					Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cycle_open), tint = colors.onSurfaceVariant)
-				}
+		}
+		if (showCycle) {
+			Row(
+				Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle).padding(horizontal = 8.dp, vertical = 8.dp),
+				verticalAlignment = Alignment.CenterVertically,
+				horizontalArrangement = Arrangement.spacedBy(8.dp),
+			) {
+				Icon(Icons.Default.WaterDrop, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(16.dp))
+				Text(
+					cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.onSurfaceVariant,
+					modifier = Modifier.weight(1f),
+				)
+				Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cycle_open), tint = colors.onSurfaceVariant)
 			}
 		}
 	}

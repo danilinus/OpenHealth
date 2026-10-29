@@ -42,4 +42,11 @@ class SymptomsTest {
 		assertTrue(SymptomCategory.CYCLE.exclusive)
 		assertEquals(Symptoms.flowKeys, Symptoms.all.filter { it.category == SymptomCategory.CYCLE }.map { it.key }.toSet())
 	}
+
+	@Test
+	fun intimacyAndLifestyleMarksAreForEveryoneAndCountable() {
+		assertTrue(Symptoms.availableFor(Sex.MALE).any { it.key == "sex_protected" && it.countable })
+		assertTrue(Symptoms.availableFor(Sex.UNSPECIFIED).any { it.key == "coffee" && it.countable })
+		assertFalse(Symptoms.find("workout")!!.countable)
+	}
 }

@@ -196,9 +196,9 @@ class ProfileViewModel(
 	fun setPeriodDay(day: LocalDate, on: Boolean) = viewModelScope.launch {
 		val flow = repo.observeSymptoms(day, day).first().map { it.key }.filter { it in Symptoms.flowKeys }
 		if (on) {
-			if (flow.isEmpty()) repo.setSymptom(day, "flow_medium", true)
+			if (flow.isEmpty()) repo.setSymptom(day, "flow_medium", 1)
 		} else {
-			flow.forEach { repo.setSymptom(day, it, false) }
+			flow.forEach { repo.setSymptom(day, it, 0) }
 		}
 	}
 
@@ -213,13 +213,22 @@ class ProfileViewModel(
 	}
 
 	/** Отмечает или снимает один симптом дня. */
-	fun setSymptom(day: LocalDate, key: String, present: Boolean) = viewModelScope.launch { repo.setSymptom(day, key, present) }
+	fun setSymptom(day: LocalDate, key: String, count: Int) = viewModelScope.launch { repo.setSymptom(day, key, count) }
 
-	/** Приводит симптомы дня [day] к набору [keys]: недостающие добавляются, лишние снимаются. */
-	fun saveSymptoms(day: LocalDate, keys: Set<String>) = viewModelScope.launch {
-		val current = repo.observeSymptoms(day, day).first().map { it.key }.toSet()
-		(keys - current).forEach { repo.setSymptom(day, it, true) }
-		(current - keys).forEach { repo.setSymptom(day, it, false) }
+	/** Избранные отметки пользователя. */
+	val favoriteSymptoms: StateFlow<List<String>> = repo.observeFavoriteSymptoms().stateIn(viewModelScope, started, emptyList())
+
+	/** Добавляет отметку в избранное или убирает из него. */
+	fun toggleFavoriteSymptom(key: String) = viewModelScope.launch {
+		val current = repo.observeFavoriteSymptoms().first()
+		repo.saveFavoriteSymptoms(if (key in current) current - key else current + key)
+	}
+
+	/** Приводит отметки дня [day] к набору [marks] (ключ → количество): недостающие добавляются, лишние снимаются. */
+	fun saveSymptoms(day: LocalDate, marks: Map<String, Int>) = viewModelScope.launch {
+		val current = repo.observeSymptoms(day, day).first().associate { it.key to it.count }
+		marks.filter { current[it.key] != it.value }.forEach { (key, count) -> repo.setSymptom(day, key, count) }
+		(current.keys - marks.keys).forEach { repo.setSymptom(day, it, 0) }
 	}
 
 	/**

@@ -4,11 +4,12 @@ import java.time.LocalDate
 
 /** Группа симптомов в выборе. [femaleOnly] — только для профилей женского пола; [exclusive] — в группе можно выбрать один. */
 enum class SymptomCategory(val femaleOnly: Boolean = false, val exclusive: Boolean = false) {
-	HEAD, GENERAL, DIGESTIVE, RESPIRATORY, HEART, PAIN, SKIN, MOOD, CYCLE(femaleOnly = true, exclusive = true), DISCHARGE(femaleOnly = true), WOMEN(femaleOnly = true),
+	HEAD, GENERAL, DIGESTIVE, RESPIRATORY, HEART, PAIN, SKIN, MOOD, LIFESTYLE, INTIMACY, CYCLE(femaleOnly = true, exclusive = true), DISCHARGE(femaleOnly = true), WOMEN(femaleOnly = true),
 }
 
 /** Симптом каталога: ключ сохраняется в базе, название и значок берёт UI по ключу. */
-data class Symptom(val key: String, val category: SymptomCategory)
+/** [countable] — отметку можно ставить несколько раз за день (кофе, интимная жизнь): тогда у неё есть количество. */
+data class Symptom(val key: String, val category: SymptomCategory, val countable: Boolean = false)
 
 /** Каталог симптомов. Новые симптомы добавляются в конец своей группы: сохранённые ключи не меняются. */
 object Symptoms {
@@ -74,6 +75,15 @@ object Symptoms {
 		Symptom("apathy", SymptomCategory.MOOD),
 		Symptom("stress", SymptomCategory.MOOD),
 		Symptom("panic", SymptomCategory.MOOD),
+		Symptom("coffee", SymptomCategory.LIFESTYLE, countable = true),
+		Symptom("alcohol", SymptomCategory.LIFESTYLE, countable = true),
+		Symptom("cigarettes", SymptomCategory.LIFESTYLE, countable = true),
+		Symptom("workout", SymptomCategory.LIFESTYLE),
+		Symptom("poor_sleep", SymptomCategory.LIFESTYLE),
+		Symptom("travel", SymptomCategory.LIFESTYLE),
+		Symptom("sex_protected", SymptomCategory.INTIMACY, countable = true),
+		Symptom("sex_unprotected", SymptomCategory.INTIMACY, countable = true),
+		Symptom("masturbation", SymptomCategory.INTIMACY, countable = true),
 		Symptom("flow_light", SymptomCategory.CYCLE),
 		Symptom("flow_medium", SymptomCategory.CYCLE),
 		Symptom("flow_heavy", SymptomCategory.CYCLE),

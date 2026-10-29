@@ -118,8 +118,12 @@ interface HealthRepository {
 
 	/** Симптомы, отмеченные за дни [from]..[to] включительно. */
 	fun observeSymptoms(from: LocalDate, to: LocalDate): Flow<List<SymptomEntry>>
-	/** Отмечает ([present]) или снимает симптом [key] на день [day]. */
-	suspend fun setSymptom(day: LocalDate, key: String, present: Boolean)
+	/** Ставит отметку [key] на день [day] с количеством [count]; 0 снимает отметку. */
+	suspend fun setSymptom(day: LocalDate, key: String, count: Int)
+
+	/** Избранные отметки пользователя (ключи каталога) в порядке добавления. */
+	fun observeFavoriteSymptoms(): Flow<List<String>>
+	suspend fun saveFavoriteSymptoms(keys: List<String>)
 
 	/** Период сводки (дней) для каждого препарата и измерения; нет записи — период по умолчанию. */
 	fun observeSummaryPeriods(): Flow<Map<String, Int>>

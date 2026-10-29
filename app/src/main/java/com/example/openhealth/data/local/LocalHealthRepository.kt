@@ -207,14 +207,20 @@ class LocalHealthRepository(
 	override fun observeSymptoms(from: LocalDate, to: LocalDate): Flow<List<SymptomEntry>> =
 		dao.observeSymptoms(from.toEpochDay(), to.toEpochDay()).map { list -> list.map { it.toDomain() } }
 
-	override suspend fun setSymptom(day: LocalDate, key: String, present: Boolean) {
+	override suspend fun setSymptom(day: LocalDate, key: String, count: Int) {
 		val existing = dao.findSymptom(day.toEpochDay(), key)
 		val time = now()
 		when {
-			existing == null && present -> dao.upsertSymptom(SymptomEntry(newId(), day, key, createdAt = time, updatedAt = time).toEntity())
-			existing != null && existing.deleted == present -> dao.upsertSymptom(existing.copy(deleted = !present, updatedAt = time))
+			count > 0 && existing == null -> dao.upsertSymptom(SymptomEntry(newId(), day, key, count, createdAt = time, updatedAt = time).toEntity())
+			count > 0 && existing != null -> dao.upsertSymptom(existing.copy(count = count, deleted = false, updatedAt = time))
+			existing != null && !existing.deleted -> dao.upsertSymptom(existing.copy(deleted = true, updatedAt = time))
 		}
 	}
+
+	override fun observeFavoriteSymptoms(): Flow<List<String>> =
+		dao.observeSetting(FAVORITE_SYMPTOMS_KEY).map { it?.value.orEmpty().split(',').filter { key -> key.isNotBlank() } }
+
+	override suspend fun saveFavoriteSymptoms(keys: List<String>) = dao.upsertSetting(SettingEntity(FAVORITE_SYMPTOMS_KEY, keys.joinToString(",")))
 
 	override fun observeSummaryPeriods(): Flow<Map<String, Int>> = dao.observeSetting(SUMMARY_PERIODS_KEY).map { decodePeriods(it?.value) }
 
@@ -236,5 +242,6 @@ class LocalHealthRepository(
 		const val VISIBLE_TABS_KEY = "visible_tabs"
 		const val NIGHT_THRESHOLD_KEY = "night_threshold"
 		const val SUMMARY_PERIODS_KEY = "summary_periods"
+		const val FAVORITE_SYMPTOMS_KEY = "favorite_symptoms"
 	}
 }

@@ -308,9 +308,10 @@ internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -
 					scheduleTimesText(schedule),
 					style = MaterialTheme.typography.titleMedium,
 				)
-				if (progress != null) Text(progress, style = MaterialTheme.typography.labelLarge, color = colors.primary)
 				Text(scheduleDetails(schedule, showDose), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
+			// Принято за курс — очень мелко справа: только число (или «принято/всего»)
+			if (progress != null) Text(progress, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 			if (!schedule.remindersEnabled) {
 				Icon(Icons.Default.NotificationsOff, contentDescription = stringResource(R.string.schedule_no_reminders), tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
 			}

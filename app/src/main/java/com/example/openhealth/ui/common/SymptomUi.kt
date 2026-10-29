@@ -6,6 +6,9 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +114,15 @@ fun symptomName(key: String): Int = when (key) {
 	"libido_high" -> R.string.symptom_libido_high
 	"libido_low" -> R.string.symptom_libido_low
 	"hot_flashes" -> R.string.symptom_hot_flashes
+	"coffee" -> R.string.symptom_coffee
+	"alcohol" -> R.string.symptom_alcohol
+	"cigarettes" -> R.string.symptom_cigarettes
+	"workout" -> R.string.symptom_workout
+	"poor_sleep" -> R.string.symptom_poor_sleep
+	"travel" -> R.string.symptom_travel
+	"sex_protected" -> R.string.symptom_sex_protected
+	"sex_unprotected" -> R.string.symptom_sex_unprotected
+	"masturbation" -> R.string.symptom_masturbation
 	else -> R.string.symptom_unknown
 }
 
@@ -194,6 +208,15 @@ fun symptomIcon(key: String): ImageVector = when (key) {
 	"libido_high" -> Icons.Filled.Favorite
 	"libido_low" -> Icons.Filled.HeartBroken
 	"hot_flashes" -> Icons.Filled.Whatshot
+	"coffee" -> Icons.Filled.Coffee
+	"alcohol" -> Icons.Filled.LocalBar
+	"cigarettes" -> Icons.Filled.SmokingRooms
+	"workout" -> Icons.Filled.FitnessCenter
+	"poor_sleep" -> Icons.Filled.Bedtime
+	"travel" -> Icons.Filled.Flight
+	"sex_protected" -> Icons.Filled.Favorite
+	"sex_unprotected" -> Icons.Filled.Whatshot
+	"masturbation" -> Icons.Filled.Flare
 	else -> Icons.Filled.Healing
 }
 
@@ -211,6 +234,8 @@ fun symptomCategoryName(category: SymptomCategory): Int = when (category) {
 	SymptomCategory.CYCLE -> R.string.symptom_cat_cycle
 	SymptomCategory.DISCHARGE -> R.string.symptom_cat_discharge
 	SymptomCategory.WOMEN -> R.string.symptom_cat_women
+	SymptomCategory.LIFESTYLE -> R.string.symptom_cat_lifestyle
+	SymptomCategory.INTIMACY -> R.string.symptom_cat_intimacy
 }
 
 /**
@@ -232,32 +257,51 @@ fun symptomCategoryColor(category: SymptomCategory): Color {
 		SymptomCategory.CYCLE -> c.error
 		SymptomCategory.DISCHARGE -> lerp(c.tertiary, c.primary, 0.3f)
 		SymptomCategory.WOMEN -> lerp(c.primary, c.error, 0.5f)
+		SymptomCategory.LIFESTYLE -> lerp(c.secondary, c.tertiary, 0.5f)
+		SymptomCategory.INTIMACY -> lerp(c.error, c.tertiary, 0.4f)
 	}
 }
 
 /**
- * Капсула симптома: значок и название. Фон — цвет группы с прозрачностью (у выбранной плотнее), текст и значок — тот же
- * цвет без прозрачности; [onClick] = `null` — только показ.
+ * Капсула отметки: значок и название. Фон — цвет группы с прозрачностью (у выбранной плотнее), текст и значок — тот же
+ * цвет без прозрачности. [count] > 1 дописывает «×N». [onRemove] добавляет крестик (снять отметку), [onLongClick] —
+ * меню по долгому нажатию. Без [onClick] и [onLongClick] — только показ.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun SymptomChip(key: String, selected: Boolean, category: SymptomCategory, onClick: (() -> Unit)?) {
+fun SymptomChip(
+	key: String,
+	selected: Boolean,
+	category: SymptomCategory,
+	onClick: (() -> Unit)?,
+	count: Int = 1,
+	onRemove: (() -> Unit)? = null,
+	onLongClick: (() -> Unit)? = null,
+) {
 	val tone = symptomCategoryColor(category)
 	val container = tone.copy(alpha = if (selected) 0.38f else 0.13f)
-	val content: @Composable () -> Unit = {
-		Row(Modifier.padding(start = 10.dp, end = 14.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Icon(symptomIcon(key), contentDescription = null, modifier = Modifier.size(18.dp), tint = tone)
-			Spacer(Modifier.width(6.dp))
-			Text(
-				stringResource(symptomName(key)),
-				style = MaterialTheme.typography.labelLarge,
-				fontWeight = if (selected) FontWeight.Bold else null,
-				color = tone,
-			)
+	val interactive = onClick != null || onLongClick != null
+	Row(
+		Modifier
+			.clip(CircleShape)
+			.background(container)
+			.then(if (interactive) Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick) else Modifier)
+			.padding(start = 10.dp, end = if (onRemove != null) 4.dp else 14.dp, top = 6.dp, bottom = 6.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Icon(symptomIcon(key), contentDescription = null, modifier = Modifier.size(18.dp), tint = tone)
+		Spacer(Modifier.width(6.dp))
+		Text(
+			stringResource(symptomName(key)) + if (count > 1) " ×$count" else "",
+			style = MaterialTheme.typography.labelLarge,
+			fontWeight = if (selected) FontWeight.Bold else null,
+			color = tone,
+		)
+		if (onRemove != null) {
+			Spacer(Modifier.width(4.dp))
+			Box(Modifier.size(24.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
+				Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(15.dp), tint = tone)
+			}
 		}
-	}
-	if (onClick == null) {
-		Surface(shape = CircleShape, color = container, content = content)
-	} else {
-		Surface(onClick = onClick, shape = CircleShape, color = container, content = content)
 	}
 }

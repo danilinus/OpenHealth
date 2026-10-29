@@ -1,6 +1,8 @@
 package com.example.openhealth.ui.summary
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.padding
@@ -221,7 +223,6 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 	val cursor = MaterialTheme.colorScheme.outline
 	val background = MaterialTheme.colorScheme.surfaceContainer
 	val measurer = rememberTextMeasurer()
-	val density = LocalDensity.current.density
 	val zone = remember { java.time.ZoneId.systemDefault() }
 	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
 	val range = remember(series) {
@@ -234,25 +235,59 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 	}
 	val times = remember(series) { series.flatMap { s -> s.points.map { it.at } }.distinct().sorted() }
 	var selected by remember(series) { mutableStateOf<Long?>(null) }
-	var widthPx by remember { mutableIntStateOf(0) }
 	val span = (toMillis - fromMillis).coerceAtLeast(1L).toFloat()
 
-	fun pick(x: Float, left: Float, right: Float) {
+	fun nearest(x: Float, left: Float, right: Float): Long? {
 		val t = fromMillis + ((x - left) / (right - left).coerceAtLeast(1f)).coerceIn(0f, 1f) * span
-		selected = times.minByOrNull { kotlin.math.abs(it - t) }
+		return times.minByOrNull { kotlin.math.abs(it - t) }
 	}
 
-	Box(modifier.fillMaxWidth().height(230.dp).onSizeChanged { widthPx = it.width }) {
+	Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		// Значения выбранной записи — над графиком, а не поверх него; повторное касание той же точки снимает выбор
+		Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+			val at = selected
+			if (at == null) {
+				Text(
+					stringResource(com.example.openhealth.R.string.chart_hint),
+					style = MaterialTheme.typography.labelMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			} else {
+				val moment = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime()
+				Column {
+					Text(
+						moment.toLocalDate().format(dayFormat) + ", " + com.example.openhealth.ui.common.formatTime(moment.toLocalTime()),
+						style = MaterialTheme.typography.labelMedium,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+					androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+						series.forEachIndexed { i, s ->
+							val point = s.points.firstOrNull { it.at == at } ?: return@forEachIndexed
+							Text(
+								listOfNotNull(com.example.openhealth.ui.common.formatAmount(point.value), s.field.unit).joinToString(" "),
+								style = MaterialTheme.typography.titleSmall,
+								color = colors[i % colors.size],
+							)
+						}
+					}
+				}
+			}
+		}
 		Canvas(
 			Modifier
-				.fillMaxSize()
+				.fillMaxWidth()
+				.height(200.dp)
 				.pointerInput(times, fromMillis, toMillis) {
-					detectTapGestures { pick(it.x, 40.dp.toPx(), size.width - 10.dp.toPx()) }
+					detectTapGestures {
+						val hit = nearest(it.x, 40.dp.toPx(), size.width - 10.dp.toPx())
+						selected = if (hit == selected) null else hit
+					}
 				}
 				.pointerInput(times, fromMillis, toMillis) {
-					detectHorizontalDragGestures(onDragStart = { pick(it.x, 40.dp.toPx(), size.width - 10.dp.toPx()) }) { change, _ ->
+					detectHorizontalDragGestures(onDragStart = { selected = nearest(it.x, 40.dp.toPx(), size.width - 10.dp.toPx()) }) { change, _ ->
 						change.consume()
-						pick(change.position.x, 40.dp.toPx(), size.width - 10.dp.toPx())
+						selected = nearest(change.position.x, 40.dp.toPx(), size.width - 10.dp.toPx())
 					}
 				},
 		) {
@@ -295,34 +330,6 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 					val big = point.at == selected
 					drawCircle(color, radius = if (big) 7.dp.toPx() else 4.5.dp.toPx(), center = pts[index])
 					drawCircle(background, radius = if (big) 3.dp.toPx() else 2.dp.toPx(), center = pts[index])
-				}
-			}
-		}
-		selected?.let { at ->
-			val widthDp = widthPx / density
-			val cursorX = 40f + (at - fromMillis) / span * (widthDp - 50f)
-			// Карточка с датой и значениями — на стороне, противоположной пальцу, чтобы не закрывать точки
-			val onRight = cursorX < widthDp / 2f
-			Surface(
-				Modifier.align(if (onRight) Alignment.TopEnd else Alignment.TopStart).padding(start = 44.dp, end = 4.dp, top = 4.dp),
-				shape = MaterialTheme.shapes.medium,
-				color = MaterialTheme.colorScheme.surfaceContainerHighest,
-			) {
-				Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-					val moment = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime()
-					Text(
-						moment.toLocalDate().format(dayFormat) + ", " + com.example.openhealth.ui.common.formatTime(moment.toLocalTime()),
-						style = MaterialTheme.typography.labelMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-					)
-					series.forEachIndexed { i, s ->
-						val point = s.points.firstOrNull { it.at == at } ?: return@forEachIndexed
-						Text(
-							listOfNotNull(s.field.label + ":", com.example.openhealth.ui.common.formatAmount(point.value), s.field.unit).joinToString(" "),
-							style = MaterialTheme.typography.labelLarge,
-							color = colors[i % colors.size],
-						)
-					}
 				}
 			}
 		}

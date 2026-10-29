@@ -184,11 +184,13 @@ data class MeasurementSchedule(
 /** Пол профиля: от него зависят доступные симптомы и отслеживание цикла. */
 enum class Sex { UNSPECIFIED, FEMALE, MALE }
 
-/** Симптом, отмеченный на день [day]. [key] — ключ из каталога [Symptoms]; один симптом на день не повторяется. */
+/** Отметка (симптом, привычка, событие), сделанная на день [day]. [key] — ключ из каталога [Symptoms]; один симптом на день не повторяется. */
 data class SymptomEntry(
 	val id: String,
 	val day: LocalDate,
 	val key: String,
+	/** Сколько раз за день: у отметок со счётчиком (кофе, интимная жизнь…); у остальных всегда 1. */
+	val count: Int = 1,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

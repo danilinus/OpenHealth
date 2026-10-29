@@ -184,7 +184,7 @@ interface HealthDao {
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 	],
-	version = 6,
+	version = 7,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -334,7 +334,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 6→7: количество у отметки за день (кофе, интимная жизнь…). */
+		val MIGRATION_6_7 = object : Migration(6, 7) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE symptom_entries ADD COLUMN count INTEGER NOT NULL DEFAULT 1")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 	}
 }

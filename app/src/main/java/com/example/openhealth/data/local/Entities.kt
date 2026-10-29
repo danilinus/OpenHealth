@@ -140,6 +140,7 @@ data class SymptomEntryEntity(
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
+	@ColumnInfo(defaultValue = "1") val count: Int = 1,
 )
 
 @Entity(tableName = "record_entries", indices = [Index("typeId", "recordedAt"), Index("deleted")])
@@ -220,9 +221,9 @@ fun MeasurementSchedule.toEntity() = MeasurementScheduleEntity(
 	note = note, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
-fun SymptomEntryEntity.toDomain() = SymptomEntry(id = id, day = day, key = key, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
+fun SymptomEntryEntity.toDomain() = SymptomEntry(id = id, day = day, key = key, count = count, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
 
-fun SymptomEntry.toEntity() = SymptomEntryEntity(id = id, day = day, key = key, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
+fun SymptomEntry.toEntity() = SymptomEntryEntity(id = id, day = day, key = key, count = count, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted)
 
 fun RecordTypeEntity.toDomain() = RecordType(
 	id = id, name = name, builtinKey = builtinKey, iconKey = iconKey, fields = fields, sortOrder = sortOrder,

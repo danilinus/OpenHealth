@@ -204,7 +204,7 @@ fun ProfileScreen(
 	val medications = medicationsOrNull.orEmpty()
 	val sex = profile?.sex ?: Sex.UNSPECIFIED
 	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
-	val symptomFavorites = remember(symptomUsage, sex) { Symptoms.favorites(symptomUsage, Symptoms.availableFor(sex), limit = 6) }
+	val favoriteKeys by vm.favoriteSymptoms.collectAsState()
 	val flowDays = remember(symptomHistory) { Symptoms.flowDays(symptomHistory) }
 	val cycle = remember(flowDays, today) { today?.let { Cycle.info(flowDays, it) } }
 	// Номер дня цикла для ленты дат и календаря месячных (только женский профиль)
@@ -391,8 +391,7 @@ fun ProfileScreen(
 							},
 							symptoms = daySymptoms.orEmpty(),
 							onEditSymptoms = { sheet = Sheet.Symptoms },
-							symptomFavorites = symptomFavorites,
-							onToggleSymptom = { key, on -> selectedDay?.let { vm.setSymptom(it, key, on) } },
+							onSetMark = { key, count -> selectedDay?.let { vm.setSymptom(it, key, count) } },
 							showCycle = sex == Sex.FEMALE,
 							cycle = cycle,
 							onOpenCycle = { sheet = Sheet.CycleCalendar },
@@ -537,10 +536,12 @@ fun ProfileScreen(
 		)
 		Sheet.Symptoms -> SymptomPickerSheet(
 			sex = sex,
-			selected = daySymptoms.orEmpty().map { it.key }.toSet(),
+			selected = daySymptoms.orEmpty().associate { it.key to it.count },
+			favorites = favoriteKeys,
+			onToggleFavorite = { vm.toggleFavoriteSymptom(it) },
 			usage = symptomUsage,
 			onDismiss = { sheet = null },
-			onSave = { keys -> selectedDay?.let { vm.saveSymptoms(it, keys) }; sheet = null },
+			onSave = { marks -> selectedDay?.let { vm.saveSymptoms(it, marks) }; sheet = null },
 		)
 		Sheet.CycleCalendar -> CycleCalendarSheet(
 			flowDays = flowDays,
