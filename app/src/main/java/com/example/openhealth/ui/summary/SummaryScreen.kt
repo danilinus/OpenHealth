@@ -295,7 +295,9 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 				}
 				PeriodMenu(item.length, onPeriod)
 			}
-			item.overview?.let { overview ->
+			// Измерения с числами (давление, вес…) показываются только графиком; кружки по дням — для измерений без чисел
+			val numeric = type.fields.any { it.kind == FieldKind.NUMBER || it.kind == FieldKind.SCALE }
+			item.overview?.takeIf { !numeric }?.let { overview ->
 				DayGrid(overview.days, columns = columnsFor(item.length), showLabels = item.length <= 7, counts = overview.counts, modifier = Modifier.padding(end = 8.dp))
 			}
 			if (series.isNotEmpty()) {
