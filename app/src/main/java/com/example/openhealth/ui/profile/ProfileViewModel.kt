@@ -199,6 +199,16 @@ class ProfileViewModel(
 		}
 	}
 
+	/**
+	 * Разовый приём препарата вне графика за день [day] в [time] (в том числе за старый день). Доза — как в первом графике
+	 * препарата, если он есть; остаток списывается как при обычной отметке.
+	 */
+	fun addManualDose(medicationId: String, day: LocalDate, time: LocalTime) = viewModelScope.launch {
+		val dosage = repo.observeSchedules(medicationId).first().firstOrNull()?.dosage
+		val takenAt = day.atTime(time).atZone(zone).toInstant().toEpochMilli()
+		saveDose(null, DoseEvent(id = newId(), medicationId = medicationId, takenAt = takenAt, status = DoseStatus.TAKEN, dosage = dosage, createdAt = now()))
+	}
+
 	/** Приводит симптомы дня [day] к набору [keys]: недостающие добавляются, лишние снимаются. */
 	fun saveSymptoms(day: LocalDate, keys: Set<String>) = viewModelScope.launch {
 		val current = repo.observeSymptoms(day, day).first().map { it.key }.toSet()

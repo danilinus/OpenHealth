@@ -596,4 +596,6 @@
 	<string name="cycle_calendar_title">Месячные</string>
 	<string name="cycle_calendar_hint">Отмечайте дни галочками, в том числе за прошлое. Под числом — день цикла.</string>
 	<string name="cycle_open">Календарь</string>
+	<string name="calendar_manual">Разовый приём</string>
+	<string name="calendar_add_manual">Добавить разовый приём</string>
 </resources>

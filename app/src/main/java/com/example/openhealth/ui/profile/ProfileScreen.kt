@@ -550,6 +550,8 @@ fun ProfileScreen(
 			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
 			onSetSlotTaken = { id, scheduleId, moment, taken -> vm.setSlotTaken(id, scheduleId, moment, taken) },
 			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
+			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
+			onDeleteManualDose = { vm.deleteManualDose(it) },
 		)
 		Sheet.RecordTypeList -> RecordTypesSheet(
 			types = types,

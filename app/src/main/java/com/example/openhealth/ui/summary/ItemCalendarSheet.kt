@@ -54,7 +54,10 @@ import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DayCount
 import com.example.openhealth.domain.DayMark
+import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.ui.common.TimeDialog
+import java.time.LocalTime
 import com.example.openhealth.domain.MedicationOverview
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.PeriodOverview
@@ -86,7 +89,13 @@ sealed interface CalendarTarget {
 }
 
 /** Данные месяца: сводка по дням, плановые приёмы (для препарата) и записи (для измерения). */
-private class MonthData(val overview: MedicationOverview, val doses: List<PlannedDose>, val records: List<RecordEntry>)
+/** [manual] — разовые приёмы препарата вне графика (отметки «выпил» без графика). */
+private class MonthData(
+	val overview: MedicationOverview,
+	val doses: List<PlannedDose>,
+	val records: List<RecordEntry>,
+	val manual: List<DoseEvent> = emptyList(),
+)
 
 /**
  * Подробный календарь препарата или измерения по месяцам. В клетке дня — отметка, а если приёмов в день несколько,
@@ -101,6 +110,8 @@ fun ItemCalendarSheet(
 	onSetDayTaken: (medicationId: String, day: LocalDate, taken: Boolean) -> Unit,
 	onSetSlotTaken: (medicationId: String, scheduleId: String, moment: LocalDateTime, taken: Boolean) -> Unit,
 	onAddRecord: (type: RecordType, day: LocalDate) -> Unit,
+	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
+	onDeleteManualDose: (DoseEvent) -> Unit,
 ) {
 	val id = when (target) {
 		is CalendarTarget.OfMedication -> target.medication.id
@@ -126,12 +137,13 @@ fun ItemCalendarSheet(
 				repository.observeDoseEvents(fromMillis, toMillis),
 				repository.observeSchedules(id),
 				repository.observeNightThreshold(),
-			) { _, _, threshold -> threshold }.mapLatest { threshold ->
+			) { events, _, threshold -> events to threshold }.mapLatest { (events, threshold) ->
 				val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
 				val overview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
 					?: PeriodOverview.medications(emptyList(), from, to, LocalDateTime.now(), threshold).firstOrNull()
 					?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
-				MonthData(overview, doses, emptyList())
+				val manual = events.filter { it.scheduleId == null && it.medicationId == id && it.status == DoseStatus.TAKEN && !it.deleted }
+				MonthData(overview, doses, emptyList(), manual)
 			}
 			is CalendarTarget.OfMeasurement -> combine(
 				repository.observeRecords(id, fromMillis, toMillis),
@@ -183,8 +195,12 @@ fun ItemCalendarSheet(
 				label = { Text(stringResource(R.string.calendar_quick)) },
 			)
 			WeekdayHeader()
-			val marks = loaded?.overview?.days?.toMap().orEmpty()
-			val counts = loaded?.overview?.counts.orEmpty()
+			val baseMarks = loaded?.overview?.days?.toMap().orEmpty()
+			val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
+			// День без плана, но с разовым приёмом, считается выполненным
+			val manualOnly = manualByDay.filterKeys { (baseMarks[it] ?: DayMark.NONE) == DayMark.NONE }
+			val marks = baseMarks + manualOnly.mapValues { DayMark.TAKEN }
+			val counts = (loaded?.overview?.counts.orEmpty()) + manualOnly.mapValues { DayCount(it.value.size, it.value.size) }
 			val blanks = from.dayOfWeek.value - 1
 			val cells: List<LocalDate?> = List(blanks) { null } + generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
 			cells.chunked(7).forEach { week ->
@@ -201,7 +217,13 @@ fun ItemCalendarSheet(
 									enabled = !date.isAfter(today),
 									onClick = {
 										when {
-											quick && target is CalendarTarget.OfMedication -> onSetDayTaken(id, date, (marks[date] ?: DayMark.NONE) != DayMark.TAKEN)
+											quick && target is CalendarTarget.OfMedication -> when {
+												// есть приёмы по графику — отмечается весь день; иначе — разовый приём (повторное касание его убирает)
+												loaded?.doses.orEmpty().any { it.moment.toLocalDate() == date } ->
+													onSetDayTaken(id, date, (marks[date] ?: DayMark.NONE) != DayMark.TAKEN)
+												manualByDay[date] != null -> manualByDay.getValue(date).forEach(onDeleteManualDose)
+												else -> onAddManualDose(id, date, LocalTime.NOON)
+											}
 											quick && target is CalendarTarget.OfMeasurement -> onAddRecord(target.type, date)
 											else -> selected = if (selected == date) null else date
 										}
@@ -221,6 +243,8 @@ fun ItemCalendarSheet(
 					onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
 					onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
 					onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
+					onAddManualDose = { time -> onAddManualDose(id, day, time) },
+					onDeleteManualDose = onDeleteManualDose,
 				)
 			}
 		}
@@ -293,8 +317,11 @@ private fun DayDetails(
 	onSetDayTaken: (Boolean) -> Unit,
 	onSetSlotTaken: (scheduleId: String, moment: LocalDateTime, taken: Boolean) -> Unit,
 	onAddRecord: () -> Unit,
+	onAddManualDose: (LocalTime) -> Unit,
+	onDeleteManualDose: (DoseEvent) -> Unit,
 ) {
 	val colors = MaterialTheme.colorScheme
+	var addingTime by remember { mutableStateOf(false) }
 	Column(
 		Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainer).padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -332,6 +359,17 @@ private fun DayDetails(
 						OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { onSetDayTaken(false) }) { Text(stringResource(R.string.calendar_day_reset)) }
 					}
 				}
+				// Разовые приёмы вне графика: можно внести за любой день, в том числе старый
+				val manual = data?.manual.orEmpty().filter { it.takenAt.toLocalDateTime().toLocalDate() == day }.sortedBy { it.takenAt }
+				manual.forEach { event ->
+					Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+						Text(formatTime(event.takenAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
+						Spacer(Modifier.width(12.dp))
+						Text(stringResource(R.string.calendar_manual), style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, modifier = Modifier.weight(1f))
+						TooltipIconButton(stringResource(R.string.delete), Icons.Default.Close, { onDeleteManualDose(event) })
+					}
+				}
+				OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { addingTime = true }) { Text(stringResource(R.string.calendar_add_manual)) }
 			}
 			is CalendarTarget.OfMeasurement -> {
 				val records = data?.records.orEmpty().filter { it.recordedAt.toLocalDateTime().toLocalDate() == day }.sortedBy { it.recordedAt }
@@ -347,5 +385,12 @@ private fun DayDetails(
 				Button(shapes = ButtonDefaults.shapes(), onClick = onAddRecord) { Text(stringResource(R.string.calendar_add_record)) }
 			}
 		}
+	}
+	if (addingTime) {
+		TimeDialog(
+			initial = if (day == LocalDate.now()) LocalTime.now().withSecond(0).withNano(0) else LocalTime.NOON,
+			onConfirm = { time -> onAddManualDose(time); addingTime = false },
+			onDismiss = { addingTime = false },
+		)
 	}
 }
