@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.openhealth.R
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.Profile
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.domain.Schedule
@@ -41,16 +42,16 @@ internal class ReminderNotifications(private val context: Context) {
 	 * [alert] — показ по повтору: прежнее уведомление снимается и публикуется заново, чтобы снова прозвучать и
 	 * всплыть. Без него (перепланирование, запуск приложения) уже показанное уведомление обновляется молча.
 	 */
-	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule, snoozeMinutes: Int, alert: Boolean = false, profileName: String? = null) {
+	fun showDose(alarm: ReminderAlarm, medication: Medication, schedule: Schedule, snoozeMinutes: Int, alert: Boolean = false, profile: Profile? = null) {
 		val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit)))
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication))
+			.setLargeIcon(NotificationIcons.medication(context, medication, profile))
 			.setContentTitle(medication.name)
 			.setContentText(context.getString(R.string.notify_dose_text, dosage))
 			// Профиль — рядом с названием приложения в шапке уведомления (когда профилей несколько)
-			.setSubText(profileName)
+			.setSubText(profile?.name)
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			// Постоянное: не смахивается, пока приём не отмечен или не пропущен автоматически (см. cancelDose)
@@ -70,14 +71,14 @@ internal class ReminderNotifications(private val context: Context) {
 	}
 
 	/** Напоминание о записи вида: «Подтвердить» открывает ввод значения этого вида в профиле. */
-	fun showRecord(alarm: ReminderAlarm, type: RecordType, alert: Boolean = false, profileName: String? = null) {
+	fun showRecord(alarm: ReminderAlarm, type: RecordType, alert: Boolean = false, profile: Profile? = null) {
 		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id)
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.record(context, type))
+			.setLargeIcon(NotificationIcons.record(context, type, profile))
 			.setContentTitle(type.name)
 			.setContentText(context.getString(R.string.notify_record_text))
-			.setSubText(profileName)
+			.setSubText(profile?.name)
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			// Как у приёма: не уходит, пока запись не внесена; смахнули — вернётся (повтор)
 			.setOngoing(true)
@@ -98,7 +99,7 @@ internal class ReminderNotifications(private val context: Context) {
 	 * Одно уведомление вместо нескольких: лекарства, которые пора принять, списком. Нажатие открывает окно подтверждения
 	 * сразу всех ([DeepLink.Target.DOSE_GROUP]); кнопки — «Принять все» и «Отложить N мин» для всех.
 	 */
-	fun showDoseGroup(profileId: String, items: List<Pair<Medication, Schedule>>, snoozeMinutes: Int, alert: Boolean = false, profileName: String? = null) {
+	fun showDoseGroup(profileId: String, items: List<Pair<Medication, Schedule>>, snoozeMinutes: Int, alert: Boolean = false, profile: Profile? = null) {
 		val style = NotificationCompat.InboxStyle()
 		items.forEach { (medication, schedule) ->
 			val dosage = listOf(schedule.dosage.stripTrailingZeros().toPlainString(), context.getString(doseUnitRes(schedule.dosageUnit))).joinToString(" ")
@@ -108,8 +109,9 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSmallIcon(R.drawable.ic_notification_dose)
 			.setContentTitle(context.getString(R.string.notify_group_title, items.size))
 			.setContentText(items.joinToString(", ") { it.first.name })
-			.setSubText(profileName)
+			.setSubText(profile?.name)
 			.setStyle(style)
+			.setLargeIcon(profile?.let { NotificationIcons.profile(context, it) })
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			.setOngoing(true)
@@ -138,17 +140,17 @@ internal class ReminderNotifications(private val context: Context) {
 		NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
 	}
 
-	fun showLowStock(profileId: String, medication: Medication, profileName: String? = null) {
+	fun showLowStock(profileId: String, medication: Medication, profile: Profile? = null) {
 		val stock = listOfNotNull(
 			medication.stockAmount?.stripTrailingZeros()?.toPlainString(),
 			context.getString(doseUnitRes(medication.stockUnit)),
 		).joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_STOCK)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication))
+			.setLargeIcon(NotificationIcons.medication(context, medication, profile))
 			.setContentTitle(medication.name)
 			.setContentText(context.getString(R.string.notify_low_stock_text, stock))
-			.setSubText(profileName)
+			.setSubText(profile?.name)
 			.setCategory(NotificationCompat.CATEGORY_STATUS)
 			.setAutoCancel(true)
 			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "low|$profileId|${medication.id}"))

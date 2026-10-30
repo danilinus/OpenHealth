@@ -124,7 +124,7 @@ internal fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDa
 			}
 		}
 		WeekdayHeader(Modifier.padding(horizontal = 12.dp), spacing = 0.dp)
-		Box(Modifier.fillMaxWidth().clipToBounds()) {
+		Box(Modifier.fillMaxWidth()) {
 			if (progress > 0f) {
 				MonthMode(selected, today, cycleDay, rowHeight, progress, jump, onSelect, onTodayInView = { todayInView = it })
 			} else {
@@ -181,9 +181,10 @@ private fun WeekMode(
 		if (pager.currentPage != index) pager.animateScrollToPage(index)
 	}
 	LaunchedEffect(pager.currentPage) { onTodayInView(pager.currentPage == indexOf(today)) }
-	HorizontalPager(pager, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(rowHeight)) { page ->
+	// Отступ — внутри страницы: пока страницы едут, они обрезаются у края экрана, а не у внутреннего отступа
+	HorizontalPager(pager, Modifier.fillMaxWidth().height(rowHeight)) { page ->
 		val start = firstWeek.plusWeeks(page.toLong())
-		Row(Modifier.fillMaxWidth()) {
+		Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
 			(0..6).forEach { d ->
 				val date = start.plusDays(d.toLong())
 				DayCell(date, date == selected, date == today, cycleDay, rowHeight, onClick = { onSelect(date) }, modifier = Modifier.weight(1f))
@@ -227,7 +228,7 @@ private fun MonthMode(
 		}
 		HorizontalPager(
 			pager,
-			Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(rowHeight * (1 + (rows - 1f) * progress)),
+			Modifier.fillMaxWidth().height(rowHeight * (1 + (rows - 1f) * progress)),
 			verticalAlignment = Alignment.Top,
 		) { page ->
 			val month = pageMonth(firstMonth, page)
@@ -255,26 +256,21 @@ private fun MonthPage(
 	onSelect: (LocalDate) -> Unit,
 ) {
 	val firstOfGrid = month.atDay(1).minusDays((month.atDay(1).dayOfWeek.value - 1).toLong())
-	Column {
+	Column(Modifier.padding(horizontal = 12.dp)) {
 		(0 until rowsOf(month)).forEach { r ->
 			val anchored = r == anchorRow
+			// Строки сжимаются по высоте и бледнеют; ширина колонок и размер чисел не меняются, ничего не обрезается
 			Box(
 				Modifier
 					.fillMaxWidth()
-					.height(if (anchored) rowHeight else rowHeight * progress)
-					.clipToBounds(),
+					.height(if (anchored) rowHeight else rowHeight * progress),
 				contentAlignment = Alignment.Center,
 			) {
 				Row(
 					Modifier
 						.fillMaxWidth()
 						.requiredHeight(rowHeight)
-						.graphicsLayer {
-							val scale = if (anchored) 1f else 0.6f + 0.4f * progress
-							scaleX = scale
-							scaleY = scale
-							alpha = if (anchored) 1f else progress
-						},
+						.graphicsLayer { alpha = if (anchored) 1f else progress },
 				) {
 					(0..6).forEach { c ->
 						val date = firstOfGrid.plusDays((r * 7 + c).toLong())

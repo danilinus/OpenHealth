@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.vector.toPath
 import androidx.core.content.ContextCompat
 import com.example.openhealth.R
 import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.Profile
+import com.example.openhealth.ui.common.initials
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.iconRes
 import com.example.openhealth.ui.profile.recordIcon
@@ -30,8 +32,12 @@ import java.io.File
 internal object NotificationIcons {
 	private const val SIZE_DP = 48
 
-	fun medication(context: Context, medication: Medication): Bitmap {
+	fun medication(context: Context, medication: Medication, profile: Profile? = null): Bitmap {
 		val size = pixels(context)
+		return badged(context, base = medicationBase(context, medication, size), profile = profile)
+	}
+
+	private fun medicationBase(context: Context, medication: Medication, size: Int): Bitmap {
 		medication.imagePath?.let { path -> photo(path, size)?.let { return it } }
 		return circle(context, size) { canvas, inner ->
 			val drawable = ContextCompat.getDrawable(context, medication.form.iconRes())?.mutate() ?: return@circle
@@ -41,8 +47,50 @@ internal object NotificationIcons {
 		}
 	}
 
-	fun record(context: Context, type: RecordType): Bitmap = circle(context, pixels(context)) { canvas, inner ->
-		drawVector(canvas, recordIcon(type), inner, context.getColor(R.color.logo_a1_800))
+	fun record(context: Context, type: RecordType, profile: Profile? = null): Bitmap =
+		badged(
+			context,
+			base = circle(context, pixels(context)) { canvas, inner -> drawVector(canvas, recordIcon(type), inner, context.getColor(R.color.logo_a1_800)) },
+			profile = profile,
+		)
+
+	/** Крупный значок объединённого уведомления: аватар профиля (фото или инициалы) в круге. */
+	fun profile(context: Context, profile: Profile): Bitmap = avatar(context, profile, pixels(context))
+
+	/**
+	 * Добавляет к значку маленький аватар профиля в правом нижнем углу, с белым ободком: сразу видно, чьё это уведомление.
+	 * Без [profile] значок остаётся как был.
+	 */
+	private fun badged(context: Context, base: Bitmap, profile: Profile?): Bitmap {
+		if (profile == null) return base
+		val size = base.width
+		val result = base.copy(Bitmap.Config.ARGB_8888, true)
+		val canvas = Canvas(result)
+		val badge = size * 0.44f
+		val ring = size * 0.04f
+		val cx = size - badge / 2f
+		val cy = size - badge / 2f
+		canvas.drawCircle(cx, cy, badge / 2f + ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+		val avatar = avatar(context, profile, badge.toInt())
+		canvas.drawBitmap(avatar, cx - badge / 2f, cy - badge / 2f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+		return result
+	}
+
+	/** Аватар профиля кругом: фото, а без него — инициалы на фоне палитры. */
+	private fun avatar(context: Context, profile: Profile, size: Int): Bitmap {
+		profile.avatarPath?.let { path -> photo(path, size)?.let { return it } }
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		canvas.drawCircle(size / 2f, size / 2f, size / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.logo_a1_800) })
+		val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			color = context.getColor(R.color.logo_a1_200)
+			textSize = size * 0.46f
+			textAlign = Paint.Align.CENTER
+			typeface = android.graphics.Typeface.DEFAULT_BOLD
+		}
+		val baseline = size / 2f - (text.ascent() + text.descent()) / 2f
+		canvas.drawText(initials(profile.name).ifEmpty { "?" }, size / 2f, baseline, text)
+		return bitmap
 	}
 
 	private fun pixels(context: Context): Int = (SIZE_DP * context.resources.displayMetrics.density).toInt()

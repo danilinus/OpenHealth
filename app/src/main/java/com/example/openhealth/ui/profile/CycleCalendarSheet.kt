@@ -58,15 +58,16 @@ fun CycleCalendarSheet(
 	val colors = MaterialTheme.colorScheme
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
-			Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
+			Modifier.navigationBarsPadding().padding(bottom = 16.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
-			Text(stringResource(R.string.cycle_calendar_title), style = MaterialTheme.typography.headlineSmall)
-			Text(stringResource(R.string.cycle_calendar_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-			MonthTitleBar(pager, first)
-			WeekdayHeader()
+			val side = Modifier.padding(horizontal = 20.dp)
+			Text(stringResource(R.string.cycle_calendar_title), style = MaterialTheme.typography.headlineSmall, modifier = side)
+			Text(stringResource(R.string.cycle_calendar_hint), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = side)
+			MonthTitleBar(pager, first, side)
+			WeekdayHeader(side)
 			HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
-				CycleMonth(pageMonth(first, page), today, flowDays, cycleDay, onToggle)
+				CycleMonth(pageMonth(first, page), today, flowDays, cycleDay, onToggle, side)
 			}
 		}
 	}
@@ -76,9 +77,9 @@ fun CycleCalendarSheet(
 private const val HISTORY_MONTHS = 36L
 
 @Composable
-private fun CycleMonth(month: YearMonth, today: LocalDate, flowDays: Set<LocalDate>, cycleDay: ((LocalDate) -> Int?)?, onToggle: (LocalDate, Boolean) -> Unit) {
+private fun CycleMonth(month: YearMonth, today: LocalDate, flowDays: Set<LocalDate>, cycleDay: ((LocalDate) -> Int?)?, onToggle: (LocalDate, Boolean) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
-	Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+	Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
 		monthCells(month).chunked(7).forEach { week ->
 			Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
 				week.forEach { date ->

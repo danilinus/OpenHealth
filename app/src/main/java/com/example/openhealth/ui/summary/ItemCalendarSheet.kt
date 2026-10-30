@@ -177,14 +177,16 @@ fun ItemCalendarSheet(
 
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
-			Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
+			Modifier.navigationBarsPadding().padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
-			Text(title, style = MaterialTheme.typography.headlineSmall)
-			MonthTitleBar(pager, first)
+			// Боковой отступ — у каждого блока отдельно, а страницы месяцев идут на всю ширину листа и обрезаются у его края
+			val side = Modifier.padding(horizontal = 20.dp)
+			Text(title, style = MaterialTheme.typography.headlineSmall, modifier = side)
+			MonthTitleBar(pager, first, side)
 			// Быстрая отметка: для препарата касание отмечает день целиком, для измерения сразу открывает ввод записи
-			FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) })
-			WeekdayHeader()
+			FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) }, modifier = side)
+			WeekdayHeader(side)
 			HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
 				ItemMonthPage(
 					repository = repository,
@@ -198,10 +200,12 @@ fun ItemCalendarSheet(
 					onAddRecord = onAddRecord,
 					onAddManualDose = onAddManualDose,
 					onDeleteManualDose = onDeleteManualDose,
+					modifier = side,
 				)
 			}
 			selected?.let { day ->
 				DayDetails(
+					modifier = side,
 					day = day,
 					target = target,
 					data = detail,
@@ -230,6 +234,7 @@ private fun ItemMonthPage(
 	onAddRecord: (type: RecordType, day: LocalDate) -> Unit,
 	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
+	modifier: Modifier = Modifier,
 ) {
 	val id = target.id()
 	val data by remember(repository, id, month) { monthFlow(repository, target, month) }.collectAsState(initial = null)
@@ -238,7 +243,7 @@ private fun ItemMonthPage(
 	val marks = loaded?.overview?.days?.toMap().orEmpty()
 	val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
 	val counts = loaded?.overview?.counts.orEmpty()
-	Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+	Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
 		val summary = loaded?.overview?.let { overview ->
 			stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
 				if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else ""
@@ -325,6 +330,7 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 /** Подробности выбранного дня: приёмы с галочками или записи и кнопка «Добавить запись». */
 @Composable
 private fun DayDetails(
+	modifier: Modifier,
 	day: LocalDate,
 	target: CalendarTarget,
 	data: MonthData?,
@@ -337,7 +343,7 @@ private fun DayDetails(
 	val colors = MaterialTheme.colorScheme
 	var addingTime by remember { mutableStateOf(false) }
 	Column(
-		Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainer).padding(16.dp),
+		modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainer).padding(16.dp),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
 		Text(formatDate(day), style = MaterialTheme.typography.titleMediumEmphasized)

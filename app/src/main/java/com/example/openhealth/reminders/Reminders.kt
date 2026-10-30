@@ -174,10 +174,10 @@ class Reminders(private val app: App) {
 		val minutes = snoozeMinutes()
 		if (pending.size >= 2) {
 			pending.forEach { notifications.cancelDose(it.alarm) }
-			notifications.showDoseGroup(profileId, pending.map { it.medication to it.schedule }, minutes, alert, profileLabel(profileId))
+			notifications.showDoseGroup(profileId, pending.map { it.medication to it.schedule }, minutes, alert, profileFor(profileId))
 		} else {
 			notifications.cancelDoseGroup(profileId)
-			pending.firstOrNull()?.let { notifications.showDose(it.alarm, it.medication, it.schedule, minutes, alert, profileLabel(profileId)) }
+			pending.firstOrNull()?.let { notifications.showDose(it.alarm, it.medication, it.schedule, minutes, alert, profileFor(profileId)) }
 		}
 	}
 
@@ -285,7 +285,7 @@ class Reminders(private val app: App) {
 		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return dropRecordNotice(alarm)
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		if (isMeasurementDone(repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return dropRecordNotice(alarm)
-		notifications.showRecord(alarm, type, alert = repeat, profileName = profileLabel(alarm.profileId))
+		notifications.showRecord(alarm, type, alert = repeat, profile = profileFor(alarm.profileId))
 		armRecordRepeat(alarm, force = true, repo = repo)
 	}
 
@@ -353,7 +353,7 @@ class Reminders(private val app: App) {
 					val pending = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) &&
 						!isMeasurementDone(repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
 					if (pending && type != null) {
-						notifications.showRecord(alarm, type, profileName = profileLabel(profile.id))
+						notifications.showRecord(alarm, type, profile = profileFor(profile.id))
 						armRecordRepeat(alarm, force = false, repo = repo)
 					} else {
 						dropRecordNotice(alarm)
@@ -514,7 +514,7 @@ class Reminders(private val app: App) {
 			medication == null || !StockCalculator.needsLowStockNotice(medication) -> prefs.edit().remove(flag).apply()
 			prefs.getBoolean(flag, false) -> Unit
 			else -> {
-				notifications.showLowStock(profileId, medication, profileLabel(profileId))
+				notifications.showLowStock(profileId, medication, profileFor(profileId))
 				prefs.edit().putBoolean(flag, true).apply()
 			}
 		}
@@ -524,10 +524,10 @@ class Reminders(private val app: App) {
 		SystemAlarms.set(app, ReminderIntents.heartbeatIntent(app), HEARTBEAT_REQUEST_CODE, System.currentTimeMillis() + HEARTBEAT_MILLIS)
 	}
 
-	/** Имя профиля для шапки уведомления; `null`, если профиль один: подпись была бы лишней. */
-	private suspend fun profileLabel(profileId: String): String? {
+	/** Профиль для шапки и значка уведомления; `null`, если профиль один: подпись и значок были бы лишними. */
+	private suspend fun profileFor(profileId: String): com.example.openhealth.domain.Profile? {
 		val profiles = app.registry.profiles.first()
-		return profiles.firstOrNull { it.id == profileId }?.name?.takeIf { profiles.size > 1 }
+		return profiles.firstOrNull { it.id == profileId }?.takeIf { profiles.size > 1 }
 	}
 
 	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */
