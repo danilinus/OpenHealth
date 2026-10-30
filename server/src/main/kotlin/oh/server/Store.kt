@@ -15,6 +15,11 @@ class Store(path: String) : AutoCloseable {
 					"deleted INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (profile, type, id))",
 			)
 			s.execute("CREATE INDEX IF NOT EXISTS docs_by_rev ON docs (profile, rev)")
+				// файлы профилей (картинки): лежат в той же базе, поэтому попадают в её копии
+				s.execute(
+					"CREATE TABLE IF NOT EXISTS files (profile TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, " +
+						"data BLOB NOT NULL, PRIMARY KEY (profile, name))",
+				)
 		}
 	}
 
@@ -100,13 +105,56 @@ class Store(path: String) : AutoCloseable {
 		}
 	}
 
+	/**
+	 * Сохраняет файл профиля [profile]. Имя — SHA-256 содержимого (hex) с расширением: файл неизменяем, повторная загрузка
+	 * того же содержимого ничего не меняет, а подмену по чужому имени сервер не примет. `null` — профиля нет, `false` — имя
+	 * не совпало с содержимым.
+	 */
+	@Synchronized
+	fun putFile(profile: String, name: String, mime: String, data: ByteArray): Boolean? {
+		if (!profileExists(profile)) return null
+		if (name.substringBefore('.') != sha256(data)) return false
+		conn.prepareStatement("INSERT OR IGNORE INTO files (profile, name, mime, size, data) VALUES (?, ?, ?, ?, ?)").use { st ->
+			st.setString(1, profile); st.setString(2, name); st.setString(3, mime); st.setLong(4, data.size.toLong()); st.setBytes(5, data)
+			st.executeUpdate()
+		}
+		return true
+	}
+
+	/** Файл профиля: тип и содержимое; `null` — такого нет. */
+	@Synchronized
+	fun file(profile: String, name: String): Pair<String, ByteArray>? =
+		conn.prepareStatement("SELECT mime, data FROM files WHERE profile = ? AND name = ?").use { st ->
+			st.setString(1, profile); st.setString(2, name)
+			st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) to rs.getBytes(2) else null }
+		}
+
+	@Synchronized
+	fun files(profile: String): List<FileInfo> =
+		conn.prepareStatement("SELECT name, size FROM files WHERE profile = ? ORDER BY name").use { st ->
+			st.setString(1, profile)
+			st.executeQuery().use { rs -> buildList { while (rs.next()) add(FileInfo(rs.getString(1), rs.getLong(2))) } }
+		}
+
+	private fun profileExists(profile: String): Boolean =
+		conn.prepareStatement("SELECT 1 FROM profiles WHERE id = ? AND deleted = 0").use { st ->
+			st.setString(1, profile)
+			st.executeQuery().use { it.next() }
+		}
+
 	/** Отпечаток содержимого: меняется при любой принятой правке (номера версий бухгалтерий), создании, переименовании и удалении. */
 	@Synchronized
 	fun fingerprint(): String = sha256(
-		conn.prepareStatement("SELECT id, name, sex, rev, deleted FROM profiles ORDER BY id").use { st ->
+		filesPart() + conn.prepareStatement("SELECT id, name, sex, rev, deleted FROM profiles ORDER BY id").use { st ->
 			st.executeQuery().use { rs -> buildString { while (rs.next()) append(rs.getString(1)).append('|').append(rs.getString(2)).append('|').append(rs.getString(3)).append('|').append(rs.getLong(4)).append('|').append(rs.getInt(5)).append('\n') } }
 		},
 	)
+
+	/** Сводка по файлам: новая картинка не меняет номер версии профиля, но копию базы сделать пора. */
+	private fun filesPart(): String =
+		conn.prepareStatement("SELECT profile, COUNT(*), COALESCE(SUM(size), 0) FROM files GROUP BY profile ORDER BY profile").use { st ->
+			st.executeQuery().use { rs -> buildString { while (rs.next()) append("f|").append(rs.getString(1)).append('|').append(rs.getLong(2)).append('|').append(rs.getLong(3)).append('\n') } }
+		}
 
 	/** Целостный снимок всей базы в новый файл [target] (`VACUUM INTO`), не останавливая сервер. */
 	@Synchronized

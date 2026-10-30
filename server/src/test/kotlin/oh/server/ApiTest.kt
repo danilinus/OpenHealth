@@ -8,6 +8,7 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
@@ -177,5 +178,32 @@ class ApiTest {
 				assertEquals(listOf(run.name), listed.items.map { it.name })
 			}
 		} finally { store.close(); dir.deleteRecursively() }
+	}
+
+	@Test
+	fun filesAreStoredByContentHashAndServedBack() = withServer {
+		createProfile("p1")
+		val bytes = ByteArray(2000) { (it % 251).toByte() }
+		val name = sha256(bytes) + ".jpg"
+		suspend fun put(profile: String, fileName: String, body: ByteArray, token: String? = this@ApiTest.token) = client.put("/api/v1/profiles/$profile/files/$fileName") {
+			token?.let { bearerAuth(it) }
+			contentType(ContentType.Image.JPEG)
+			setBody(body)
+		}
+		assertEquals(HttpStatusCode.Unauthorized, put("p1", name, bytes, token = null).status)
+		assertEquals(HttpStatusCode.NoContent, put("p1", name, bytes).status)
+		// повторная загрузка того же содержимого ничего не меняет
+		assertEquals(HttpStatusCode.NoContent, put("p1", name, bytes).status)
+		val got = client.get("/api/v1/profiles/p1/files/$name") { bearerAuth(token) }
+		assertEquals(HttpStatusCode.OK, got.status)
+		assertEquals("image/jpeg", got.headers["Content-Type"])
+		assertTrue(got.readRawBytes().contentEquals(bytes))
+		assertEquals(listOf(FileInfo(name, 2000)), json.decodeFromString<List<FileInfo>>(client.get("/api/v1/profiles/p1/files") { bearerAuth(token) }.bodyAsText()))
+		// имя не совпадает с содержимым, неверное имя, чужой профиль, нет профиля
+		assertEquals(HttpStatusCode.BadRequest, put("p1", name, bytes.reversedArray()).status)
+		assertEquals(HttpStatusCode.BadRequest, put("p1", "photo.jpg", bytes).status)
+		assertEquals(HttpStatusCode.NotFound, put("nope", name, bytes).status)
+		assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/profiles/p1/files/${sha256(byteArrayOf(1))}") { bearerAuth(token) }.status)
+		assertEquals(emptyList(), json.decodeFromString<List<FileInfo>>(client.get("/api/v1/profiles/p2/files") { bearerAuth(token) }.bodyAsText()))
 	}
 }

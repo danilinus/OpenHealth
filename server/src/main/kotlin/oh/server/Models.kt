@@ -34,7 +34,12 @@ data class SyncRequest(val since: Long = 0, val push: List<Push> = emptyList())
 @Serializable
 data class SyncResponse(val rev: Long, val accepted: List<Accepted>, val conflicts: List<Accepted>, val changes: List<Doc>)
 
+/** Файл профиля (картинка): имя — отпечаток содержимого с расширением, см. [Store.putFile]. */
 @Serializable
-data class Pong(val ok: Boolean = true, val protocol: Int = PROTOCOL, val open: Boolean = false)
+data class FileInfo(val name: String, val size: Long)
+
+/** [files] — сервер хранит файлы профилей (картинки препаратов и аватар); у более старых серверов поля нет. */
+@Serializable
+data class Pong(val ok: Boolean = true, val protocol: Int = PROTOCOL, val open: Boolean = false, val files: Boolean = true)
 
 const val PROTOCOL = 1

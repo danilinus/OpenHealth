@@ -9,6 +9,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.cors.routing.CORS
 import io.ktor.server.request.receive
+import io.ktor.server.request.contentLength
+import io.ktor.server.request.contentType
+import io.ktor.http.ContentType
+import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respond
 import io.ktor.server.routing.RoutingCall
 import io.ktor.server.routing.delete
@@ -93,6 +97,29 @@ fun Application.ohModule(
 				if (backups == null || !backups.enabled) return@post call.respond(HttpStatusCode.NotFound)
 				call.respond(withContext(Dispatchers.IO) { backups.run(force = true) })
 			}
+			// Файлы профиля (картинки препаратов, аватар). Имя — отпечаток содержимого, см. Store.putFile
+			get("/profiles/{id}/files") {
+				if (call.authorized()) call.respond(store.files(call.parameters["id"]!!))
+			}
+			put("/profiles/{id}/files/{name}") {
+				if (!call.authorized()) return@put
+				val name = call.parameters["name"]!!
+				if (!validFileName(name)) return@put call.respond(HttpStatusCode.BadRequest)
+				val length = call.request.contentLength() ?: return@put call.respond(HttpStatusCode.LengthRequired)
+				if (length > MAX_FILE_BYTES) return@put call.respond(HttpStatusCode.PayloadTooLarge)
+				val bytes = call.receive<ByteArray>()
+				val mime = call.request.contentType().withoutParameters().toString().takeIf { it.startsWith("image/") } ?: "application/octet-stream"
+				when (store.putFile(call.parameters["id"]!!, name, mime, bytes)) {
+					null -> call.respond(HttpStatusCode.NotFound)
+					false -> call.respond(HttpStatusCode.BadRequest)
+					true -> call.respond(HttpStatusCode.NoContent)
+				}
+			}
+			get("/profiles/{id}/files/{name}") {
+				if (!call.authorized()) return@get
+				val file = store.file(call.parameters["id"]!!, call.parameters["name"]!!) ?: return@get call.respond(HttpStatusCode.NotFound)
+				call.respondBytes(file.second, ContentType.parse(file.first))
+			}
 			post("/profiles/{id}/sync") {
 				if (!call.authorized()) return@post
 				val response = store.sync(call.parameters["id"]!!, call.receive<SyncRequest>())
@@ -101,5 +128,11 @@ fun Application.ohModule(
 		}
 	}
 }
+
+/** Самый большой файл профиля: картинки на телефоне сжимаются, больше нескольких мегабайт не бывает. */
+private const val MAX_FILE_BYTES = 10L * 1024 * 1024
+
+/** Имя файла — 64 шестнадцатеричных знака отпечатка и расширение из букв и цифр. */
+private fun validFileName(name: String) = Regex("[0-9a-f]{64}(\\.[a-z0-9]{1,5})?").matches(name)
 
 private fun validId(id: String) = id.length in 1..64 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
