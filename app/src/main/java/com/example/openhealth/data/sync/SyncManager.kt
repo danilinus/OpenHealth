@@ -44,6 +44,10 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 	private val dir = File(context.filesDir, "sync").also { it.mkdirs() }
 	private val locks = HashMap<String, Mutex>()
+	private val images = ImageSync(context)
+
+	/** Какие файлы уже лежат на сервере у профиля: чтобы не загружать одно и то же при каждом обмене. */
+	private val serverFiles = HashMap<String, MutableSet<String>>()
 	private val jobs = HashMap<String, Job>()
 
 	private val _configs = MutableStateFlow(load())
@@ -127,8 +131,11 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		lock(profileId).withLock {
 			setStatus(profileId) { it.copy(running = true) }
 			try {
+				val remote = HttpRemote(config.url, config.token)
 				val result = withContext(Dispatchers.Default) {
-					SyncEngine(HttpRemote(config.url, config.token), Local(profileId), profileId).sync(_configs.value[profileId]?.state ?: config.state)
+					// Картинки уходят раньше документов, которые на них ссылаются: другое устройство найдёт их на сервере
+					uploadImages(profileId, remote)
+					SyncEngine(remote, Local(profileId, remote), profileId).sync(_configs.value[profileId]?.state ?: config.state)
 				}
 				_configs.value[profileId]?.let { save(profileId, it.copy(state = result.state)) }
 				setStatus(profileId) { SyncStatus(false, System.currentTimeMillis(), null) }
@@ -142,15 +149,58 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		}
 	}
 
+	/**
+	 * Загружает на сервер картинки профиля (аватар и фото препаратов), которых там ещё нет. Сервер без поддержки файлов или
+	 * сбой сети картинки не останавливают: документы всё равно обменяются, а картинки уйдут при следующем обмене.
+	 */
+	private suspend fun uploadImages(profileId: String, remote: HttpRemote) {
+		val files = HashMap<String, File>()
+		registry.profile(profileId).first()?.avatarPath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
+		registry.repository(profileId).observeMedications().first().forEach { med ->
+			med.imagePath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
+		}
+		if (files.isEmpty()) return
+		try {
+			val onServer = serverFiles.getOrPut(profileId) { remote.fileNames(profileId).toMutableSet() }
+			for ((name, file) in files) {
+				if (name in onServer) continue
+				if (remote.putFile(profileId, name, file.readBytes())) onServer += name
+			}
+		} catch (e: SyncException) {
+			serverFiles.remove(profileId)
+		}
+	}
+
+	/**
+	 * Файл картинки для папки [folder] по имени [name] из документа: `null` в документе — картинки нет. Если такой файл уже
+	 * есть на устройстве, берётся он, иначе скачивается с сервера; не удалось скачать — остаётся [current].
+	 */
+	private suspend fun resolveImage(remote: HttpRemote, profileId: String, folder: String, name: String?, current: String?): String? {
+		if (name == null) return null
+		if (current != null && images.nameOf(current) == name) return current
+		val target = images.fileFor(folder, name)
+		if (target.isFile) return target.path
+		return try {
+			val bytes = remote.getFile(profileId, name) ?: return current
+			target.writeBytes(bytes)
+			target.path
+		} catch (e: SyncException) {
+			current
+		}
+	}
+
 	private fun setStatus(id: String, block: (SyncStatus) -> SyncStatus) = _status.update { it + (id to block(it[id] ?: SyncStatus())) }
 
 	/** Локальная сторона обмена: база профиля и его запись в реестре. */
-	private inner class Local(private val id: String) : LocalSide {
+	private inner class Local(private val id: String, private val remote: HttpRemote) : LocalSide {
 		private val repo get() = registry.repository(id)
 
 		override suspend fun docs(): List<SyncDoc> {
 			val profile = registry.profile(id).first() ?: error("Профиль не найден")
+			val medications = repo.observeMedications().first()
 			val snapshot = SyncCodec.Snapshot(
+				avatar = images.nameOf(profile.avatarPath),
+				medicationImages = medications.mapNotNull { med -> images.nameOf(med.imagePath)?.let { med.id to it } }.toMap(),
 				name = profile.name,
 				sex = profile.sex,
 				colorMode = profile.colorMode,
@@ -162,7 +212,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					favoriteSymptoms = repo.observeFavoriteSymptoms().first(),
 					skippedMeasurements = repo.observeSkippedMeasurements().first().toList(),
 				),
-				medications = repo.observeMedications().first(),
+				medications = medications,
 				schedules = repo.observeSchedules().first(),
 				doseEvents = repo.allDoseEvents(),
 				recordTypes = repo.observeRecordTypes().first(),
@@ -182,6 +232,9 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						registry.rename(id, meta.name)
 						registry.setSex(id, Sex.entries.firstOrNull { it.name == meta.sex } ?: Sex.UNSPECIFIED)
 						registry.setColors(id, com.example.openhealth.domain.ProfileColorMode.entries.firstOrNull { it.name == meta.colorMode } ?: com.example.openhealth.domain.ProfileColorMode.APP, meta.colorSeed)
+						val currentAvatar = registry.profile(id).first()?.avatarPath
+						val avatar = resolveImage(remote, id, "avatars", meta.avatar, currentAvatar)
+						if (avatar != currentAvatar) registry.setAvatar(id, avatar)
 					}
 					SyncCodec.SETTINGS -> SyncCodec.settings(doc)?.let { settings ->
 						repo.saveNightThreshold(settings.nightThreshold)
@@ -190,7 +243,12 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						repo.saveFavoriteSymptoms(settings.favoriteSymptoms)
 						repo.saveSkippedMeasurements(settings.skippedMeasurements.toSet())
 					}
-					SyncCodec.MEDICATIONS -> SyncCodec.medication(doc)?.let { repo.saveMedication(it) }
+					SyncCodec.MEDICATIONS -> SyncCodec.medication(doc)?.let { medication ->
+						// Картинка лежит рядом с документом, а не в нём: без неё сохранение стёрло бы картинку этого устройства
+						val current = repo.observeMedications().first().firstOrNull { it.id == medication.id }?.imagePath
+						val path = resolveImage(remote, id, "medications", SyncCodec.medicationImage(doc), current)
+						repo.saveMedication(medication.copy(imagePath = path))
+					}
 					SyncCodec.SCHEDULES -> SyncCodec.schedule(doc)?.let { repo.saveSchedule(it) }
 					SyncCodec.DOSE_EVENTS -> SyncCodec.doseEvent(doc)?.let { repo.saveDoseEvent(it) }
 					SyncCodec.RECORD_TYPES -> SyncCodec.recordType(doc)?.let { repo.saveRecordType(it) }

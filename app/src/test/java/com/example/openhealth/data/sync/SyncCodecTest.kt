@@ -73,4 +73,19 @@ class SyncCodecTest {
 		val second = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.MALE, settings, medications = listOf(b, a)))
 		assertEquals(first, second)
 	}
+
+	@Test
+	fun imageNamesTravelInDocumentsWithoutPaths() {
+		val medication = Medication(id = "m1", name = "Тест-Б", imagePath = "/data/user/0/app/files/medications/local-path.jpg")
+		val docs = SyncCodec.toDocs(
+			SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, avatar = "aa.jpg", medicationImages = mapOf("m1" to "bb.jpg"), medications = listOf(medication)),
+		)
+		val med = docs.single { it.type == SyncCodec.MEDICATIONS }
+		assertEquals("bb.jpg", SyncCodec.medicationImage(med))
+		assertEquals(false, med.data.contains("local-path"))
+		assertEquals("aa.jpg", SyncCodec.meta(docs.single { it.type == SyncCodec.META })?.avatar)
+		// документ без картинки (старая версия приложения) читается как «картинки нет»
+		val old = SyncDoc(SyncCodec.MEDICATIONS, "m1", med.data.replace("\"image\":\"bb.jpg\"", "\"image\":null"))
+		assertEquals(null, SyncCodec.medicationImage(old))
+	}
 }

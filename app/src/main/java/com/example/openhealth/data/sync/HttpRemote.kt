@@ -47,6 +47,51 @@ class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
 		}
 	}
 
+	/** Загрузка и скачивание файлов (картинок) профиля. Имя файла — отпечаток его содержимого, см. docs/SYNC.md. */
+	private suspend fun <T> file(method: String, path: String, body: ByteArray?, read: (HttpURLConnection) -> T): T = withContext(Dispatchers.IO) {
+		val connection = try {
+			(URL("$base/api/v1$path").openConnection() as HttpURLConnection).apply {
+				requestMethod = method
+				connectTimeout = 15_000
+				readTimeout = 60_000
+				setRequestProperty("Authorization", "Bearer $token")
+				if (body != null) {
+					doOutput = true
+					setFixedLengthStreamingMode(body.size)
+					setRequestProperty("Content-Type", "image/jpeg")
+					outputStream.use { it.write(body) }
+				}
+			}
+		} catch (e: IOException) {
+			throw SyncException("Нет связи с сервером: ${e.message}", e)
+		}
+		try {
+			val code = connection.responseCode
+			when {
+				code == 401 -> throw SyncException("Сервер не принял токен")
+				code !in 200..299 && code != 404 -> throw SyncException("Сервер ответил ошибкой $code")
+			}
+			read(connection)
+		} catch (e: IOException) {
+			throw SyncException("Нет связи с сервером: ${e.message}", e)
+		} finally {
+			connection.disconnect()
+		}
+	}
+
+	/** Имена файлов профиля на сервере; у сервера без поддержки файлов — пустое множество. */
+	suspend fun fileNames(profileId: String): Set<String> = file("GET", "/profiles/$profileId/files", null) { c ->
+		if (c.responseCode != 200) emptySet() else json.decodeFromString(ListSerializer(RemoteFile.serializer()), c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }).map { it.name }.toSet()
+	}
+
+	/** Загружает файл [name] (отпечаток [bytes]); `false` — сервер не умеет хранить файлы или не принял. */
+	suspend fun putFile(profileId: String, name: String, bytes: ByteArray): Boolean = file("PUT", "/profiles/$profileId/files/$name", bytes) { it.responseCode in 200..299 }
+
+	/** Скачивает файл [name]; `null` — его на сервере нет. */
+	suspend fun getFile(profileId: String, name: String): ByteArray? = file("GET", "/profiles/$profileId/files/$name", null) { c ->
+		if (c.responseCode == 200) c.inputStream.use { it.readBytes() } else null
+	}
+
 	/** Проверяет адрес и токен. */
 	suspend fun ping() {
 		call("GET", "/ping")

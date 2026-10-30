@@ -53,7 +53,7 @@ object SyncCodec {
 
 	/** Имя и пол профиля. */
 	@Serializable
-	data class MetaDoc(val name: String, val sex: String, val colorMode: String = "APP", val colorSeed: Int? = null)
+	data class MetaDoc(val name: String, val sex: String, val colorMode: String = "APP", val colorSeed: Int? = null, val avatar: String? = null)
 
 	/** Настройки профиля: ночной порог, вкладки, периоды сводки, избранные отметки. */
 	@Serializable
@@ -70,6 +70,8 @@ object SyncCodec {
 		val id: String, val name: String, val form: String, val strength: String, val unit: String, val note: String,
 		val stockAmount: String?, val stockUnit: String, val lowStockThreshold: String?, val lowStockNotify: Boolean,
 		val expiryDate: Long?, val createdAt: Long, val updatedAt: Long,
+		/** Картинка препарата — имя файла на сервере (отпечаток содержимого); `null` — картинки нет. */
+		val image: String? = null,
 	)
 
 	@Serializable
@@ -124,6 +126,10 @@ object SyncCodec {
 		val settings: Settings,
 		val colorMode: com.example.openhealth.domain.ProfileColorMode = com.example.openhealth.domain.ProfileColorMode.APP,
 		val colorSeed: Int? = null,
+		/** Имя файла аватара на сервере (см. [ImageSync]); `null` — аватара нет. */
+		val avatar: String? = null,
+		/** Имена файлов картинок препаратов на сервере: id препарата → имя. */
+		val medicationImages: Map<String, String> = emptyMap(),
 		val medications: List<Medication> = emptyList(),
 		val schedules: List<Schedule> = emptyList(),
 		val doseEvents: List<DoseEvent> = emptyList(),
@@ -147,7 +153,7 @@ object SyncCodec {
 	fun symptomId(day: LocalDate, key: String): String = "${day.toEpochDay()}-$key"
 
 	fun toDocs(snapshot: Snapshot, zone: ZoneId = ZoneId.systemDefault()): List<SyncDoc> = buildList {
-		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name, snapshot.colorMode.name, snapshot.colorSeed))))
+		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name, snapshot.colorMode.name, snapshot.colorSeed, snapshot.avatar))))
 		val s = snapshot.settings
 		add(
 			SyncDoc(
@@ -158,7 +164,7 @@ object SyncCodec {
 				),
 			),
 		)
-		snapshot.medications.sortedBy { it.id }.forEach { add(SyncDoc(MEDICATIONS, it.id, json.encodeToString(MedicationDoc.serializer(), medicationDoc(it)))) }
+		snapshot.medications.sortedBy { it.id }.forEach { add(SyncDoc(MEDICATIONS, it.id, json.encodeToString(MedicationDoc.serializer(), medicationDoc(it, snapshot.medicationImages[it.id])))) }
 		snapshot.schedules.sortedBy { it.id }.forEach { add(SyncDoc(SCHEDULES, it.id, json.encodeToString(ScheduleDoc.serializer(), scheduleDoc(it)))) }
 		snapshot.doseEvents.sortedBy { it.id }.forEach { add(SyncDoc(DOSE_EVENTS, it.id, json.encodeToString(DoseEventDoc.serializer(), doseEventDoc(it, zone)))) }
 		snapshot.recordTypes.sortedBy { it.id }.forEach { add(SyncDoc(RECORD_TYPES, it.id, json.encodeToString(RecordTypeDoc.serializer(), recordTypeDoc(it)))) }
@@ -184,9 +190,9 @@ object SyncCodec {
 		}
 	}
 
-	private fun medicationDoc(m: Medication) = MedicationDoc(
+	private fun medicationDoc(m: Medication, image: String?) = MedicationDoc(
 		m.id, m.name, m.form.name, m.strength, m.unit.name, m.note, m.stockAmount?.toPlainString(), m.stockUnit.name,
-		m.lowStockThreshold?.toPlainString(), m.lowStockNotify, m.expiryDate?.toEpochDay(), m.createdAt, m.updatedAt,
+		m.lowStockThreshold?.toPlainString(), m.lowStockNotify, m.expiryDate?.toEpochDay(), m.createdAt, m.updatedAt, image,
 	)
 
 	private fun scheduleDoc(s: Schedule) = ScheduleDoc(
@@ -225,6 +231,9 @@ object SyncCodec {
 			skippedMeasurements = d.skippedMeasurements,
 		)
 	}
+
+	/** Имя файла картинки препарата на сервере из документа препарата; `null` — картинки нет. */
+	fun medicationImage(doc: SyncDoc): String? = decode(doc) { json.decodeFromString(MedicationDoc.serializer(), it).image }
 
 	fun medication(doc: SyncDoc): Medication? = decode(doc) {
 		val d = json.decodeFromString(MedicationDoc.serializer(), it)

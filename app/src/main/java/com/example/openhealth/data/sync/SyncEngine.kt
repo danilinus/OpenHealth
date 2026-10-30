@@ -16,6 +16,10 @@ data class RemoteDoc(val type: String, val id: String, val rev: Long, val delete
 @Serializable
 data class RemoteAccepted(val type: String, val id: String, val rev: Long)
 
+/** Файл профиля на сервере: имя (отпечаток содержимого) и размер. */
+@Serializable
+data class RemoteFile(val name: String, val size: Long)
+
 @Serializable
 data class SyncRequest(val since: Long = 0, val push: List<RemotePush> = emptyList())
 
