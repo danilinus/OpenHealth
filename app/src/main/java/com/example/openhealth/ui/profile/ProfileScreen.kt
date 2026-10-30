@@ -146,7 +146,8 @@ private sealed interface Sheet {
 	/** График измерения; [typeIsNew] — вид ещё не сохранён и сохранится вместе с графиком. */
 	data class MeasurementScheduleEdit(val type: RecordType, val schedule: MeasurementSchedule?, val typeIsNew: Boolean) : Sheet
 	/** Выбор симптомов выбранного дня. */
-	data object Symptoms : Sheet
+	/** [focus] — отметка, к которой прокрутить список при открытии. */
+	data class Symptoms(val focus: String? = null) : Sheet
 	/** Календарь месячных: дни отмечаются галочками, в том числе за прошлое. */
 	data object CycleCalendar : Sheet
 	/** Подробный календарь препарата или измерения из «Сводки». */
@@ -409,8 +410,7 @@ fun ProfileScreen(
 								sheet = Sheet.RecordEdit(typesById[slot.typeId], null, slot.moment.takeIf { selectedDay != today })
 							},
 							symptoms = daySymptoms.orEmpty(),
-							onEditSymptoms = { sheet = Sheet.Symptoms },
-							onSetMark = { key, count -> selectedDay?.let { vm.setSymptom(it, key, count) } },
+							onOpenMark = { sheet = Sheet.Symptoms(it) },
 							showCycle = sex == Sex.FEMALE,
 							cycle = cycle,
 							onOpenCycle = { sheet = Sheet.CycleCalendar },
@@ -480,7 +480,7 @@ fun ProfileScreen(
 			onMeasurement = { fabExpanded = false; sheet = Sheet.MeasurementPicker },
 			onRecord = { fabExpanded = false; openRecord(null) },
 			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null, newEntryMoment()) },
-			onSymptom = { fabExpanded = false; sheet = Sheet.Symptoms },
+			onSymptom = { fabExpanded = false; sheet = Sheet.Symptoms() },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
 			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
 		)
@@ -553,7 +553,8 @@ fun ProfileScreen(
 				sheet = null
 			},
 		)
-		Sheet.Symptoms -> SymptomPickerSheet(
+		is Sheet.Symptoms -> SymptomPickerSheet(
+			focus = open.focus,
 			sex = sex,
 			selected = daySymptoms.orEmpty().associate { it.key to it.count },
 			favorites = favoriteKeys,

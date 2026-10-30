@@ -574,7 +574,7 @@
 	<string name="clear">Очистить</string>
 	<string name="fab_symptom">Отметки</string>
 	<string name="cycle_title">Цикл</string>
-	<string name="cycle_start_hint">Отметьте первый день месячных, чтобы следить за циклом</string>
+	<string name="cycle_start_hint">Отметить месячные</string>
 	<string name="cycle_day">День цикла %1$d</string>
 	<string name="cycle_phase_menstruation">Месячные</string>
 	<string name="cycle_phase_follicular">Фолликулярная фаза</string>
@@ -646,4 +646,6 @@
 	<string name="dose_group_snooze">Перенести (%1$d)</string>
 	<string name="dose_group_confirm">Подтвердить (%1$d)</string>
 	<string name="course_taken_description">Принято за курс</string>
+	<string name="mark_add_short">Добавить</string>
+	<string name="marks_empty_hint">Пока ничего не отмечено</string>
 </resources>

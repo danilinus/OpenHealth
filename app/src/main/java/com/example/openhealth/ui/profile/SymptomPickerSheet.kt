@@ -70,6 +70,8 @@ private const val MAX_COUNT = 99
  */
 @Composable
 fun SymptomPickerSheet(
+	/** Отметка, к которой прокрутить список при открытии (из капсулы в «Дневнике»). */
+	focus: String? = null,
 	sex: Sex,
 	selected: Map<String, Int>,
 	favorites: List<String>,
@@ -86,11 +88,13 @@ fun SymptomPickerSheet(
 	// Касание отмеченной капсулы наверху прокручивает список так, что её место (в своей группе) оказывается в центре
 	val anchors = remember { mutableMapOf<String, ChipAnchor>() }
 	var viewportPx by remember { mutableIntStateOf(0) }
-	var scrollTarget by remember { mutableStateOf<String?>(null) }
+	var scrollTarget by remember { mutableStateOf(focus) }
 	LaunchedEffect(scrollTarget, query) {
 		val target = scrollTarget ?: return@LaunchedEffect
 		// ждём кадр: после сброса поиска список перестраивается
 		withFrameNanos { }
+		// при открытии окно ещё выезжает и список не измерен: ждём, пока появится размер
+		if (viewportPx == 0) kotlinx.coroutines.delay(250)
 		// Прокрутка так, чтобы капсула оказалась в центре видимой части списка
 		runCatching {
 			anchors[target]?.let { anchor ->

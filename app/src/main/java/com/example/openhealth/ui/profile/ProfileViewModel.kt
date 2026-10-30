@@ -213,8 +213,6 @@ class ProfileViewModel(
 	}
 
 	/** Отмечает или снимает один симптом дня. */
-	fun setSymptom(day: LocalDate, key: String, count: Int) = viewModelScope.launch { repo.setSymptom(day, key, count) }
-
 	/** Избранные отметки пользователя. */
 	val favoriteSymptoms: StateFlow<List<String>> = repo.observeFavoriteSymptoms().stateIn(viewModelScope, started, emptyList())
 
