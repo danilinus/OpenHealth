@@ -16,6 +16,9 @@ class App : Application() {
 	/** Реестр профилей (registry.db). */
 	val registry: ProfileRegistry by lazy { ProfileRegistry(this) }
 
+	/** Синхронизация профилей с сервером. */
+	val sync: com.example.openhealth.data.sync.SyncManager by lazy { com.example.openhealth.data.sync.SyncManager(this, registry) }
+
 	/** Напоминания о приёме: будильники, уведомления, низкий остаток. */
 	val reminders: Reminders by lazy { Reminders(this) }
 
@@ -29,6 +32,7 @@ class App : Application() {
 		super.onCreate()
 		settings = SettingsRepository(this)
 		reminders.start()
+		sync.start(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default))
 	}
 }
 

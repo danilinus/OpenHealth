@@ -1,0 +1,304 @@
+package com.example.openhealth.data.sync
+
+import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.DoseUnit
+import com.example.openhealth.domain.FieldKind
+import com.example.openhealth.domain.LabPanel
+import com.example.openhealth.domain.LabValue
+import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.MedicationForm
+import com.example.openhealth.domain.PeriodType
+import com.example.openhealth.domain.ProfileTab
+import com.example.openhealth.domain.RecordEntry
+import com.example.openhealth.domain.RecordField
+import com.example.openhealth.domain.RecordType
+import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.domain.SymptomEntry
+import com.example.openhealth.domain.TimingNote
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * Профиль целиком в виде документов для сервера. Документ — одна сущность в JSON; числа с дробной частью — строками
+ * (`BigDecimal`), даты — числом дней от 1970, плановый момент приёма — локальным временем (без часового пояса: так слот
+ * графика совпадает на устройствах в разных поясах). Картинки (аватар, фото препаратов) пока не синхронизируются.
+ *
+ * Типы документов: `meta` (имя, пол), `settings`, `medications`, `schedules`, `doseEvents`, `recordTypes`, `records`,
+ * `measurementSchedules`, `symptoms`, `labPanels`, `labValues`.
+ */
+object SyncCodec {
+	private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+	const val META = "meta"
+	const val SETTINGS = "settings"
+	const val MEDICATIONS = "medications"
+	const val SCHEDULES = "schedules"
+	const val DOSE_EVENTS = "doseEvents"
+	const val RECORD_TYPES = "recordTypes"
+	const val RECORDS = "records"
+	const val MEASUREMENT_SCHEDULES = "measurementSchedules"
+	const val SYMPTOMS = "symptoms"
+	const val LAB_PANELS = "labPanels"
+	const val LAB_VALUES = "labValues"
+
+	/** Имя и пол профиля. */
+	@Serializable
+	data class MetaDoc(val name: String, val sex: String)
+
+	/** Настройки профиля: ночной порог, вкладки, периоды сводки, избранные отметки. */
+	@Serializable
+	data class SettingsDoc(
+		val nightThreshold: String,
+		val visibleTabs: List<String>,
+		val summaryPeriods: Map<String, Int> = emptyMap(),
+		val favoriteSymptoms: List<String> = emptyList(),
+	)
+
+	@Serializable
+	data class MedicationDoc(
+		val id: String, val name: String, val form: String, val strength: String, val unit: String, val note: String,
+		val stockAmount: String?, val stockUnit: String, val lowStockThreshold: String?, val lowStockNotify: Boolean,
+		val expiryDate: Long?, val createdAt: Long, val updatedAt: Long,
+	)
+
+	@Serializable
+	data class ScheduleDoc(
+		val id: String, val medicationId: String, val dosage: String, val dosageUnit: String, val times: List<String>,
+		val periodType: String, val periodN: Int?, val weekdayMask: Int?, val takeDays: Int?, val pauseDays: Int?,
+		val startDate: Long, val endDate: Long?, val remindersEnabled: Boolean, val timingNote: String, val note: String,
+		val rotation: List<List<String>>, val createdAt: Long, val updatedAt: Long,
+	)
+
+	@Serializable
+	data class DoseEventDoc(
+		val id: String, val medicationId: String, val scheduleId: String?, val plannedLocal: String?, val takenAt: Long,
+		val status: String, val dosage: String?, val note: String, val snoozedUntil: Long?, val createdAt: Long, val updatedAt: Long,
+	)
+
+	@Serializable
+	data class FieldDoc(val key: String, val label: String, val kind: String, val unit: String?, val min: String?, val max: String?, val required: Boolean)
+
+	@Serializable
+	data class RecordTypeDoc(
+		val id: String, val name: String, val builtinKey: String?, val iconKey: String, val fields: List<FieldDoc>, val sortOrder: Int,
+		val active: Boolean, val activatedAt: Long?, val createdAt: Long, val updatedAt: Long,
+	)
+
+	@Serializable
+	data class RecordDoc(val id: String, val typeId: String, val recordedAt: Long, val values: Map<String, String>, val note: String, val createdAt: Long, val updatedAt: Long)
+
+	@Serializable
+	data class MeasurementScheduleDoc(
+		val id: String, val typeId: String, val times: List<String>, val periodType: String, val periodN: Int?, val weekdayMask: Int?,
+		val takeDays: Int?, val pauseDays: Int?, val startDate: Long, val endDate: Long?, val remindersEnabled: Boolean, val note: String,
+		val createdAt: Long, val updatedAt: Long,
+	)
+
+	@Serializable
+	data class SymptomDoc(val day: Long, val key: String, val count: Int, val createdAt: Long, val updatedAt: Long)
+
+	@Serializable
+	data class LabPanelDoc(val id: String, val date: Long, val name: String, val laboratory: String, val note: String, val createdAt: Long, val updatedAt: Long)
+
+	@Serializable
+	data class LabValueDoc(
+		val id: String, val panelId: String, val parameterName: String, val value: String, val unit: String,
+		val refMin: String?, val refMax: String?, val createdAt: Long, val updatedAt: Long,
+	)
+
+	/** Всё содержимое профиля, из которого получаются документы. */
+	data class Snapshot(
+		val name: String,
+		val sex: Sex,
+		val settings: Settings,
+		val medications: List<Medication> = emptyList(),
+		val schedules: List<Schedule> = emptyList(),
+		val doseEvents: List<DoseEvent> = emptyList(),
+		val recordTypes: List<RecordType> = emptyList(),
+		val records: List<RecordEntry> = emptyList(),
+		val measurementSchedules: List<MeasurementSchedule> = emptyList(),
+		val symptoms: List<SymptomEntry> = emptyList(),
+		val labPanels: List<LabPanel> = emptyList(),
+		val labValues: List<LabValue> = emptyList(),
+	)
+
+	data class Settings(
+		val nightThreshold: LocalTime,
+		val visibleTabs: List<ProfileTab>,
+		val summaryPeriods: Map<String, Int>,
+		val favoriteSymptoms: List<String>,
+	)
+
+	/** Отметка за день как документ: id составной (день и ключ), чтобы один и тот же симптом не дублировался. */
+	fun symptomId(day: LocalDate, key: String): String = "${day.toEpochDay()}-$key"
+
+	fun toDocs(snapshot: Snapshot, zone: ZoneId = ZoneId.systemDefault()): List<SyncDoc> = buildList {
+		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name))))
+		val s = snapshot.settings
+		add(
+			SyncDoc(
+				SETTINGS, "profile",
+				json.encodeToString(
+					SettingsDoc.serializer(),
+					SettingsDoc(s.nightThreshold.toString(), s.visibleTabs.map { it.name }, s.summaryPeriods.toSortedMap(), s.favoriteSymptoms),
+				),
+			),
+		)
+		snapshot.medications.sortedBy { it.id }.forEach { add(SyncDoc(MEDICATIONS, it.id, json.encodeToString(MedicationDoc.serializer(), medicationDoc(it)))) }
+		snapshot.schedules.sortedBy { it.id }.forEach { add(SyncDoc(SCHEDULES, it.id, json.encodeToString(ScheduleDoc.serializer(), scheduleDoc(it)))) }
+		snapshot.doseEvents.sortedBy { it.id }.forEach { add(SyncDoc(DOSE_EVENTS, it.id, json.encodeToString(DoseEventDoc.serializer(), doseEventDoc(it, zone)))) }
+		snapshot.recordTypes.sortedBy { it.id }.forEach { add(SyncDoc(RECORD_TYPES, it.id, json.encodeToString(RecordTypeDoc.serializer(), recordTypeDoc(it)))) }
+		snapshot.records.sortedBy { it.id }.forEach {
+			add(SyncDoc(RECORDS, it.id, json.encodeToString(RecordDoc.serializer(), RecordDoc(it.id, it.typeId, it.recordedAt, it.values.toSortedMap(), it.note, it.createdAt, it.updatedAt))))
+		}
+		snapshot.measurementSchedules.sortedBy { it.id }.forEach {
+			add(SyncDoc(MEASUREMENT_SCHEDULES, it.id, json.encodeToString(MeasurementScheduleDoc.serializer(), measurementScheduleDoc(it))))
+		}
+		snapshot.symptoms.sortedBy { symptomId(it.day, it.key) }.forEach {
+			add(SyncDoc(SYMPTOMS, symptomId(it.day, it.key), json.encodeToString(SymptomDoc.serializer(), SymptomDoc(it.day.toEpochDay(), it.key, it.count, it.createdAt, it.updatedAt))))
+		}
+		snapshot.labPanels.sortedBy { it.id }.forEach {
+			add(SyncDoc(LAB_PANELS, it.id, json.encodeToString(LabPanelDoc.serializer(), LabPanelDoc(it.id, it.date.toEpochDay(), it.name, it.laboratory, it.note, it.createdAt, it.updatedAt))))
+		}
+		snapshot.labValues.sortedBy { it.id }.forEach {
+			add(
+				SyncDoc(
+					LAB_VALUES, it.id,
+					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt)),
+				),
+			)
+		}
+	}
+
+	private fun medicationDoc(m: Medication) = MedicationDoc(
+		m.id, m.name, m.form.name, m.strength, m.unit.name, m.note, m.stockAmount?.toPlainString(), m.stockUnit.name,
+		m.lowStockThreshold?.toPlainString(), m.lowStockNotify, m.expiryDate?.toEpochDay(), m.createdAt, m.updatedAt,
+	)
+
+	private fun scheduleDoc(s: Schedule) = ScheduleDoc(
+		s.id, s.medicationId, s.dosage.toPlainString(), s.dosageUnit.name, s.times.map { it.toString() }, s.periodType.name, s.periodN,
+		s.weekdayMask, s.takeDays, s.pauseDays, s.startDate.toEpochDay(), s.endDate?.toEpochDay(), s.remindersEnabled, s.timingNote.name, s.note,
+		s.rotation.map { day -> day.map { it.toString() } }, s.createdAt, s.updatedAt,
+	)
+
+	private fun doseEventDoc(e: DoseEvent, zone: ZoneId) = DoseEventDoc(
+		e.id, e.medicationId, e.scheduleId, e.plannedAt?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime().toString() },
+		e.takenAt, e.status.name, e.dosage?.toPlainString(), e.note, e.snoozedUntil, e.createdAt, e.updatedAt,
+	)
+
+	private fun recordTypeDoc(t: RecordType) = RecordTypeDoc(
+		t.id, t.name, t.builtinKey?.name, t.iconKey,
+		t.fields.map { FieldDoc(it.key, it.label, it.kind.name, it.unit, it.min?.toPlainString(), it.max?.toPlainString(), it.required) },
+		t.sortOrder, t.active, t.activatedAt, t.createdAt, t.updatedAt,
+	)
+
+	private fun measurementScheduleDoc(s: MeasurementSchedule) = MeasurementScheduleDoc(
+		s.id, s.typeId, s.times.map { it.toString() }, s.periodType.name, s.periodN, s.weekdayMask, s.takeDays, s.pauseDays,
+		s.startDate.toEpochDay(), s.endDate?.toEpochDay(), s.remindersEnabled, s.note, s.createdAt, s.updatedAt,
+	)
+
+	// ---- обратно: документ → сущность (повреждённые или неизвестные документы пропускаются)
+
+	fun meta(doc: SyncDoc): MetaDoc? = decode(doc) { json.decodeFromString(MetaDoc.serializer(), it) }
+
+	fun settings(doc: SyncDoc): Settings? = decode(doc) {
+		val d = json.decodeFromString(SettingsDoc.serializer(), it)
+		Settings(
+			nightThreshold = LocalTime.parse(d.nightThreshold),
+			visibleTabs = d.visibleTabs.mapNotNull { name -> enumOrNull<ProfileTab>(name) },
+			summaryPeriods = d.summaryPeriods,
+			favoriteSymptoms = d.favoriteSymptoms,
+		)
+	}
+
+	fun medication(doc: SyncDoc): Medication? = decode(doc) {
+		val d = json.decodeFromString(MedicationDoc.serializer(), it)
+		Medication(
+			id = d.id, name = d.name, form = enumOr(d.form, MedicationForm.OTHER), strength = d.strength, unit = enumOr(d.unit, DoseUnit.OTHER),
+			note = d.note, stockAmount = d.stockAmount?.let(::BigDecimal), stockUnit = enumOr(d.stockUnit, DoseUnit.OTHER),
+			lowStockThreshold = d.lowStockThreshold?.let(::BigDecimal), lowStockNotify = d.lowStockNotify,
+			expiryDate = d.expiryDate?.let(LocalDate::ofEpochDay), createdAt = d.createdAt, updatedAt = d.updatedAt,
+		)
+	}
+
+	fun schedule(doc: SyncDoc): Schedule? = decode(doc) {
+		val d = json.decodeFromString(ScheduleDoc.serializer(), it)
+		Schedule(
+			id = d.id, medicationId = d.medicationId, dosage = BigDecimal(d.dosage), dosageUnit = enumOr(d.dosageUnit, DoseUnit.OTHER),
+			times = d.times.map(LocalTime::parse), periodType = enumOr(d.periodType, PeriodType.DAILY), periodN = d.periodN,
+			weekdayMask = d.weekdayMask, takeDays = d.takeDays, pauseDays = d.pauseDays, startDate = LocalDate.ofEpochDay(d.startDate),
+			endDate = d.endDate?.let(LocalDate::ofEpochDay), remindersEnabled = d.remindersEnabled, timingNote = enumOr(d.timingNote, TimingNote.BY_TIME),
+			note = d.note, rotation = d.rotation.map { day -> day.map(LocalTime::parse) }, createdAt = d.createdAt, updatedAt = d.updatedAt,
+		)
+	}
+
+	fun doseEvent(doc: SyncDoc, zone: ZoneId = ZoneId.systemDefault()): DoseEvent? = decode(doc) {
+		val d = json.decodeFromString(DoseEventDoc.serializer(), it)
+		DoseEvent(
+			id = d.id, medicationId = d.medicationId, scheduleId = d.scheduleId,
+			plannedAt = d.plannedLocal?.let { local -> LocalDateTime.parse(local).atZone(zone).toInstant().toEpochMilli() },
+			takenAt = d.takenAt, status = enumOr(d.status, DoseStatus.TAKEN), dosage = d.dosage?.let(::BigDecimal), note = d.note,
+			snoozedUntil = d.snoozedUntil, createdAt = d.createdAt, updatedAt = d.updatedAt,
+		)
+	}
+
+	fun recordType(doc: SyncDoc): RecordType? = decode(doc) {
+		val d = json.decodeFromString(RecordTypeDoc.serializer(), it)
+		RecordType(
+			id = d.id, name = d.name, builtinKey = d.builtinKey?.let { key -> enumOrNull<BuiltinRecordType>(key) }, iconKey = d.iconKey,
+			fields = d.fields.map { f -> RecordField(f.key, f.label, enumOr(f.kind, FieldKind.TEXT), f.unit, f.min?.let(::BigDecimal), f.max?.let(::BigDecimal), f.required) },
+			sortOrder = d.sortOrder, active = d.active, activatedAt = d.activatedAt, createdAt = d.createdAt, updatedAt = d.updatedAt,
+		)
+	}
+
+	fun record(doc: SyncDoc): RecordEntry? = decode(doc) {
+		val d = json.decodeFromString(RecordDoc.serializer(), it)
+		RecordEntry(d.id, d.typeId, d.recordedAt, d.values, d.note, d.createdAt, d.updatedAt)
+	}
+
+	fun measurementSchedule(doc: SyncDoc): MeasurementSchedule? = decode(doc) {
+		val d = json.decodeFromString(MeasurementScheduleDoc.serializer(), it)
+		MeasurementSchedule(
+			id = d.id, typeId = d.typeId, times = d.times.map(LocalTime::parse), periodType = enumOr(d.periodType, PeriodType.DAILY), periodN = d.periodN,
+			weekdayMask = d.weekdayMask, takeDays = d.takeDays, pauseDays = d.pauseDays, startDate = LocalDate.ofEpochDay(d.startDate),
+			endDate = d.endDate?.let(LocalDate::ofEpochDay), remindersEnabled = d.remindersEnabled, note = d.note, createdAt = d.createdAt, updatedAt = d.updatedAt,
+		)
+	}
+
+	fun symptom(doc: SyncDoc): SymptomEntry? = decode(doc) {
+		val d = json.decodeFromString(SymptomDoc.serializer(), it)
+		SymptomEntry(id = doc.id, day = LocalDate.ofEpochDay(d.day), key = d.key, count = d.count, createdAt = d.createdAt, updatedAt = d.updatedAt)
+	}
+
+	fun labPanel(doc: SyncDoc): LabPanel? = decode(doc) {
+		val d = json.decodeFromString(LabPanelDoc.serializer(), it)
+		LabPanel(d.id, LocalDate.ofEpochDay(d.date), d.name, d.laboratory, d.note, d.createdAt, d.updatedAt)
+	}
+
+	fun labValue(doc: SyncDoc): LabValue? = decode(doc) {
+		val d = json.decodeFromString(LabValueDoc.serializer(), it)
+		LabValue(d.id, d.panelId, d.parameterName, BigDecimal(d.value), d.unit, d.refMin?.let(::BigDecimal), d.refMax?.let(::BigDecimal), d.createdAt, d.updatedAt)
+	}
+
+	/** Ключ и день отметки из id документа `symptoms` (`<день>-<ключ>`); `null`, если id другой формы. */
+	fun symptomKey(id: String): Pair<LocalDate, String>? {
+		val day = id.substringBefore('-').toLongOrNull() ?: return null
+		return LocalDate.ofEpochDay(day) to id.substringAfter('-')
+	}
+
+	private inline fun <T> decode(doc: SyncDoc, block: (String) -> T): T? = try { block(doc.data) } catch (e: Exception) { null }
+
+	private inline fun <reified E : Enum<E>> enumOrNull(name: String): E? = enumValues<E>().firstOrNull { it.name == name }
+
+	private inline fun <reified E : Enum<E>> enumOr(name: String, default: E): E = enumOrNull<E>(name) ?: default
+}

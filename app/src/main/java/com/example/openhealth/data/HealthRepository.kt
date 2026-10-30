@@ -106,6 +106,12 @@ interface HealthRepository {
 	suspend fun saveLabValue(value: LabValue)
 	suspend fun deleteLabValue(id: String)
 
+	/** Все приёмы и отметки (без диапазона): для синхронизации с сервером. */
+	suspend fun allDoseEvents(): List<DoseEvent>
+
+	/** Момент последнего изменения данных профиля (epoch millis, 0 — данных нет): сигнал для синхронизации. */
+	fun observeLastChange(): Flow<Long>
+
 	/** Число принятых приёмов по каждому графику (id графика → число) — прогресс текущего курса. */
 	fun observeTakenCounts(): Flow<Map<String, Int>>
 

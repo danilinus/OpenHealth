@@ -24,4 +24,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "OpenHealth"
 include(":app")
- 
+include(":server")

@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
 	<cloud-backup>
-		<!-- Минимальные правила: по умолчанию копируется всё. -->
+		<!-- Токен сервера синхронизации не уходит в облачную копию Android -->
+		<exclude domain="file" path="sync/" />
 	</cloud-backup>
 	<device-transfer>
+		<exclude domain="file" path="sync/" />
 	</device-transfer>
 </data-extraction-rules>

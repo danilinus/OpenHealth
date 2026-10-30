@@ -193,6 +193,10 @@ class LocalHealthRepository(
 	/** Ключ слота — локальное время (см. [DoseEventEntity.plannedLocal]): не меняется вместе с часовым поясом. */
 	private fun localKey(local: LocalDateTime): Long = local.toInstant(ZoneOffset.UTC).toEpochMilli()
 
+	override suspend fun allDoseEvents(): List<DoseEvent> = dao.allDoseEvents().map { it.toDomain(zone) }
+
+	override fun observeLastChange(): Flow<Long> = dao.observeLastChange().map { it ?: 0L }
+
 	override fun observeTakenCounts(): Flow<Map<String, Int>> = dao.observeTakenCounts().map { rows -> rows.associate { it.scheduleId to it.n } }
 
 	override fun observeMeasurementSchedules(typeId: String?): Flow<List<MeasurementSchedule>> =

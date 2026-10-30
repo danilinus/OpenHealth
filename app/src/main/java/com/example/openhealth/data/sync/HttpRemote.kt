@@ -1,0 +1,75 @@
+package com.example.openhealth.data.sync
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Сервер по HTTP(S): `Authorization: Bearer <токен>`, JSON. Без внешних библиотек — только `HttpURLConnection`. */
+class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
+	private val base = normalizeUrl(baseUrl)
+	private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+	private suspend fun call(method: String, path: String, body: String? = null): String = withContext(Dispatchers.IO) {
+		val connection = try {
+			(URL("$base/api/v1$path").openConnection() as HttpURLConnection).apply {
+				requestMethod = method
+				connectTimeout = 15_000
+				readTimeout = 30_000
+				setRequestProperty("Authorization", "Bearer $token")
+				setRequestProperty("Accept", "application/json")
+				if (body != null) {
+					doOutput = true
+					setRequestProperty("Content-Type", "application/json; charset=utf-8")
+					outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+				}
+			}
+		} catch (e: IOException) {
+			throw SyncException("Нет связи с сервером: ${e.message}", e)
+		} catch (e: IllegalArgumentException) {
+			throw SyncException("Неверный адрес сервера", e)
+		}
+		try {
+			val code = connection.responseCode
+			when {
+				code == 401 -> throw SyncException("Сервер не принял токен")
+				code == 404 -> throw SyncException("Профиля нет на сервере")
+				code !in 200..299 -> throw SyncException("Сервер ответил ошибкой $code")
+			}
+			if (code == 204) "" else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+		} catch (e: IOException) {
+			throw SyncException("Нет связи с сервером: ${e.message}", e)
+		} finally {
+			connection.disconnect()
+		}
+	}
+
+	/** Проверяет адрес и токен. */
+	suspend fun ping() {
+		call("GET", "/ping")
+	}
+
+	suspend fun profiles(): List<RemoteProfile> = json.decodeFromString(ListSerializer(RemoteProfile.serializer()), call("GET", "/profiles"))
+
+	override suspend fun putProfile(profileId: String, name: String, sex: String?) {
+		call("PUT", "/profiles/$profileId", json.encodeToString(RemoteProfile.serializer(), RemoteProfile(profileId, name, sex)))
+	}
+
+	override suspend fun sync(profileId: String, request: SyncRequest): SyncResponse =
+		try {
+			json.decodeFromString(SyncResponse.serializer(), call("POST", "/profiles/$profileId/sync", json.encodeToString(SyncRequest.serializer(), request)))
+		} catch (e: kotlinx.serialization.SerializationException) {
+			throw SyncException("Непонятный ответ сервера", e)
+		}
+
+	companion object {
+		/** Адрес без пробелов и конечного «/»; без схемы считается https. */
+		fun normalizeUrl(text: String): String {
+			val t = text.trim().trimEnd('/')
+			return if ("://" in t) t else "https://$t"
+		}
+	}
+}

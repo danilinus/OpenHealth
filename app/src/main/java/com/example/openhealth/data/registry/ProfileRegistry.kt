@@ -146,6 +146,22 @@ class ProfileRegistry(private val context: Context) {
 		return id
 	}
 
+	/**
+	 * Создаёт профиль с заданным [id] (профиль, который уже есть на сервере) без стандартных видов записей: все данные
+	 * приходят с сервера. Если профиль уже есть — ничего не меняется.
+	 */
+	suspend fun createAs(id: String, name: String, sex: Sex): String {
+		if (dao.observe(id).first() != null) return id
+		val now = System.currentTimeMillis()
+		dao.upsert(
+			ProfileEntity(
+				id = id, name = name.trim(), storageMode = StorageMode.LOCAL, serverUrl = null, createdAt = now, updatedAt = now,
+				deleted = false, avatarPath = null, lastOpenedAt = null, sex = sex,
+			),
+		)
+		return id
+	}
+
 	suspend fun rename(id: String, name: String) {
 		val current = dao.observe(id).first() ?: return
 		dao.upsert(current.copy(name = name.trim(), updatedAt = System.currentTimeMillis()))

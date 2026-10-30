@@ -100,6 +100,20 @@ interface HealthDao {
 	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND scheduleId = :scheduleId AND plannedLocal = :plannedLocal LIMIT 1")
 	suspend fun doseFor(scheduleId: String, plannedLocal: Long): DoseEventEntity?
 
+	/** Все приёмы и отметки без диапазона: для синхронизации. */
+	@Query("SELECT * FROM dose_events WHERE deleted = 0")
+	suspend fun allDoseEvents(): List<DoseEventEntity>
+
+	/** Момент последнего изменения любых данных профиля (в том числе удалений): по нему запускается синхронизация. */
+	@Query(
+		"SELECT MAX(t) FROM (SELECT MAX(updatedAt) AS t FROM medications UNION ALL SELECT MAX(updatedAt) FROM schedules " +
+			"UNION ALL SELECT MAX(updatedAt) FROM dose_events UNION ALL SELECT MAX(updatedAt) FROM record_types " +
+			"UNION ALL SELECT MAX(updatedAt) FROM record_entries UNION ALL SELECT MAX(updatedAt) FROM measurement_schedules " +
+			"UNION ALL SELECT MAX(updatedAt) FROM symptom_entries UNION ALL SELECT MAX(updatedAt) FROM lab_panels " +
+			"UNION ALL SELECT MAX(updatedAt) FROM lab_values)",
+	)
+	fun observeLastChange(): Flow<Long?>
+
 	/** Сколько приёмов принято по каждому графику за всё время его действия (текущий курс). */
 	@Query("SELECT scheduleId, COUNT(*) AS n FROM dose_events WHERE deleted = 0 AND status = 'TAKEN' AND scheduleId IS NOT NULL GROUP BY scheduleId")
 	fun observeTakenCounts(): Flow<List<TakenCountRow>>

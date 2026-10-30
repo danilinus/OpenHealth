@@ -1,0 +1,76 @@
+package com.example.openhealth.data.sync
+
+import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.DoseUnit
+import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.MedicationForm
+import com.example.openhealth.domain.PeriodType
+import com.example.openhealth.domain.ProfileTab
+import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.domain.SymptomEntry
+import java.math.BigDecimal
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+
+class SyncCodecTest {
+	private val moscow = ZoneId.of("Europe/Moscow")
+	private val berlin = ZoneId.of("Europe/Berlin")
+	private val settings = SyncCodec.Settings(LocalTime.of(5, 0), listOf(ProfileTab.TODAY, ProfileTab.SUMMARY), mapOf("m1" to 30), listOf("headache"))
+
+	@Test
+	fun medicationAndRotationScheduleSurviveARoundTrip() {
+		val medication = Medication(
+			id = "m1", name = "Тест-А", form = MedicationForm.SHAMPOO, unit = DoseUnit.APPLICATION, stockAmount = BigDecimal("12.50"),
+			stockUnit = DoseUnit.APPLICATION, lowStockThreshold = BigDecimal("2"), lowStockNotify = true, expiryDate = LocalDate.of(2027, 1, 31),
+			createdAt = 5, updatedAt = 6,
+		)
+		val morning = LocalTime.of(9, 0)
+		val evening = LocalTime.of(21, 0)
+		val schedule = Schedule(
+			id = "s1", medicationId = "m1", dosage = BigDecimal("0.5"), times = listOf(morning, evening), periodType = PeriodType.ROTATION,
+			startDate = LocalDate.of(2026, 3, 1), rotation = listOf(listOf(morning), listOf(morning, evening)), createdAt = 1, updatedAt = 2,
+		)
+		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, medications = listOf(medication), schedules = listOf(schedule)))
+		assertEquals(medication, SyncCodec.medication(docs.first { it.type == SyncCodec.MEDICATIONS }))
+		assertEquals(schedule, SyncCodec.schedule(docs.first { it.type == SyncCodec.SCHEDULES }))
+		assertEquals(SyncCodec.MetaDoc("Тест", "FEMALE"), SyncCodec.meta(docs.first { it.type == SyncCodec.META }))
+		assertEquals(settings, SyncCodec.settings(docs.first { it.type == SyncCodec.SETTINGS }))
+	}
+
+	@Test
+	fun doseSlotKeepsItsLocalTimeInAnotherZone() {
+		val planned = LocalDateTime.of(2026, 3, 10, 21, 0).atZone(moscow).toInstant().toEpochMilli()
+		val event = DoseEvent(id = "d1", medicationId = "m1", scheduleId = "s1", plannedAt = planned, takenAt = 7, status = DoseStatus.TAKEN, dosage = BigDecimal.ONE)
+		val doc = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.UNSPECIFIED, settings, doseEvents = listOf(event)), moscow).first { it.type == SyncCodec.DOSE_EVENTS }
+		// на устройстве в другом поясе слот остаётся 21:00 по местному времени
+		val read = SyncCodec.doseEvent(doc, berlin)!!
+		assertEquals(LocalDateTime.of(2026, 3, 10, 21, 0).atZone(berlin).toInstant().toEpochMilli(), read.plannedAt)
+	}
+
+	@Test
+	fun symptomIdsAreStableAndParseable() {
+		val day = LocalDate.of(2026, 5, 1)
+		val id = SyncCodec.symptomId(day, "flow_light")
+		assertEquals(day to "flow_light", SyncCodec.symptomKey(id))
+		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, symptoms = listOf(SymptomEntry("x", day, "coffee", count = 3))))
+		val entry = SyncCodec.symptom(docs.first { it.type == SyncCodec.SYMPTOMS })
+		assertNotNull(entry)
+		assertEquals(3, entry.count)
+	}
+
+	@Test
+	fun documentsAreDeterministic() {
+		val a = Medication(id = "a", name = "А")
+		val b = Medication(id = "b", name = "Б")
+		val first = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.MALE, settings, medications = listOf(a, b)))
+		val second = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.MALE, settings, medications = listOf(b, a)))
+		assertEquals(first, second)
+	}
+}

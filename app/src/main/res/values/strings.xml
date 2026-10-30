@@ -648,4 +648,18 @@
 	<string name="course_taken_description">Принято за курс</string>
 	<string name="mark_add_short">Добавить</string>
 	<string name="marks_empty_hint">Пока ничего не отмечено</string>
+	<string name="server_title">Сервер</string>
+	<string name="server_url">Адрес сервера</string>
+	<string name="server_token">Токен</string>
+	<string name="server_connect">Подключить и синхронизировать</string>
+	<string name="server_disconnect">Отключить</string>
+	<string name="server_sync_now">Обновить</string>
+	<string name="server_linked">с сервером</string>
+	<string name="server_status_ok">синхронизировано в %1$s</string>
+	<string name="server_status_never">ещё не синхронизировано</string>
+	<string name="server_status_running">идёт обмен…</string>
+	<string name="server_http_warning">Адрес без https: токен и данные пойдут по сети без шифрования.</string>
+	<string name="server_attach">Добавить с сервера</string>
+	<string name="server_attach_find">Найти профили</string>
+	<string name="server_attach_none">На сервере нет других профилей</string>
 </resources>

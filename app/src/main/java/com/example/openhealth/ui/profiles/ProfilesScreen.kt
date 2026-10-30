@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -86,6 +88,10 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 	var creating by remember { mutableStateOf(false) }
 	var renaming by remember { mutableStateOf<Profile?>(null) }
 	var deleting by remember { mutableStateOf<Profile?>(null) }
+	var serverFor by remember { mutableStateOf<Profile?>(null) }
+	var attaching by remember { mutableStateOf(false) }
+	val app = LocalContext.current.app
+	val linked by app.sync.configs.collectAsState()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	Scaffold(
@@ -94,7 +100,10 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 			LargeFlexibleTopAppBar(
 				title = { Text(stringResource(R.string.app_name)) },
 				subtitle = { Text(stringResource(R.string.profiles_subtitle)) },
-				actions = { TooltipIconButton(stringResource(R.string.settings), Icons.Default.Settings, onSettings) },
+				actions = {
+					TooltipIconButton(stringResource(R.string.server_attach), Icons.Default.CloudDownload, { attaching = true })
+					TooltipIconButton(stringResource(R.string.settings), Icons.Default.Settings, onSettings)
+				},
 				scrollBehavior = scrollBehavior,
 			)
 		},
@@ -136,6 +145,8 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 								onOpen = { onOpen(profile.id) },
 								onRename = { renaming = profile },
 								onDelete = { deleting = profile },
+								onServer = { serverFor = profile },
+								linked = profile.id in linked,
 								modifier = Modifier.animateItem(),
 							)
 						}
@@ -163,12 +174,16 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 			onDismiss = { renaming = null },
 		)
 	}
+	serverFor?.let { profile -> ServerSheet(profile = profile, onDismiss = { serverFor = null }) }
+	if (attaching) {
+		AttachSheet(existingIds = profiles.map { it.id }.toSet(), onDismiss = { attaching = false }, onAttached = { id -> attaching = false; onOpen(id) })
+	}
 	deleting?.let { profile ->
 		ConfirmDialog(
 			title = stringResource(R.string.delete_profile_title, profile.name),
 			text = stringResource(R.string.delete_profile_text),
 			confirmLabel = stringResource(R.string.delete),
-			onConfirm = { vm.delete(profile.id); deleting = null },
+			onConfirm = { app.sync.unlink(profile.id); vm.delete(profile.id); deleting = null },
 			onDismiss = { deleting = null },
 		)
 	}
@@ -182,6 +197,8 @@ private fun ProfileRow(
 	onOpen: () -> Unit,
 	onRename: () -> Unit,
 	onDelete: () -> Unit,
+	onServer: () -> Unit,
+	linked: Boolean,
 	modifier: Modifier,
 ) {
 	val haptics = rememberHaptics()
@@ -196,12 +213,16 @@ private fun ProfileRow(
 		leadingContent = { ProfileAvatar(profile.name, profile.avatarPath, 48.dp) },
 		supportingContent = {
 				val opened = profile.lastOpenedAt?.let { formatDate(it.toLocalDateTime().toLocalDate()) }
-				Text(if (opened != null) stringResource(R.string.profile_opened, opened) else stringResource(R.string.storage_local))
+				val base = if (opened != null) stringResource(R.string.profile_opened, opened) else stringResource(R.string.storage_local)
+				Text(if (linked) base + " · " + stringResource(R.string.server_linked) else base)
 			},
 		trailingContent = {
 			RowActions(
 				groups = listOf(
-					listOf(MenuAction(stringResource(R.string.rename), Icons.Default.Edit, onClick = onRename)),
+					listOf(
+						MenuAction(stringResource(R.string.rename), Icons.Default.Edit, onClick = onRename),
+						MenuAction(stringResource(R.string.server_title), Icons.Default.Cloud, onClick = onServer),
+					),
 					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
 				),
 				open = menu,
