@@ -47,11 +47,13 @@ internal class ReminderNotifications(private val context: Context) {
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication, profile))
+			.setLargeIcon(NotificationIcons.medication(context, medication))
 			.setContentTitle(medication.name)
 			.setContentText(context.getString(R.string.notify_dose_text, dosage))
 			// Профиль — рядом с названием приложения в шапке уведомления (когда профилей несколько)
 			.setSubText(profile?.name)
+			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
+			.setColor(accent(profile))
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			// Постоянное: не смахивается, пока приём не отмечен или не пропущен автоматически (см. cancelDose)
@@ -75,10 +77,12 @@ internal class ReminderNotifications(private val context: Context) {
 		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id)
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.record(context, type, profile))
+			.setLargeIcon(NotificationIcons.record(context, type))
 			.setContentTitle(type.name)
 			.setContentText(context.getString(R.string.notify_record_text))
 			.setSubText(profile?.name)
+			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
+			.setColor(accent(profile))
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			// Как у приёма: не уходит, пока запись не внесена; смахнули — вернётся (повтор)
 			.setOngoing(true)
@@ -110,8 +114,9 @@ internal class ReminderNotifications(private val context: Context) {
 			.setContentTitle(context.getString(R.string.notify_group_title, items.size))
 			.setContentText(items.joinToString(", ") { it.first.name })
 			.setSubText(profile?.name)
+			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
+			.setColor(accent(profile))
 			.setStyle(style)
-			.setLargeIcon(profile?.let { NotificationIcons.profile(context, it) })
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			.setOngoing(true)
@@ -147,15 +152,24 @@ internal class ReminderNotifications(private val context: Context) {
 		).joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_STOCK)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication, profile))
+			.setLargeIcon(NotificationIcons.medication(context, medication))
 			.setContentTitle(medication.name)
 			.setContentText(context.getString(R.string.notify_low_stock_text, stock))
 			.setSubText(profile?.name)
+			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
+			.setColor(accent(profile))
 			.setCategory(NotificationCompat.CATEGORY_STATUS)
 			.setAutoCancel(true)
 			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "low|$profileId|${medication.id}"))
 			.build()
 		post("low|$profileId|${medication.id}".hashCode(), notification)
+	}
+
+	/** Цвет профиля для шапки уведомления: оттенок берётся от идентификатора профиля, одинаковый на всех устройствах. */
+	private fun accent(profile: Profile?): Int {
+		if (profile == null) return Notification.COLOR_DEFAULT
+		val hue = ((profile.id.hashCode() % 360) + 360) % 360
+		return android.graphics.Color.HSVToColor(floatArrayOf(hue.toFloat(), 0.55f, 0.85f))
 	}
 
 	/** Без разрешения на уведомления (Android 13+ или выключено в системе) ничего не показываем. */
