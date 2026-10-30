@@ -87,6 +87,7 @@ import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.domain.Cycle
 import com.example.openhealth.domain.MeasurementSchedule
+import com.example.openhealth.domain.MeasurementSlot
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.Symptoms
 import com.example.openhealth.ui.summary.CalendarTarget
@@ -137,7 +138,7 @@ private sealed interface Sheet {
 	data class MedicationEdit(val medication: Medication?) : Sheet
 	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
 	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
-	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null) : Sheet
+	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null, val slot: MeasurementSlot? = null) : Sheet
 	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null) : Sheet
 	/** Выбор измерения для добавления: шаблон или своё. */
 	data object MeasurementPicker : Sheet
@@ -279,7 +280,13 @@ private fun ProfileScreenContent(
 			DeepLink.Target.RECORD -> {
 				if (typesOrNull == null) return@LaunchedEffect
 				val type = typesOrNull?.firstOrNull { it.id == link.typeId }
-				sheet = if (type != null && type.active) Sheet.RecordEdit(type, null) else Sheet.RecordTypeList
+				// Напоминание об измерении открывает само плановое измерение, а не пустую запись
+					val slot = if (link.scheduleId != null && link.atMillis != null) {
+						MeasurementSlot(link.scheduleId, link.typeId.orEmpty(), link.atMillis.toLocalDateTime(), done = false)
+					} else {
+						null
+					}
+					sheet = if (type != null && type.active) Sheet.RecordEdit(type, null, slot = slot) else Sheet.RecordTypeList
 			}
 		}
 		onDeepLinkHandled()
@@ -429,7 +436,7 @@ private fun ProfileScreenContent(
 							measurementSlots = measurementSlots,
 							onOpenMeasurement = { slot ->
 								// За прошлый день запись вносится на время измерения, за сегодня — на текущее
-								sheet = Sheet.RecordEdit(typesById[slot.typeId], null, slot.moment.takeIf { selectedDay != today })
+								sheet = Sheet.RecordEdit(typesById[slot.typeId], null, slot.moment.takeIf { selectedDay != today }, slot)
 							},
 							symptoms = daySymptoms.orEmpty(),
 							onOpenMark = { sheet = Sheet.Symptoms(it) },
@@ -509,6 +516,32 @@ private fun ProfileScreenContent(
 		)
 	}
 
+	/** Окно приёма: одно лекарство или несколько (объединённая карточка, уведомление) — то же окно, что у измерений. */
+	@Composable
+	fun DoseIntake(doses: List<PlannedDose>, onReset: (() -> Unit)?) {
+		IntakeSheet(
+			doses = doses,
+			measurements = emptyList(),
+			snoozeMinutes = appSettings.snoozeMinutes,
+			onDismiss = { sheet = null },
+			onConfirm = { outcome ->
+				outcome.doses.forEach { (dose, amount) -> vm.takeDose(dose, outcome.takenAt, amount, outcome.note ?: dose.event?.note.orEmpty()) }
+				sheet = null
+			},
+			onSkip = { list, _, note -> list.forEach { vm.skipDose(it, note ?: it.event?.note.orEmpty()) }; sheet = null },
+			// Отложить — те же будильники, что и в уведомлении; отметку не создаёт
+			onSnooze = { list, _, minutes ->
+				list.forEach { dose -> scope.launch { context.app.reminders.snooze(ReminderAlarm(profileId, dose.schedule.id, dose.plannedAt), minutes) } }
+				sheet = null
+			},
+			onSnoozeAt = { list, _, atMillis ->
+				list.forEach { dose -> scope.launch { context.app.reminders.snoozeUntil(ReminderAlarm(profileId, dose.schedule.id, dose.plannedAt), atMillis) } }
+				sheet = null
+			},
+			onReset = onReset,
+		)
+	}
+
 	when (val open = sheet) {
 		null -> Unit
 		is Sheet.MedicationEdit -> MedicationSheet(
@@ -527,16 +560,38 @@ private fun ProfileScreenContent(
 			onDismiss = { sheet = null },
 			onSave = { vm.saveSchedule(it); sheet = null },
 		)
-		is Sheet.RecordEdit -> RecordSheet(
+		is Sheet.RecordEdit -> {
 			// Правка уже сохранённой записи: виды и выключенные, иначе — только активные
-			types = if (open.entry != null) types else activeTypes,
-			initialType = open.type,
-			existing = open.entry,
-			initialAt = open.at,
-			onDismiss = { sheet = null },
-			onSave = { vm.saveRecord(it); sheet = null },
-			onManageTypes = { sheet = Sheet.RecordTypeList },
-		)
+			val choices = if (open.entry != null) types else activeTypes
+			val type = open.type ?: choices.firstOrNull()
+			if (type != null) {
+				IntakeSheet(
+					doses = emptyList(),
+					measurements = listOf(MeasurementItem(type, open.slot, open.entry)),
+					snoozeMinutes = appSettings.snoozeMinutes,
+					onDismiss = { sheet = null },
+					onConfirm = { outcome ->
+						// Запись по пропущенному измерению снимает пропуск: иначе она не закрыла бы своё измерение
+						open.slot?.takeIf { it.skipped }?.let { vm.unskipMeasurement(it) }
+						vm.saveRecords(outcome.records)
+						sheet = null
+					},
+					onSkip = { _, slots, _ -> vm.skipMeasurements(slots); sheet = null },
+					onSnooze = { _, slots, minutes ->
+						slots.forEach { slot -> scope.launch { context.app.reminders.snoozeRecord(recordAlarm(profileId, slot), minutes) } }
+						sheet = null
+					},
+					onSnoozeAt = { _, slots, atMillis ->
+						slots.forEach { slot -> scope.launch { context.app.reminders.snoozeRecordUntil(recordAlarm(profileId, slot), atMillis) } }
+						sheet = null
+					},
+					initialAt = open.at,
+					// Вид выбирается только у новой записи вне графика; у планового измерения и правки он задан
+					typeChoices = if (open.entry == null && open.slot == null) activeTypes else null,
+					onManageTypes = { sheet = Sheet.RecordTypeList },
+				)
+			}
+		}
 		is Sheet.DoseEdit -> DoseSheet(
 			existing = open.event,
 			initialAt = open.at,
@@ -617,38 +672,9 @@ private fun ProfileScreenContent(
 			onDismiss = { sheet = Sheet.RecordTypeList },
 			onSave = { vm.saveRecordType(it); sheet = Sheet.RecordTypeList },
 		)
-		is Sheet.DoseGroup -> DoseGroupSheet(
-			doses = open.doses,
-			day = selectedDay ?: LocalDate.now(),
-			onDismiss = { sheet = null },
-			onTake = { doses, takenAt ->
-				doses.forEach { vm.takeDose(it, takenAt, it.event?.dosage ?: it.schedule.dosage, it.event?.note.orEmpty()) }
-				sheet = null
-			},
-			onSkip = { doses -> doses.forEach { vm.skipDose(it, it.event?.note.orEmpty()) }; sheet = null },
-			// Перенос — те же будильники, что у «Отложить» в уведомлении; отметку не создаёт
-			onSnooze = { doses, minutes ->
-				doses.forEach { dose -> scope.launch { context.app.reminders.snooze(ReminderAlarm(profileId, dose.schedule.id, dose.plannedAt), minutes) } }
-				sheet = null
-			},
-		)
-		is Sheet.DoseDetail -> DoseDetailSheet(
-			dose = open.dose,
-			snoozeMinutes = appSettings.snoozeMinutes,
-			onDismiss = { sheet = null },
-			onTake = { dosage, note, takenAt -> vm.takeDose(open.dose, takenAt, dosage, note); sheet = null },
-			onSkip = { note -> vm.skipDose(open.dose, note); sheet = null },
-			// Отложить — тот же будильник, что и в уведомлении; отметку не создаёт
-			onSnooze = { minutes ->
-				val alarm = ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)
-				scope.launch { context.app.reminders.snooze(alarm, minutes) }
-				sheet = null
-			},
-			onSnoozeAt = { atMillis ->
-				val alarm = ReminderAlarm(profileId, open.dose.schedule.id, open.dose.plannedAt)
-				scope.launch { context.app.reminders.snoozeUntil(alarm, atMillis) }
-				sheet = null
-			},
+		is Sheet.DoseGroup -> DoseIntake(open.doses, onReset = null)
+		is Sheet.DoseDetail -> DoseIntake(
+			listOf(open.dose),
 			onReset = if (open.dose.event == null) null else ({ vm.setDoseStatus(open.dose, null); sheet = null }),
 		)
 		Sheet.TabsEdit -> ProfileTabsSheet(
@@ -779,3 +805,7 @@ fun ProfileTab.toSection(): ProfileSection = when (this) {
 	ProfileTab.LABS -> ProfileSection.LABS
 	ProfileTab.SUMMARY -> ProfileSection.SUMMARY
 }
+
+/** Напоминание планового измерения: график и плановый момент. */
+private fun recordAlarm(profileId: String, slot: MeasurementSlot): ReminderAlarm =
+	ReminderAlarm(profileId, slot.scheduleId, slot.moment.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())

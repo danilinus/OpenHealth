@@ -599,9 +599,10 @@ private fun MeasurementRow(
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val due = !slot.done && !slot.moment.isAfter(now)
+	val due = !slot.closed && !slot.moment.isAfter(now)
 	val state = when {
 		slot.done -> stringResource(R.string.measurement_done)
+		slot.skipped -> stringResource(R.string.measurement_skipped)
 		due -> stringResource(R.string.measurement_due)
 		else -> null
 	}
@@ -614,11 +615,12 @@ private fun MeasurementRow(
 		supportingContent = {
 			Column {
 				Text(formatTime(slot.moment.toLocalTime()), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-				if (state != null) Text(state, style = MaterialTheme.typography.labelLarge, color = if (slot.done) SuccessGreen else colors.error)
+				if (state != null) Text(state, style = MaterialTheme.typography.labelLarge, color = if (slot.done) SuccessGreen else if (slot.skipped) colors.onSurfaceVariant else colors.error)
 			}
 		},
 		trailingContent = {
 			if (slot.done) Icon(Icons.Default.Check, contentDescription = null, tint = SuccessGreen)
+				else if (slot.skipped) Icon(Icons.Default.Close, contentDescription = null, tint = colors.onSurfaceVariant)
 			else if (canMark) Icon(Icons.Default.Add, contentDescription = stringResource(R.string.fab_add_record), tint = colors.primary)
 		},
 	) {

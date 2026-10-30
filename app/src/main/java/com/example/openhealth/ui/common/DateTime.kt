@@ -69,23 +69,21 @@ fun PickerRow(label: String, value: String, onClick: () -> Unit, modifier: Modif
 fun DateField(label: String, value: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
 	var open by remember { mutableStateOf(false) }
 	PickerRow(label, formatDate(value), onClick = { open = true }, modifier = modifier)
-	if (open) {
-		val state = rememberDatePickerState(initialSelectedDateMillis = value.toPickerMillis())
-		DatePickerDialog(
-			onDismissRequest = { open = false },
-			confirmButton = {
-				TextButton(
-					shapes = ButtonDefaults.shapes(),
-					onClick = {
-						state.selectedDateMillis?.let { onChange(it.toPickerDate()) }
-						open = false
-					},
-				) { Text(stringResource(R.string.ok)) }
-			},
-			dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = { open = false }) { Text(stringResource(R.string.cancel)) } },
-		) {
-			DatePicker(state)
-		}
+	if (open) DayDialog(value, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
+}
+
+/** Выбор дня в диалоге с календарём. */
+@Composable
+fun DayDialog(initial: LocalDate, onConfirm: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+	val state = rememberDatePickerState(initialSelectedDateMillis = initial.toPickerMillis())
+	DatePickerDialog(
+		onDismissRequest = onDismiss,
+		confirmButton = {
+			TextButton(shapes = ButtonDefaults.shapes(), onClick = { state.selectedDateMillis?.let { onConfirm(it.toPickerDate()) } ?: onDismiss() }) { Text(stringResource(R.string.ok)) }
+		},
+		dismissButton = { TextButton(shapes = ButtonDefaults.shapes(), onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+	) {
+		DatePicker(state)
 	}
 }
 

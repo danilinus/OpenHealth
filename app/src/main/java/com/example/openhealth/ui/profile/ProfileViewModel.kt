@@ -137,15 +137,39 @@ class ProfileViewModel(
 	/** Принято приёмов по каждому графику: прогресс курса на «Лечении». */
 	val takenCounts: StateFlow<Map<String, Int>> = repo.observeTakenCounts().stateIn(viewModelScope, started, emptyMap())
 
+	/** Пропущенные плановые измерения (ключи [MeasurementPlan.slotKey]). */
+	private val skippedMeasurements: StateFlow<Set<String>> = repo.observeSkippedMeasurements().stateIn(viewModelScope, started, emptySet())
+
 	/** Плановые измерения выбранного дня: измерение закрыто, когда по виду есть запись (записи считаются по порядку). */
-	val measurementSlots: StateFlow<List<MeasurementSlot>?> = combine(measurementSchedules, activeRecordTypes, dayRecords, selectedDay) { schedules, types, records, day ->
+	val measurementSlots: StateFlow<List<MeasurementSlot>?> = combine(measurementSchedules, activeRecordTypes, dayRecords, selectedDay, skippedMeasurements) { schedules, types, records, day, skipped ->
 		if (schedules == null || types == null || records == null || day == null) {
 			null
 		} else {
 			val active = types.map { it.id }.toSet()
-			MeasurementPlan.slots(day, schedules.filter { it.typeId in active }, records.groupingBy { it.typeId }.eachCount())
+			MeasurementPlan.slots(day, schedules.filter { it.typeId in active }, records.groupingBy { it.typeId }.eachCount(), skipped)
 		}
 	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
+
+	/** «Пропустить» плановые измерения: они закрываются без записи, напоминания о них снимаются. */
+	fun skipMeasurements(slots: List<MeasurementSlot>) = viewModelScope.launch {
+		val keys = slots.map { MeasurementPlan.slotKey(it.scheduleId, it.moment) }
+		repo.saveSkippedMeasurements(MeasurementPlan.prune(repo.observeSkippedMeasurements().first() + keys, LocalDate.now(zone)))
+		onSchedulesChanged()
+	}
+
+	/** Снимает пропуск измерения: оно снова ждёт записи. */
+	fun unskipMeasurement(slot: MeasurementSlot) = viewModelScope.launch {
+		repo.saveSkippedMeasurements(repo.observeSkippedMeasurements().first() - MeasurementPlan.slotKey(slot.scheduleId, slot.moment))
+		onSchedulesChanged()
+	}
+
+	/** Сохраняет сразу несколько записей (окно нескольких измерений). */
+	fun saveRecords(records: List<RecordEntry>) = viewModelScope.launch {
+		val now = now()
+		records.forEach { repo.saveRecord(it.copy(createdAt = created(it.createdAt, now), updatedAt = now)) }
+		onSchedulesChanged()
+	}
+
 
 	/** Симптомы выбранного дня. */
 	@OptIn(ExperimentalCoroutinesApi::class)
