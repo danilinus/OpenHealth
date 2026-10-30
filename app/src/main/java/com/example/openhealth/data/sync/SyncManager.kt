@@ -160,6 +160,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					visibleTabs = repo.observeVisibleTabs().first(),
 					summaryPeriods = repo.observeSummaryPeriods().first(),
 					favoriteSymptoms = repo.observeFavoriteSymptoms().first(),
+					skippedMeasurements = repo.observeSkippedMeasurements().first().toList(),
 				),
 				medications = repo.observeMedications().first(),
 				schedules = repo.observeSchedules().first(),
@@ -187,6 +188,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						if (settings.visibleTabs.isNotEmpty()) repo.saveVisibleTabs(ProfileTabs.validate(settings.visibleTabs))
 						settings.summaryPeriods.forEach { (itemId, days) -> repo.saveSummaryPeriod(itemId, days) }
 						repo.saveFavoriteSymptoms(settings.favoriteSymptoms)
+						repo.saveSkippedMeasurements(settings.skippedMeasurements.toSet())
 					}
 					SyncCodec.MEDICATIONS -> SyncCodec.medication(doc)?.let { repo.saveMedication(it) }
 					SyncCodec.SCHEDULES -> SyncCodec.schedule(doc)?.let { repo.saveSchedule(it) }

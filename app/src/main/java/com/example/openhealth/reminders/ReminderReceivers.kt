@@ -23,6 +23,8 @@ internal object ReminderIntents {
 	const val ACTION_GROUP_DISMISSED = "com.example.openhealth.reminders.GROUP_DISMISSED"
 	const val ACTION_RECORD_REPEAT = "com.example.openhealth.reminders.RECORD_REPEAT"
 	const val ACTION_RECORD_DISMISSED = "com.example.openhealth.reminders.RECORD_DISMISSED"
+	const val ACTION_RECORD_SNOOZE = "com.example.openhealth.reminders.RECORD_SNOOZE"
+	const val ACTION_RECORD_SKIP = "com.example.openhealth.reminders.RECORD_SKIP"
 
 	private const val EXTRA_PROFILE = "profileId"
 	private const val EXTRA_SCHEDULE = "scheduleId"
@@ -130,6 +132,16 @@ class DoseActionReceiver : BroadcastReceiver() {
 		val status = when (intent.action) {
 			ReminderIntents.ACTION_TAKEN -> DoseStatus.TAKEN
 			ReminderIntents.ACTION_SKIPPED -> DoseStatus.SKIPPED
+			ReminderIntents.ACTION_RECORD_SNOOZE -> {
+				val reminders = context.app.reminders
+				reminders.runAsync(goAsync()) { reminders.snoozeRecord(alarm) }
+				return
+			}
+			ReminderIntents.ACTION_RECORD_SKIP -> {
+				val reminders = context.app.reminders
+				reminders.runAsync(goAsync()) { reminders.skipRecord(alarm) }
+				return
+			}
 			ReminderIntents.ACTION_RECORD_DISMISSED -> {
 				val reminders = context.app.reminders
 				reminders.runAsync(goAsync()) { reminders.onRecordDismissed(alarm) }

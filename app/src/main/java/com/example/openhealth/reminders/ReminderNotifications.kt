@@ -71,9 +71,12 @@ internal class ReminderNotifications(private val context: Context) {
 		post(alarm.key.hashCode(), notification)
 	}
 
-	/** Напоминание о записи вида: «Подтвердить» открывает ввод значения этого вида в профиле. */
-	fun showRecord(alarm: ReminderAlarm, type: RecordType, alert: Boolean = false, look: ProfileLook? = null) {
-		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id)
+	/**
+	 * Напоминание об измерении: «Внести» открывает окно ввода этого измерения, как у приёма есть «Отложить N мин» и
+	 * «Пропустить» (измерение закрывается без записи).
+	 */
+	fun showRecord(alarm: ReminderAlarm, type: RecordType, snoozeMinutes: Int, alert: Boolean = false, look: ProfileLook? = null) {
+		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id, scheduleId = alarm.scheduleId, atMillis = alarm.atMillis)
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
 			.setLargeIcon(NotificationIcons.record(context, type))
@@ -88,7 +91,9 @@ internal class ReminderNotifications(private val context: Context) {
 			.setOnlyAlertOnce(true)
 			.setDeleteIntent(actionIntent(ReminderIntents.ACTION_RECORD_DISMISSED, alarm))
 			.setContentIntent(openProfile(link, requestCode = alarm.key))
-			.addAction(0, context.getString(R.string.notify_action_confirm), openProfile(link, requestCode = "${alarm.key}|confirm"))
+			.addAction(0, context.getString(R.string.notify_action_record), openProfile(link, requestCode = "${alarm.key}|confirm"))
+			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), actionIntent(ReminderIntents.ACTION_RECORD_SNOOZE, alarm))
+			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_RECORD_SKIP, alarm))
 			.build()
 		if (alert) NotificationManagerCompat.from(context).cancel(recordId(alarm))
 		post(recordId(alarm), notification)
@@ -110,6 +115,8 @@ internal class ReminderNotifications(private val context: Context) {
 		}
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
+			// Значки лекарств собираются в один: по ним видно, что приёмов несколько и каких
+			.setLargeIcon(NotificationIcons.group(context, items.map { it.first }))
 			.setContentTitle(context.getString(R.string.notify_group_title, items.size))
 			.setContentText(items.joinToString(", ") { it.first.name })
 			.setSubText(look?.name)

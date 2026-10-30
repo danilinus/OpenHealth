@@ -6,9 +6,10 @@ import com.example.openhealth.MainActivity
 
 /**
  * Переход из уведомления: профиль, к которому относится уведомление, и что в нём открыть.
- * [typeId] нужен для [Target.RECORD] — вид записи, который нужно внести.
+ * [typeId] нужен для [Target.RECORD] — вид записи, который нужно внести; [scheduleId] и [atMillis] — плановое измерение,
+ * о котором напоминание (если оно известно, открывается именно оно).
  */
-data class DeepLink(val profileId: String, val target: Target, val typeId: String? = null) {
+data class DeepLink(val profileId: String, val target: Target, val typeId: String? = null, val scheduleId: String? = null, val atMillis: Long? = null) {
 	/** [DOSE_GROUP] — объединённое уведомление о нескольких приёмах: открывает окно подтверждения сразу всех. */
 	enum class Target { DOSE, RECORD, DOSE_GROUP }
 }
@@ -20,18 +21,23 @@ object DeepLinks {
 	private const val EXTRA_PROFILE = "deepLinkProfileId"
 	private const val EXTRA_TARGET = "deepLinkTarget"
 	private const val EXTRA_TYPE = "deepLinkTypeId"
+	private const val EXTRA_SCHEDULE = "deepLinkScheduleId"
+	private const val EXTRA_AT = "deepLinkAtMillis"
 
 	fun intent(context: Context, link: DeepLink): Intent = Intent(context, MainActivity::class.java)
 		.setAction(ACTION_OPEN)
 		.putExtra(EXTRA_PROFILE, link.profileId)
 		.putExtra(EXTRA_TARGET, link.target.name)
 		.putExtra(EXTRA_TYPE, link.typeId)
+		.putExtra(EXTRA_SCHEDULE, link.scheduleId)
+		.apply { link.atMillis?.let { putExtra(EXTRA_AT, it) } }
 
 	/** Ссылка из намерения, или `null`, если это обычный запуск приложения. */
 	fun parse(intent: Intent?): DeepLink? {
 		if (intent?.action != ACTION_OPEN) return null
 		val profileId = intent.getStringExtra(EXTRA_PROFILE) ?: return null
 		val target = intent.getStringExtra(EXTRA_TARGET)?.let { runCatching { DeepLink.Target.valueOf(it) }.getOrNull() } ?: return null
-		return DeepLink(profileId, target, intent.getStringExtra(EXTRA_TYPE))
+		val at = if (intent.hasExtra(EXTRA_AT)) intent.getLongExtra(EXTRA_AT, 0) else null
+		return DeepLink(profileId, target, intent.getStringExtra(EXTRA_TYPE), intent.getStringExtra(EXTRA_SCHEDULE), at)
 	}
 }

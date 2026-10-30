@@ -41,6 +41,51 @@ internal object NotificationIcons {
 		}
 	}
 
+	/**
+	 * Общий значок нескольких лекарств: значки препаратов (картинка или форма) в круге палитры — два рядом, три
+	 * треугольником, четыре и больше квадратом (на четвёртом месте при избытке — «+N»).
+	 */
+	fun group(context: Context, medications: List<Medication>): Bitmap {
+		val size = pixels(context)
+		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+		val canvas = Canvas(bitmap)
+		val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.logo_a1_200) }
+		canvas.drawCircle(size / 2f, size / 2f, size / 2f, fill)
+		val total = medications.size
+		val shown = if (total > 4) 3 else total
+		// центры и диаметр мелких значков — доли стороны
+		val (centers, diameter) = when (total.coerceAtMost(4)) {
+			1 -> listOf(0.5f to 0.5f) to 0.64f
+			2 -> listOf(0.3f to 0.5f, 0.7f to 0.5f) to 0.5f
+			3 -> listOf(0.5f to 0.28f, 0.28f to 0.7f, 0.72f to 0.7f) to 0.44f
+			else -> listOf(0.28f to 0.28f, 0.72f to 0.28f, 0.28f to 0.72f, 0.72f to 0.72f) to 0.42f
+		}
+		val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+			style = Paint.Style.STROKE
+			strokeWidth = size / 40f
+			color = context.getColor(R.color.logo_a1_800)
+			alpha = 90
+		}
+		val side = size * diameter
+		medications.take(shown).forEachIndexed { index, medication ->
+			val (cx, cy) = centers[index]
+			val rect = RectF(size * cx - side / 2, size * cy - side / 2, size * cx + side / 2, size * cy + side / 2)
+			canvas.drawBitmap(medication(context, medication), null, rect, Paint(Paint.FILTER_BITMAP_FLAG))
+			canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2, ring)
+		}
+		if (total > 4) {
+			val (cx, cy) = centers[3]
+			val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+				color = context.getColor(R.color.logo_a1_800)
+				textAlign = Paint.Align.CENTER
+				textSize = side * 0.55f
+				isFakeBoldText = true
+			}
+			canvas.drawText("+${total - 3}", size * cx, size * cy + text.textSize * 0.35f, text)
+		}
+		return bitmap
+	}
+
 	fun record(context: Context, type: RecordType): Bitmap = circle(context, pixels(context)) { canvas, inner ->
 		drawVector(canvas, recordIcon(type), inner, context.getColor(R.color.logo_a1_800))
 	}

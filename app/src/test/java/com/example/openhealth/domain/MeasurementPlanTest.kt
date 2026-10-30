@@ -22,6 +22,24 @@ class MeasurementPlanTest {
 	}
 
 	@Test
+	fun skippedSlotIsClosedAndDoesNotTakeARecord() {
+		val weight = schedule("s1", "weight", LocalTime.of(8, 0), LocalTime.of(20, 0))
+		val skipped = setOf(MeasurementPlan.slotKey("s1", LocalDateTime.of(day, LocalTime.of(8, 0))))
+		// запись одна: она закрывает вечернее измерение, а утреннее уже пропущено
+		val slots = MeasurementPlan.slots(day, listOf(weight), mapOf("weight" to 1), skipped)
+		assertEquals(listOf(true, false), slots.map { it.skipped })
+		assertEquals(listOf(false, true), slots.map { it.done })
+		assertEquals(listOf(true, true), slots.map { it.closed })
+	}
+
+	@Test
+	fun pruneDropsOldSkips() {
+		val old = MeasurementPlan.slotKey("s1", LocalDateTime.of(day.minusDays(200), LocalTime.of(8, 0)))
+		val fresh = MeasurementPlan.slotKey("s1", LocalDateTime.of(day, LocalTime.of(8, 0)))
+		assertEquals(setOf(fresh), MeasurementPlan.prune(setOf(old, fresh, "broken"), day))
+	}
+
+	@Test
 	fun otherTypeRecordsDoNotCloseSlots() {
 		val slots = MeasurementPlan.slots(day, listOf(schedule("s1", "weight", LocalTime.of(8, 0))), mapOf("pulse" to 3))
 		assertEquals(listOf(false), slots.map { it.done })

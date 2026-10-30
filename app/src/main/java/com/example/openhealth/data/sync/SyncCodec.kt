@@ -62,6 +62,7 @@ object SyncCodec {
 		val visibleTabs: List<String>,
 		val summaryPeriods: Map<String, Int> = emptyMap(),
 		val favoriteSymptoms: List<String> = emptyList(),
+		val skippedMeasurements: List<String> = emptyList(),
 	)
 
 	@Serializable
@@ -139,6 +140,7 @@ object SyncCodec {
 		val visibleTabs: List<ProfileTab>,
 		val summaryPeriods: Map<String, Int>,
 		val favoriteSymptoms: List<String>,
+		val skippedMeasurements: List<String> = emptyList(),
 	)
 
 	/** Отметка за день как документ: id составной (день и ключ), чтобы один и тот же симптом не дублировался. */
@@ -152,7 +154,7 @@ object SyncCodec {
 				SETTINGS, "profile",
 				json.encodeToString(
 					SettingsDoc.serializer(),
-					SettingsDoc(s.nightThreshold.toString(), s.visibleTabs.map { it.name }, s.summaryPeriods.toSortedMap(), s.favoriteSymptoms),
+					SettingsDoc(s.nightThreshold.toString(), s.visibleTabs.map { it.name }, s.summaryPeriods.toSortedMap(), s.favoriteSymptoms, s.skippedMeasurements.sorted()),
 				),
 			),
 		)
@@ -220,6 +222,7 @@ object SyncCodec {
 			visibleTabs = d.visibleTabs.mapNotNull { name -> enumOrNull<ProfileTab>(name) },
 			summaryPeriods = d.summaryPeriods,
 			favoriteSymptoms = d.favoriteSymptoms,
+			skippedMeasurements = d.skippedMeasurements,
 		)
 	}
 

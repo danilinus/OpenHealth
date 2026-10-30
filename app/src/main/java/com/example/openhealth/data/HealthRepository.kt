@@ -135,6 +135,10 @@ interface HealthRepository {
 	fun observeSummaryPeriods(): Flow<Map<String, Int>>
 	suspend fun saveSummaryPeriod(itemId: String, days: Int)
 
+	/** Пропущенные плановые измерения (ключи `MeasurementPlan.slotKey`): они больше не ждут записи и напоминания. */
+	fun observeSkippedMeasurements(): Flow<Set<String>>
+	suspend fun saveSkippedMeasurements(keys: Set<String>)
+
 	/** Видимые вкладки профиля в порядке показа (минимум две). По умолчанию — все. */
 	fun observeVisibleTabs(): Flow<List<ProfileTab>>
 	suspend fun saveVisibleTabs(tabs: List<ProfileTab>)
