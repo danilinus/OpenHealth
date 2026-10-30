@@ -55,8 +55,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.example.openhealth.R
+import com.example.openhealth.domain.Symptoms
+import com.example.openhealth.ui.common.symptomCategoryColor
+import com.example.openhealth.ui.common.symptomIcon
 import com.example.openhealth.ui.common.MonthTitleBar
 import com.example.openhealth.ui.common.WeekdayHeader
 import com.example.openhealth.ui.common.monthsBetween
@@ -77,20 +81,34 @@ import kotlin.math.ceil
 private const val DAYS_BACK = 1100L
 private const val DAYS_FORWARD = 180L
 
+/** Во сколько раз строка раскрытого месяца ниже строки недели. */
+private const val MONTH_SQUEEZE = 1.5f
+
+/** Сколько значков симптомов помещается под числом. */
+private const val MAX_MARKS = 3
+
 private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 /**
  * Календарь «Дневника»: под датой — неделя, листается свайпом влево и вправо. Тянуть ручку под календарём вниз (или нажать
  * стрелку) — неделя плавно разворачивается в месяц, который тоже листается свайпом; вверх — сворачивается обратно.
  * Высота меняется непрерывно: строки недель сжимаются вокруг недели выбранного дня, числа уменьшаются вместе с ними.
- * Для женского профиля под числом — мелкий номер дня цикла ([cycleDay]).
+ * Для женского профиля под числом — мелкий номер дня цикла ([cycleDay]). Под числом — значки отмеченных за день симптомов
+ * ([marks], не больше трёх). В месяце строки в полтора раза ниже, чем в неделе: числа и значки уменьшаются вместе с ними.
  */
 @Composable
-internal fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit, cycleDay: ((LocalDate) -> Int?)? = null) {
+internal fun DateStrip(
+	selected: LocalDate,
+	today: LocalDate,
+	onSelect: (LocalDate) -> Unit,
+	cycleDay: ((LocalDate) -> Int?)? = null,
+	marks: Map<LocalDate, List<String>> = emptyMap(),
+) {
 	val haptics = rememberHaptics()
 	val scope = rememberCoroutineScope()
 	val density = LocalDensity.current
-	val rowHeight = if (cycleDay != null) 56.dp else 46.dp
+	val rowHeight = if (cycleDay != null) 70.dp else 58.dp
+	val compact = rowHeight / MONTH_SQUEEZE
 	// 0 — неделя, 1 — месяц целиком; между ними — тянется ручкой или анимируется
 	var progress by remember { mutableFloatStateOf(0f) }
 	var animation by remember { mutableStateOf<Job?>(null) }
@@ -126,13 +144,13 @@ internal fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDa
 		WeekdayHeader(Modifier.padding(horizontal = 12.dp), spacing = 0.dp)
 		Box(Modifier.fillMaxWidth()) {
 			if (progress > 0f) {
-				MonthMode(selected, today, cycleDay, rowHeight, progress, jump, onSelect, onTodayInView = { todayInView = it })
+				MonthMode(selected, today, cycleDay, marks, rowHeight, compact, progress, jump, onSelect, onTodayInView = { todayInView = it })
 			} else {
-				WeekMode(selected, today, cycleDay, rowHeight, jump, onSelect, onTodayInView = { todayInView = it })
+				WeekMode(selected, today, cycleDay, marks, rowHeight, jump, onSelect, onTodayInView = { todayInView = it })
 			}
 		}
 		// Ручка: тянуть вниз — месяц, вверх — неделя; после отпускания календарь доезжает до ближайшего состояния
-		val rangePx = with(density) { (rowHeight * 5).toPx() }
+		val rangePx = with(density) { (compact * 5).toPx() }
 		Box(
 			Modifier
 				.fillMaxWidth()
@@ -167,6 +185,7 @@ private fun WeekMode(
 	selected: LocalDate,
 	today: LocalDate,
 	cycleDay: ((LocalDate) -> Int?)?,
+	marks: Map<LocalDate, List<String>>,
 	rowHeight: Dp,
 	jump: Int,
 	onSelect: (LocalDate) -> Unit,
@@ -187,7 +206,7 @@ private fun WeekMode(
 		Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
 			(0..6).forEach { d ->
 				val date = start.plusDays(d.toLong())
-				DayCell(date, date == selected, date == today, cycleDay, rowHeight, onClick = { onSelect(date) }, modifier = Modifier.weight(1f))
+				DayCell(date, date == selected, date == today, cycleDay, marks[date].orEmpty(), rowHeight, 0f, onClick = { onSelect(date) }, modifier = Modifier.weight(1f))
 			}
 		}
 	}
@@ -202,7 +221,9 @@ private fun MonthMode(
 	selected: LocalDate,
 	today: LocalDate,
 	cycleDay: ((LocalDate) -> Int?)?,
+	marks: Map<LocalDate, List<String>>,
 	rowHeight: Dp,
+	compact: Dp,
 	progress: Float,
 	jump: Int,
 	onSelect: (LocalDate) -> Unit,
@@ -228,12 +249,12 @@ private fun MonthMode(
 		}
 		HorizontalPager(
 			pager,
-			Modifier.fillMaxWidth().height(rowHeight * (1 + (rows - 1f) * progress)),
+			Modifier.fillMaxWidth().height(lerp(rowHeight, compact, progress) + compact * ((rows - 1f) * progress)),
 			verticalAlignment = Alignment.Top,
 		) { page ->
 			val month = pageMonth(firstMonth, page)
 			val anchor = if (YearMonth.from(selected) == month) rowOf(selected) else 0
-			MonthPage(month, anchor, progress, selected, today, cycleDay, rowHeight, onSelect)
+			MonthPage(month, anchor, progress, selected, today, cycleDay, marks, rowHeight, compact, onSelect)
 		}
 	}
 }
@@ -252,9 +273,12 @@ private fun MonthPage(
 	selected: LocalDate,
 	today: LocalDate,
 	cycleDay: ((LocalDate) -> Int?)?,
+	marks: Map<LocalDate, List<String>>,
 	rowHeight: Dp,
+	compact: Dp,
 	onSelect: (LocalDate) -> Unit,
 ) {
+	val cellHeight = lerp(rowHeight, compact, progress)
 	val firstOfGrid = month.atDay(1).minusDays((month.atDay(1).dayOfWeek.value - 1).toLong())
 	Column(Modifier.padding(horizontal = 12.dp)) {
 		(0 until rowsOf(month)).forEach { r ->
@@ -263,20 +287,20 @@ private fun MonthPage(
 			Box(
 				Modifier
 					.fillMaxWidth()
-					.height(if (anchored) rowHeight else rowHeight * progress),
+					.height(if (anchored) cellHeight else compact * progress),
 				contentAlignment = Alignment.Center,
 			) {
 				Row(
 					Modifier
 						.fillMaxWidth()
-						.requiredHeight(rowHeight)
+						.requiredHeight(cellHeight)
 						.graphicsLayer { alpha = if (anchored) 1f else progress },
 				) {
 					(0..6).forEach { c ->
 						val date = firstOfGrid.plusDays((r * 7 + c).toLong())
 						Box(Modifier.weight(1f)) {
 							if (date.month == month.month) {
-								DayCell(date, date == selected, date == today, cycleDay, rowHeight, onClick = { onSelect(date) }, modifier = Modifier)
+								DayCell(date, date == selected, date == today, cycleDay, marks[date].orEmpty(), cellHeight, progress, onClick = { onSelect(date) }, modifier = Modifier)
 							}
 						}
 					}
@@ -286,22 +310,29 @@ private fun MonthPage(
 	}
 }
 
-/** Клетка дня: число в круге (выбранный — заливка, сегодняшний — обводка) и, для женского профиля, номер дня цикла. */
+/**
+ * Клетка дня: число в круге (выбранный — заливка, сегодняшний — обводка), под ним значки симптомов дня и, для женского
+ * профиля, номер дня цикла. [squeeze] от 0 (неделя) до 1 (месяц): число и значки уменьшаются вслед за высотой строки.
+ */
 @Composable
 private fun DayCell(
 	date: LocalDate,
 	isSelected: Boolean,
 	isToday: Boolean,
 	cycleDay: ((LocalDate) -> Int?)?,
-	rowHeight: Dp,
+	marks: List<String>,
+	cellHeight: Dp,
+	squeeze: Float,
 	onClick: () -> Unit,
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
+	val circle = lerp(38.dp, 24.dp, squeeze)
+	val markSize = lerp(12.dp, 9.dp, squeeze)
 	Column(
 		modifier
 			.fillMaxWidth()
-			.height(rowHeight)
+			.height(cellHeight)
 			.clip(MaterialTheme.shapes.large)
 			.clickable(onClick = onClick),
 		horizontalAlignment = Alignment.CenterHorizontally,
@@ -309,15 +340,16 @@ private fun DayCell(
 	) {
 		Box(
 			Modifier
-				.size(38.dp)
+				.size(circle)
 				.clip(CircleShape)
 				.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-				.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+				.then(if (isToday && !isSelected) Modifier.border(if (squeeze > 0.5f) 1.5.dp else 2.dp, colors.primary, CircleShape) else Modifier),
 			contentAlignment = Alignment.Center,
 		) {
 			Text(
 				date.dayOfMonth.toString(),
 				style = MaterialTheme.typography.titleMedium,
+				fontSize = lerp(16.dp, 13.dp, squeeze).value.sp,
 				color = when {
 					isSelected -> colors.onPrimary
 					date.isAfter(LocalDate.now()) -> colors.onSurfaceVariant
@@ -325,6 +357,13 @@ private fun DayCell(
 				},
 				textAlign = TextAlign.Center,
 			)
+		}
+		// Место под значки занято всегда: высота клеток не прыгает от того, что у дня есть отметки
+		Row(Modifier.height(markSize + 2.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
+			marks.take(MAX_MARKS).forEach { key ->
+				val category = Symptoms.find(key)?.category
+				Icon(symptomIcon(key), contentDescription = null, tint = if (category != null) symptomCategoryColor(category) else colors.onSurfaceVariant, modifier = Modifier.size(markSize))
+			}
 		}
 		if (cycleDay != null) {
 			Text(

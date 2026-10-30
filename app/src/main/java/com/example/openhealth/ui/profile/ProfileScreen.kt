@@ -227,6 +227,10 @@ private fun ProfileScreenContent(
 	val sex = profile?.sex ?: Sex.UNSPECIFIED
 	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
 	val favoriteKeys by vm.favoriteSymptoms.collectAsState()
+	// Значки симптомов под числами календаря; чаще отмечаемые — первыми
+	val dayMarks = remember(symptomHistory, symptomUsage) {
+		symptomHistory.filter { !it.deleted }.groupBy { it.day }.mapValues { (_, list) -> list.sortedByDescending { symptomUsage[it.key] ?: 0 }.map { it.key } }
+	}
 	val flowDays = remember(symptomHistory) { Symptoms.flowDays(symptomHistory) }
 	val cycle = remember(flowDays, today) { today?.let { Cycle.info(flowDays, it) } }
 	// Номер дня цикла для ленты дат и календаря месячных (только женский профиль)
@@ -433,6 +437,7 @@ private fun ProfileScreenContent(
 							cycle = cycle,
 							onOpenCycle = { sheet = Sheet.CycleCalendar },
 							cycleDay = cycleDay,
+							dayMarks = dayMarks,
 						)
 						ProfileSection.MEDICATIONS -> MedicationsTab(
 							medications = medicationsOrNull,
