@@ -55,6 +55,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyRow
@@ -273,123 +274,6 @@ fun TodayTab(
 					}
 				}
 			}
-		}
-	}
-}
-
-/** Сколько дней назад и вперёд от сегодняшнего показывает лента дат. */
-private const val STRIP_DAYS_BACK = 365L
-private const val STRIP_DAYS_FORWARD = 60L
-
-/**
- * Лента дат: день недели и число в кружке. Выбранный день — заливка, сегодняшний — обводка. Над лентой — выбранная
- * дата словами и кнопка «Сегодня», если выбран другой день. Лента прокручивается к выбранному дню.
- */
-@Composable
-private fun DateStrip(selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit, cycleDay: ((LocalDate) -> Int?)? = null) {
-	val colors = MaterialTheme.colorScheme
-	val haptics = rememberHaptics()
-	val first = remember(today) { today.minusDays(STRIP_DAYS_BACK) }
-	val count = (STRIP_DAYS_BACK + STRIP_DAYS_FORWARD + 1).toInt()
-	val selectedIndex = ChronoUnit.DAYS.between(first, selected).toInt().coerceIn(0, count - 1)
-	val state = rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
-	// Выбор дня вне видимой части (например, «Сегодня») прокручивает к нему; при открытии лента уже стоит на месте
-	var firstRun by remember { mutableStateOf(true) }
-	LaunchedEffect(selectedIndex) {
-		if (firstRun) { firstRun = false; return@LaunchedEffect }
-		val visible = state.layoutInfo.visibleItemsInfo
-		if (visible.none { it.index == selectedIndex }) state.animateScrollToItem((selectedIndex - 3).coerceAtLeast(0))
-	}
-	val scope = rememberCoroutineScope()
-	var expanded by rememberSaveable { mutableStateOf(false) }
-	val todayIndex = ChronoUnit.DAYS.between(first, today).toInt().coerceIn(0, count - 1)
-	// Сегодня вне видимой части ленты (её далеко прокрутили): появляется кнопка «Сегодня»
-	val todayVisible by remember { derivedStateOf { state.layoutInfo.visibleItemsInfo.any { it.index == todayIndex } } }
-	val title = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
-		.replaceFirstChar { it.titlecase(Locale.getDefault()) }
-	Column(Modifier.fillMaxWidth()) {
-		Row(
-			Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).height(40.dp),
-			verticalAlignment = Alignment.CenterVertically,
-		) {
-			Text(title, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
-			if (selected != today || !todayVisible) {
-				TextButton(
-					onClick = {
-						haptics.tick()
-						onSelect(today)
-						scope.launch { state.animateScrollToItem((todayIndex - 3).coerceAtLeast(0)) }
-					},
-					shapes = ButtonDefaults.shapes(),
-				) {
-					Text(stringResource(R.string.day_today))
-				}
-			}
-			IconButton(onClick = { haptics.tick(); expanded = !expanded }) {
-				Icon(
-					if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-					contentDescription = stringResource(if (expanded) R.string.day_calendar_collapse else R.string.day_calendar_expand),
-				)
-			}
-		}
-if (expanded) {
-	MonthGrid(selected, today, cycleDay, onPick = { onSelect(it); expanded = false })
-} else {
-			LazyRow(
-				state = state,
-				contentPadding = PaddingValues(horizontal = 12.dp),
-				horizontalArrangement = Arrangement.spacedBy(4.dp),
-				modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-			) {
-				items(count, key = { it }) { index ->
-					val date = first.plusDays(index.toLong())
-					val isSelected = date == selected
-					val isToday = date == today
-					Column(
-						Modifier
-							.width(48.dp)
-							.clip(MaterialTheme.shapes.large)
-							.clickable { haptics.tick(); onSelect(date) }
-							.padding(vertical = 6.dp),
-						horizontalAlignment = Alignment.CenterHorizontally,
-						verticalArrangement = Arrangement.spacedBy(4.dp),
-					) {
-						Text(
-							date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-							style = MaterialTheme.typography.labelMedium,
-							color = if (isSelected || isToday) colors.primary else colors.onSurfaceVariant,
-						)
-						Box(
-							Modifier
-								.size(38.dp)
-								.clip(CircleShape)
-								.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-								.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
-							contentAlignment = Alignment.Center,
-						) {
-							Text(
-								date.dayOfMonth.toString(),
-								style = MaterialTheme.typography.titleMedium,
-								color = when {
-									isSelected -> colors.onPrimary
-									date.isAfter(today) -> colors.onSurfaceVariant
-									else -> colors.onSurface
-								},
-							)
-						}
-						// Женский профиль: под числом — номер дня цикла, совсем мелко
-						if (cycleDay != null) {
-							Text(
-								cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
-								fontSize = 9.sp,
-								lineHeight = 10.sp,
-								color = colors.tertiary,
-								maxLines = 1,
-							)
-						}
-					}
-				}
-}
 		}
 	}
 }
@@ -756,11 +640,16 @@ private fun SymptomsSection(
 ) {
 	val colors = MaterialTheme.colorScheme
 	Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer, modifier = modifier.fillMaxWidth().padding(top = 12.dp)) {
-		Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-			Row(verticalAlignment = Alignment.CenterVertically) {
+		Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+			Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
 				Text(stringResource(R.string.section_symptoms), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
 				if (canEdit) {
-					TextButton(onClick = { onOpenMark(null) }, shapes = ButtonDefaults.shapes()) {
+					TextButton(
+						onClick = { onOpenMark(null) },
+						shapes = ButtonDefaults.shapes(),
+						contentPadding = PaddingValues(start = 8.dp, end = 0.dp),
+						modifier = Modifier.height(32.dp),
+					) {
 						Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
 						Spacer(Modifier.width(6.dp))
 						Text(stringResource(R.string.mark_add_short))
@@ -787,7 +676,7 @@ private fun SymptomsSection(
 			if (showCycle) {
 				HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 				Row(
-					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle).padding(vertical = 6.dp),
+					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle).padding(vertical = 6.dp).graphicsLayer { alpha = if (cycle == null) 0.55f else 1f },
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(12.dp),
 				) {
@@ -814,73 +703,4 @@ private fun cycleSummary(cycle: CycleInfo): String {
 		else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
 	}
 	return stringResource(R.string.cycle_day, cycle.day) + " · " + next
-}
-
-/** Месяц целиком под лентой: выбор дня касанием; для женского профиля мелким числом — день цикла. */
-@Composable
-private fun MonthGrid(selected: LocalDate, today: LocalDate, cycleDay: ((LocalDate) -> Int?)?, onPick: (LocalDate) -> Unit) {
-	val colors = MaterialTheme.colorScheme
-	var month by remember(selected) { mutableStateOf(YearMonth.from(selected)) }
-	val from = month.atDay(1)
-	val cells: List<LocalDate?> = List(from.dayOfWeek.value - 1) { null } + generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(month.atEndOfMonth()) }.toList()
-	Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp)) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.summary_prev)) }
-			Text(
-				month.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) } + " " + month.year,
-				style = MaterialTheme.typography.titleMediumEmphasized,
-				textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-				modifier = Modifier.weight(1f),
-			)
-			IconButton(onClick = { month = month.plusMonths(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.summary_next)) }
-		}
-		Row {
-			(1..7).forEach { n ->
-				Text(
-					java.time.DayOfWeek.of(n).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-					style = MaterialTheme.typography.labelSmall,
-					color = colors.onSurfaceVariant,
-					textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-					modifier = Modifier.weight(1f),
-				)
-			}
-		}
-		cells.chunked(7).forEach { week ->
-			Row {
-				week.forEach { date ->
-					Box(Modifier.weight(1f).padding(2.dp), contentAlignment = Alignment.Center) {
-						if (date != null) {
-							val isSelected = date == selected
-							Column(
-								Modifier
-									.fillMaxWidth()
-									.clip(MaterialTheme.shapes.large)
-									.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-									.then(if (date == today && !isSelected) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.large) else Modifier)
-									.clickable { onPick(date) }
-									.padding(vertical = 4.dp),
-								horizontalAlignment = Alignment.CenterHorizontally,
-							) {
-								Text(
-									date.dayOfMonth.toString(),
-									style = MaterialTheme.typography.titleSmall,
-									color = if (isSelected) colors.onPrimary else if (date.isAfter(today)) colors.onSurfaceVariant else colors.onSurface,
-								)
-								if (cycleDay != null) {
-									Text(
-										cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
-										fontSize = 9.sp,
-										lineHeight = 10.sp,
-										color = if (isSelected) colors.onPrimary else colors.tertiary,
-										maxLines = 1,
-									)
-								}
-							}
-						}
-					}
-				}
-				repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
-			}
-		}
-	}
 }

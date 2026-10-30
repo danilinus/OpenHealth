@@ -17,6 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import com.example.openhealth.ui.common.MonthTitleBar
+import com.example.openhealth.ui.common.WeekdayHeader
+import com.example.openhealth.ui.common.monthCells
+import com.example.openhealth.ui.common.pageMonth
+import com.example.openhealth.ui.common.rememberMonthPagerState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -97,10 +105,50 @@ private class MonthData(
 	val manual: List<DoseEvent> = emptyList(),
 )
 
+/** За сколько месяцев назад можно листать календарь. */
+private const val HISTORY_MONTHS = 36L
+
+private fun CalendarTarget.id(): String = when (this) {
+	is CalendarTarget.OfMedication -> medication.id
+	is CalendarTarget.OfMeasurement -> type.id
+}
+
+/** Поток данных месяца [month] для препарата или измерения. */
+private fun monthFlow(repository: HealthRepository, target: CalendarTarget, month: YearMonth): Flow<MonthData> {
+	val id = target.id()
+	val from = month.atDay(1)
+	val to = month.atEndOfMonth()
+	val fromMillis = from.startOfDayMillis()
+	val toMillis = to.plusDays(1).startOfDayMillis()
+	return when (target) {
+		is CalendarTarget.OfMedication -> combine(
+			repository.observeDoseEvents(fromMillis, toMillis),
+			repository.observeSchedules(id),
+			repository.observeNightThreshold(),
+		) { events, _, threshold -> events to threshold }.mapLatest { (events, threshold) ->
+			val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
+			val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
+				?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
+			val manual = events.filter { it.scheduleId == null && it.medicationId == id && it.status == DoseStatus.TAKEN && !it.deleted }
+			val overview = PeriodOverview.withManual(planOverview, id, from, to, manual.map { it.takenAt.toLocalDateTime() })!!
+			MonthData(overview, doses, emptyList(), manual)
+		}
+		is CalendarTarget.OfMeasurement -> combine(
+			repository.observeRecords(id, fromMillis, toMillis),
+			repository.observeMeasurementSchedules(id),
+			repository.observeNightThreshold(),
+		) { records, schedules, threshold -> Triple(records, schedules, threshold) }.mapLatest { (records, schedules, threshold) ->
+			val overview = PeriodOverview.measurement(id, schedules, records.map { it.recordedAt.toLocalDateTime() }, from, to, LocalDateTime.now(), threshold)
+			MonthData(overview, emptyList(), records)
+		}
+	}.flowOn(Dispatchers.Default)
+}
+
 /**
- * Подробный календарь препарата или измерения по месяцам. В клетке дня — отметка, а если приёмов в день несколько,
- * над маленькой галочкой число «выполнено/всего». Касание дня открывает его подробности (приёмы с отметками или записи);
- * «Быстрая отметка» превращает касание в отметку всего дня — так прошлые дни переносятся с бумажного листка.
+ * Подробный календарь препарата или измерения: месяцы листаются свайпом влево и вправо (или стрелками). В клетке дня —
+ * отметка, а если приёмов в день несколько, над маленькой галочкой число «выполнено/всего». Касание дня открывает его
+ * подробности (приёмы с отметками или записи); «Быстрая отметка» превращает касание в отметку всего дня — так прошлые
+ * дни переносятся с бумажного листка.
  */
 @Composable
 fun ItemCalendarSheet(
@@ -113,50 +161,19 @@ fun ItemCalendarSheet(
 	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
 ) {
-	val id = when (target) {
-		is CalendarTarget.OfMedication -> target.medication.id
-		is CalendarTarget.OfMeasurement -> target.type.id
-	}
+	val id = target.id()
 	val title = when (target) {
 		is CalendarTarget.OfMedication -> target.medication.name
 		is CalendarTarget.OfMeasurement -> target.type.name
 	}
-	var monthStart by rememberSaveable { mutableLongStateOf(YearMonth.now().atDay(1).toEpochDay()) }
+	val today = LocalDate.now()
+	val first = YearMonth.from(today).minusMonths(HISTORY_MONTHS)
+	val pager = rememberMonthPagerState(YearMonth.from(today), first, YearMonth.from(today))
 	var selected by remember { mutableStateOf<LocalDate?>(null) }
 	var quick by rememberSaveable { mutableStateOf(false) }
-	val month = YearMonth.from(LocalDate.ofEpochDay(monthStart))
-	val from = month.atDay(1)
-	val to = month.atEndOfMonth()
-	val today = LocalDate.now()
-
-	val flow = remember(repository, id, monthStart) {
-		val fromMillis = from.startOfDayMillis()
-		val toMillis = to.plusDays(1).startOfDayMillis()
-		when (target) {
-			is CalendarTarget.OfMedication -> combine(
-				repository.observeDoseEvents(fromMillis, toMillis),
-				repository.observeSchedules(id),
-				repository.observeNightThreshold(),
-			) { events, _, threshold -> events to threshold }.mapLatest { (events, threshold) ->
-				val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
-				val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
-					?: PeriodOverview.medications(emptyList(), from, to, LocalDateTime.now(), threshold).firstOrNull()
-					?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
-				val manual = events.filter { it.scheduleId == null && it.medicationId == id && it.status == DoseStatus.TAKEN && !it.deleted }
-				val overview = PeriodOverview.withManual(planOverview, id, from, to, manual.map { it.takenAt.toLocalDateTime() })!!
-				MonthData(overview, doses, emptyList(), manual)
-			}
-			is CalendarTarget.OfMeasurement -> combine(
-				repository.observeRecords(id, fromMillis, toMillis),
-				repository.observeMeasurementSchedules(id),
-				repository.observeNightThreshold(),
-			) { records, schedules, threshold -> Triple(records, schedules, threshold) }.mapLatest { (records, schedules, threshold) ->
-				val overview = PeriodOverview.measurement(id, schedules, records.map { it.recordedAt.toLocalDateTime() }, from, to, LocalDateTime.now(), threshold)
-				MonthData(overview, emptyList(), records)
-			}
-		}.flowOn(Dispatchers.Default)
-	}
-	val data by flow.collectAsState(initial = null)
+	// Подробности выбранного дня читаются по его месяцу, даже если страница уже перелистана
+	val detailMonth = selected?.let { YearMonth.from(it) }
+	val detail by remember(repository, id, detailMonth) { detailMonth?.let { monthFlow(repository, target, it) } ?: flowOf(null) }.collectAsState(initial = null)
 
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
@@ -164,48 +181,74 @@ fun ItemCalendarSheet(
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
 			Text(title, style = MaterialTheme.typography.headlineSmall)
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				TooltipIconButton(stringResource(R.string.summary_prev), Icons.Rounded.ChevronLeft, { monthStart = month.minusMonths(1).atDay(1).toEpochDay(); selected = null })
-				Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-					Text(
-						month.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) } + " " + month.year,
-						style = MaterialTheme.typography.titleMediumEmphasized,
-					)
-				}
-				TooltipIconButton(
-					stringResource(R.string.summary_next),
-					Icons.Rounded.ChevronRight,
-					{ monthStart = month.plusMonths(1).atDay(1).toEpochDay(); selected = null },
-					enabled = month.isBefore(YearMonth.from(today)),
-				)
-			}
-			val loaded = data
-			if (loaded != null) {
-				val overview = loaded.overview
-				Text(
-					stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
-						if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else "",
-					style = MaterialTheme.typography.bodyMedium,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
-			}
+			MonthTitleBar(pager, first)
 			// Быстрая отметка: для препарата касание отмечает день целиком, для измерения сразу открывает ввод записи
-			FilterChip(
-				selected = quick,
-				onClick = { quick = !quick },
-				label = { Text(stringResource(R.string.calendar_quick)) },
-			)
+			FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) })
 			WeekdayHeader()
-			// Сводка уже учитывает разовые приёмы: день без плана, но с таким приёмом, выполнен
-			val marks = loaded?.overview?.days?.toMap().orEmpty()
-			val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
-			val counts = loaded?.overview?.counts.orEmpty()
-			val blanks = from.dayOfWeek.value - 1
-			val cells: List<LocalDate?> = List(blanks) { null } + generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.toList()
-			cells.chunked(7).forEach { week ->
+			HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
+				ItemMonthPage(
+					repository = repository,
+					target = target,
+					month = pageMonth(first, page),
+					today = today,
+					selected = selected,
+					quick = quick,
+					onSelect = { selected = it },
+					onSetDayTaken = onSetDayTaken,
+					onAddRecord = onAddRecord,
+					onAddManualDose = onAddManualDose,
+					onDeleteManualDose = onDeleteManualDose,
+				)
+			}
+			selected?.let { day ->
+				DayDetails(
+					day = day,
+					target = target,
+					data = detail,
+					onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
+					onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
+					onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
+					onAddManualDose = { time -> onAddManualDose(id, day, time) },
+					onDeleteManualDose = onDeleteManualDose,
+				)
+			}
+		}
+	}
+}
+
+/** Страница месяца: итог за месяц и сетка дней (всегда 6 недель, чтобы страницы были одной высоты). */
+@Composable
+private fun ItemMonthPage(
+	repository: HealthRepository,
+	target: CalendarTarget,
+	month: YearMonth,
+	today: LocalDate,
+	selected: LocalDate?,
+	quick: Boolean,
+	onSelect: (LocalDate?) -> Unit,
+	onSetDayTaken: (medicationId: String, day: LocalDate, taken: Boolean) -> Unit,
+	onAddRecord: (type: RecordType, day: LocalDate) -> Unit,
+	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
+	onDeleteManualDose: (DoseEvent) -> Unit,
+) {
+	val id = target.id()
+	val data by remember(repository, id, month) { monthFlow(repository, target, month) }.collectAsState(initial = null)
+	val loaded = data
+	// Сводка уже учитывает разовые приёмы: день без плана, но с таким приёмом, выполнен
+	val marks = loaded?.overview?.days?.toMap().orEmpty()
+	val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
+	val counts = loaded?.overview?.counts.orEmpty()
+	Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		val summary = loaded?.overview?.let { overview ->
+			stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
+				if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else ""
+		} ?: " "
+		Text(summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+			monthCells(month).chunked(7).forEach { week ->
 				Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
 					week.forEach { date ->
-						Box(Modifier.weight(1f)) {
+						Box(Modifier.weight(1f).aspectRatio(0.8f)) {
 							if (date != null) {
 								CalendarDay(
 									date = date,
@@ -224,43 +267,15 @@ fun ItemCalendarSheet(
 												else -> onAddManualDose(id, date, LocalTime.NOON)
 											}
 											quick && target is CalendarTarget.OfMeasurement -> onAddRecord(target.type, date)
-											else -> selected = if (selected == date) null else date
+											else -> onSelect(if (selected == date) null else date)
 										}
 									},
 								)
 							}
 						}
 					}
-					repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
 				}
 			}
-			selected?.let { day ->
-				DayDetails(
-					day = day,
-					target = target,
-					data = loaded,
-					onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
-					onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
-					onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
-					onAddManualDose = { time -> onAddManualDose(id, day, time) },
-					onDeleteManualDose = onDeleteManualDose,
-				)
-			}
-		}
-	}
-}
-
-@Composable
-private fun WeekdayHeader() {
-	Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-		(1..7).forEach { n ->
-			Text(
-				java.time.DayOfWeek.of(n).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-				style = MaterialTheme.typography.labelSmall,
-				color = MaterialTheme.colorScheme.onSurfaceVariant,
-				textAlign = TextAlign.Center,
-				modifier = Modifier.weight(1f),
-			)
 		}
 	}
 }
