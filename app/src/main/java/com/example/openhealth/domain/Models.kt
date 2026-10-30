@@ -181,6 +181,12 @@ data class MeasurementSchedule(
 	)
 }
 
+/**
+ * Цвета интерфейса профиля: [APP] — как в настройках приложения, [MONET] — цвета системы (Android 12+), [CUSTOM] — схема Material 3,
+ * построенная из выбранного цвета (`colorSeed`).
+ */
+enum class ProfileColorMode { APP, MONET, CUSTOM }
+
 /** Пол профиля: от него зависят доступные симптомы и отслеживание цикла. */
 enum class Sex { UNSPECIFIED, FEMALE, MALE }
 
@@ -241,6 +247,9 @@ data class Profile(
 	val avatarPath: String? = null,
 	val lastOpenedAt: Long? = null,
 	val sex: Sex = Sex.UNSPECIFIED,
+	val colorMode: ProfileColorMode = ProfileColorMode.APP,
+	/** Исходный цвет схемы (ARGB) для [ProfileColorMode.CUSTOM]. */
+	val colorSeed: Int? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

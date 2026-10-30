@@ -24,6 +24,8 @@ data class AppSettings(
 	val snoozeMinutes: Int = SnoozePolicy.DEFAULT_MINUTES,
 	/** При запуске открывать последний открытый профиль. */
 	val openLastProfile: Boolean = true,
+	/** Окрашивать шапку уведомлений в цвет профиля (его цвета интерфейса). */
+	val profileColorInNotifications: Boolean = true,
 	/** Вкладки профиля по умолчанию: видимые и порядок. Профиль может переопределить их у себя. */
 	val visibleTabs: List<ProfileTab> = ProfileTabs.DEFAULT,
 )
@@ -37,6 +39,7 @@ class SettingsRepository(private val context: Context) {
 	private val snoozeKey = intPreferencesKey("snooze_minutes")
 	private val lastProfileKey = booleanPreferencesKey("open_last_profile")
 	private val tabsKey = stringPreferencesKey("visible_tabs")
+	private val notificationColorKey = booleanPreferencesKey("notification_profile_color")
 
 	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
 		AppSettings(
@@ -45,9 +48,12 @@ class SettingsRepository(private val context: Context) {
 			amoled = p[amoledKey] ?: false,
 			snoozeMinutes = SnoozePolicy.normalize(p[snoozeKey]),
 			openLastProfile = p[lastProfileKey] ?: true,
+			profileColorInNotifications = p[notificationColorKey] ?: true,
 			visibleTabs = ProfileTabs.decode(p[tabsKey]),
 		)
 	}
+
+	suspend fun setProfileColorInNotifications(on: Boolean) = context.dataStore.edit { it[notificationColorKey] = on }.let { }
 
 	suspend fun setOpenLastProfile(on: Boolean) = context.dataStore.edit { it[lastProfileKey] = on }.let { }
 

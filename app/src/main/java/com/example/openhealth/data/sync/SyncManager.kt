@@ -153,6 +153,8 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 			val snapshot = SyncCodec.Snapshot(
 				name = profile.name,
 				sex = profile.sex,
+				colorMode = profile.colorMode,
+				colorSeed = profile.colorSeed,
 				settings = SyncCodec.Settings(
 					nightThreshold = repo.observeNightThreshold().first(),
 					visibleTabs = repo.observeVisibleTabs().first(),
@@ -178,6 +180,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					SyncCodec.META -> SyncCodec.meta(doc)?.let { meta ->
 						registry.rename(id, meta.name)
 						registry.setSex(id, Sex.entries.firstOrNull { it.name == meta.sex } ?: Sex.UNSPECIFIED)
+						registry.setColors(id, com.example.openhealth.domain.ProfileColorMode.entries.firstOrNull { it.name == meta.colorMode } ?: com.example.openhealth.domain.ProfileColorMode.APP, meta.colorSeed)
 					}
 					SyncCodec.SETTINGS -> SyncCodec.settings(doc)?.let { settings ->
 						repo.saveNightThreshold(settings.nightThreshold)

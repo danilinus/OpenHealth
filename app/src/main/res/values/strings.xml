@@ -662,4 +662,9 @@
 	<string name="server_attach">Добавить с сервера</string>
 	<string name="server_attach_find">Найти профили</string>
 	<string name="server_attach_none">На сервере нет других профилей</string>
+	<string name="profile_colors">Цвета профиля</string>
+	<string name="profile_colors_monet">Цвета системы (Monet)</string>
+	<string name="profile_colors_app">Как в приложении</string>
+	<string name="reminders_profile_color">Цвет профиля в уведомлениях</string>
+	<string name="reminders_profile_color_hint">Окрашивает название приложения и значок в шапке уведомления</string>
 </resources>

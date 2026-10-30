@@ -175,6 +175,24 @@ fun ProfileScreen(
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
 ) {
+	// Свои цвета профиля: интерфейс всего экрана и его листов рисуется в теме профиля
+	val app = LocalContext.current.app
+	val colors by app.registry.profile(profileId).collectAsState(initial = null)
+	val settings by app.settings.settings.collectAsState(initial = AppSettings())
+	com.example.openhealth.ui.theme.OpenHealthTheme(settings, colors?.let { com.example.openhealth.ui.theme.ProfileColors(it.colorMode, it.colorSeed) }) {
+		ProfileScreenContent(profileId, onBack, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled)
+	}
+}
+
+@Composable
+private fun ProfileScreenContent(
+	profileId: String,
+	onBack: () -> Unit,
+	onSchedulesChanged: () -> Unit,
+	onMedicationChanged: (medicationId: String) -> Unit,
+	deepLink: DeepLink?,
+	onDeepLinkHandled: () -> Unit,
+) {
 	val registry = LocalContext.current.app.registry
 	val repository = remember(profileId) { registry.repository(profileId) }
 	val profile by registry.profile(profileId).collectAsState(initial = null)

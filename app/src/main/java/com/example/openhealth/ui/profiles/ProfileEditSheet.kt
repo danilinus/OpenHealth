@@ -31,6 +31,14 @@ import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.data.registry.ProfileRegistry
 import com.example.openhealth.domain.Profile
+import com.example.openhealth.domain.ProfileColorMode
+import com.example.openhealth.ui.common.SwitchLine
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.clip
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.ui.common.ConnectedChoice
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +71,8 @@ fun ProfileEditSheet(
 	var picking by remember { mutableStateOf(false) }
 	var avatar by remember { mutableStateOf(profile.avatarPath) }
 	var sex by remember { mutableStateOf(profile.sex) }
+	var colorMode by remember { mutableStateOf(profile.colorMode) }
+	var colorSeed by remember { mutableStateOf(profile.colorSeed) }
 	val scope = rememberCoroutineScope()
 	val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
 		if (uri != null) {
@@ -128,11 +138,74 @@ fun ProfileEditSheet(
 			onSelect = { sex = it; scope.launch { registry.setSex(profile.id, it) } },
 			modifier = Modifier.fillMaxWidth(),
 		)
+		// Цвета профиля: Monet (цвета системы) или схема Material 3 из выбранного цвета; применяются сразу
+		Text(stringResource(R.string.profile_colors), style = MaterialTheme.typography.labelLarge)
+		if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+			SwitchLine(
+				title = stringResource(R.string.profile_colors_monet),
+				checked = colorMode == ProfileColorMode.MONET,
+				onCheckedChange = {
+					colorMode = if (it) ProfileColorMode.MONET else if (colorSeed != null) ProfileColorMode.CUSTOM else ProfileColorMode.APP
+					scope.launch { registry.setColors(profile.id, colorMode, colorSeed) }
+				},
+			)
+		}
+		if (colorMode != ProfileColorMode.MONET) {
+			ProfilePalette(
+				seed = colorSeed.takeIf { colorMode == ProfileColorMode.CUSTOM },
+				onPick = { picked ->
+					colorSeed = picked ?: colorSeed
+					colorMode = if (picked == null) ProfileColorMode.APP else ProfileColorMode.CUSTOM
+					scope.launch { registry.setColors(profile.id, colorMode, colorSeed) }
+				},
+			)
+		}
 		if (nightThreshold != null && onNightThreshold != null) {
 			PickerRow(stringResource(R.string.night_threshold), formatTime(nightThreshold), onClick = { picking = true }, modifier = Modifier.fillMaxWidth())
 		}
 	}
 	if (picking && nightThreshold != null && onNightThreshold != null) {
 		TimeDialog(initial = nightThreshold, onConfirm = { onNightThreshold(it); picking = false }, onDismiss = { picking = false })
+	}
+}
+
+/**
+ * Палитра цветов профиля: первый кружок — «как в приложении», остальные — исходные цвета схемы Material 3. Выбранный отмечен
+ * галочкой. Цвета палитры — данные выбора, а не цвета интерфейса.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ProfilePalette(seed: Int?, onPick: (Int?) -> Unit) {
+	val outline = MaterialTheme.colorScheme.outline
+	androidx.compose.foundation.layout.FlowRow(
+		horizontalArrangement = Arrangement.spacedBy(10.dp),
+		verticalArrangement = Arrangement.spacedBy(10.dp),
+	) {
+		// «Как в приложении»: кружок с контуром цвета текущей темы
+		androidx.compose.foundation.layout.Box(
+			Modifier
+				.size(40.dp)
+				.clip(androidx.compose.foundation.shape.CircleShape)
+				.background(MaterialTheme.colorScheme.primaryContainer)
+				.border(if (seed == null) 3.dp else 1.dp, if (seed == null) MaterialTheme.colorScheme.primary else outline, androidx.compose.foundation.shape.CircleShape)
+				.clickable { onPick(null) },
+			contentAlignment = Alignment.Center,
+		) {
+			if (seed == null) Icon(Icons.Default.Check, contentDescription = stringResource(R.string.profile_colors_app), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+		}
+		com.example.openhealth.ui.theme.ProfileSeedPalette.forEach { color ->
+			val selected = seed == color
+			androidx.compose.foundation.layout.Box(
+				Modifier
+					.size(40.dp)
+					.clip(androidx.compose.foundation.shape.CircleShape)
+					.background(androidx.compose.ui.graphics.Color(color))
+					.then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape) else Modifier)
+					.clickable { onPick(color) },
+				contentAlignment = Alignment.Center,
+			) {
+				if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = androidx.compose.ui.graphics.Color.White)
+			}
+		}
 	}
 }

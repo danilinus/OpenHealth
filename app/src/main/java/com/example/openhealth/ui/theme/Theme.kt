@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.example.openhealth.data.AppSettings
 import com.example.openhealth.data.ThemeMode
+import com.example.openhealth.domain.ProfileColorMode
 
 // Запасная палитра для Android < 12 и для выключенного Monet (изумрудный — «здоровье»).
 /** Смысловой цвет «принято»: не зависит от Monet, чтобы выполненное всегда читалось зелёным. Единственное исключение из токенов темы. */
@@ -57,17 +58,24 @@ fun ColorScheme.toAmoled(): ColorScheme = copy(
 	surfaceBright = Color(0xFF2A2A2A),
 )
 
+/** Цвета интерфейса профиля поверх настроек приложения (см. [ProfileColorMode]). */
+data class ProfileColors(val mode: ProfileColorMode, val seed: Int?)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun OpenHealthTheme(settings: AppSettings, content: @Composable () -> Unit) {
+fun OpenHealthTheme(settings: AppSettings, profile: ProfileColors? = null, content: @Composable () -> Unit) {
 	val dark = when (settings.themeMode) {
 		ThemeMode.SYSTEM -> isSystemInDarkTheme()
 		ThemeMode.LIGHT -> false
 		ThemeMode.DARK -> true
 	}
 	val context = LocalContext.current
+	val mode = profile?.mode ?: ProfileColorMode.APP
+	val seed = profile?.seed
 	val base = when {
-		settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+		mode == ProfileColorMode.CUSTOM && seed != null -> seedColorScheme(seed, dark)
+		// Monet профиля включается им самим, а у «как в приложении» — настройкой приложения
+		(mode == ProfileColorMode.MONET || (mode == ProfileColorMode.APP && settings.dynamicColor)) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
 			if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
 		dark -> DarkFallback
 		else -> LightFallback

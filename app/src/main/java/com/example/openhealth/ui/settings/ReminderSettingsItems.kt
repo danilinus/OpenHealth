@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Snooze
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,9 +51,33 @@ import kotlinx.coroutines.launch
 /** Раздел «Напоминания» в настройках: разрешения и длительность отсрочки. */
 internal fun LazyListScope.reminderSettingsItems() {
 	item { SectionHeader(stringResource(R.string.reminders_section)) }
-	item { NotificationsRow(index = 0, count = 3) }
-	item { ExactAlarmRow(index = 1, count = 3) }
-	item { SnoozeRow(index = 2, count = 3) }
+	item { NotificationsRow(index = 0, count = 4) }
+	item { ExactAlarmRow(index = 1, count = 4) }
+	item { SnoozeRow(index = 2, count = 4) }
+	item { ProfileColorRow(index = 3, count = 4) }
+}
+
+/** Переключатель: красить шапку уведомлений в цвет профиля (выбранный им или системный). */
+@Composable
+private fun ProfileColorRow(index: Int, count: Int) {
+	val app = LocalContext.current.app
+	val settings by app.settings.settings.collectAsState(initial = AppSettings())
+	val scope = rememberCoroutineScope()
+	fun toggle(on: Boolean) {
+		scope.launch {
+			app.settings.setProfileColorInNotifications(on)
+			// Уже показанные уведомления перерисовываются при перепланировании
+			app.reminders.rescheduleAll()
+		}
+	}
+	SegmentedListItem(
+		onClick = { toggle(!settings.profileColorInNotifications) },
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		leadingContent = { Icon(Icons.Filled.Palette, null) },
+		supportingContent = { Text(stringResource(R.string.reminders_profile_color_hint)) },
+		trailingContent = { com.example.openhealth.ui.common.HapticSwitch(checked = settings.profileColorInNotifications, onCheckedChange = { toggle(it) }) },
+	) { Text(stringResource(R.string.reminders_profile_color), style = MaterialTheme.typography.titleMedium) }
 }
 
 @Composable

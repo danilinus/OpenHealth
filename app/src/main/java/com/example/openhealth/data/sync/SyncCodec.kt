@@ -53,7 +53,7 @@ object SyncCodec {
 
 	/** Имя и пол профиля. */
 	@Serializable
-	data class MetaDoc(val name: String, val sex: String)
+	data class MetaDoc(val name: String, val sex: String, val colorMode: String = "APP", val colorSeed: Int? = null)
 
 	/** Настройки профиля: ночной порог, вкладки, периоды сводки, избранные отметки. */
 	@Serializable
@@ -121,6 +121,8 @@ object SyncCodec {
 		val name: String,
 		val sex: Sex,
 		val settings: Settings,
+		val colorMode: com.example.openhealth.domain.ProfileColorMode = com.example.openhealth.domain.ProfileColorMode.APP,
+		val colorSeed: Int? = null,
 		val medications: List<Medication> = emptyList(),
 		val schedules: List<Schedule> = emptyList(),
 		val doseEvents: List<DoseEvent> = emptyList(),
@@ -143,7 +145,7 @@ object SyncCodec {
 	fun symptomId(day: LocalDate, key: String): String = "${day.toEpochDay()}-$key"
 
 	fun toDocs(snapshot: Snapshot, zone: ZoneId = ZoneId.systemDefault()): List<SyncDoc> = buildList {
-		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name))))
+		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name, snapshot.colorMode.name, snapshot.colorSeed))))
 		val s = snapshot.settings
 		add(
 			SyncDoc(

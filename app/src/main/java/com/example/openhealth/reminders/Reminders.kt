@@ -3,7 +3,10 @@ package com.example.openhealth.reminders
 import com.example.openhealth.domain.DoseAttribution
 import java.time.Instant
 import android.content.BroadcastReceiver
+import android.app.Notification
 import android.content.Context
+import android.os.Build
+import com.example.openhealth.domain.ProfileColorMode
 import android.util.Log
 import com.example.openhealth.App
 import com.example.openhealth.data.HealthRepository
@@ -174,10 +177,10 @@ class Reminders(private val app: App) {
 		val minutes = snoozeMinutes()
 		if (pending.size >= 2) {
 			pending.forEach { notifications.cancelDose(it.alarm) }
-			notifications.showDoseGroup(profileId, pending.map { it.medication to it.schedule }, minutes, alert, profileFor(profileId))
+			notifications.showDoseGroup(profileId, pending.map { it.medication to it.schedule }, minutes, alert, lookFor(profileId))
 		} else {
 			notifications.cancelDoseGroup(profileId)
-			pending.firstOrNull()?.let { notifications.showDose(it.alarm, it.medication, it.schedule, minutes, alert, profileFor(profileId)) }
+			pending.firstOrNull()?.let { notifications.showDose(it.alarm, it.medication, it.schedule, minutes, alert, lookFor(profileId)) }
 		}
 	}
 
@@ -285,7 +288,7 @@ class Reminders(private val app: App) {
 		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return dropRecordNotice(alarm)
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		if (isMeasurementDone(repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return dropRecordNotice(alarm)
-		notifications.showRecord(alarm, type, alert = repeat, profile = profileFor(alarm.profileId))
+		notifications.showRecord(alarm, type, alert = repeat, look = lookFor(alarm.profileId))
 		armRecordRepeat(alarm, force = true, repo = repo)
 	}
 
@@ -353,7 +356,7 @@ class Reminders(private val app: App) {
 					val pending = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) &&
 						!isMeasurementDone(repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
 					if (pending && type != null) {
-						notifications.showRecord(alarm, type, profile = profileFor(profile.id))
+						notifications.showRecord(alarm, type, look = lookFor(profile.id))
 						armRecordRepeat(alarm, force = false, repo = repo)
 					} else {
 						dropRecordNotice(alarm)
@@ -514,7 +517,7 @@ class Reminders(private val app: App) {
 			medication == null || !StockCalculator.needsLowStockNotice(medication) -> prefs.edit().remove(flag).apply()
 			prefs.getBoolean(flag, false) -> Unit
 			else -> {
-				notifications.showLowStock(profileId, medication, profileFor(profileId))
+				notifications.showLowStock(profileId, medication, lookFor(profileId))
 				prefs.edit().putBoolean(flag, true).apply()
 			}
 		}
@@ -524,10 +527,21 @@ class Reminders(private val app: App) {
 		SystemAlarms.set(app, ReminderIntents.heartbeatIntent(app), HEARTBEAT_REQUEST_CODE, System.currentTimeMillis() + HEARTBEAT_MILLIS)
 	}
 
-	/** Профиль для шапки и значка уведомления; `null`, если профиль один: подпись и значок были бы лишними. */
-	private suspend fun profileFor(profileId: String): com.example.openhealth.domain.Profile? {
+	/**
+	 * Вид профиля в уведомлении: имя (когда профилей несколько) и цвет из его цветов интерфейса — свой выбранный или системный
+	 * (Monet). `null` — профиля нет.
+	 */
+	private suspend fun lookFor(profileId: String): ProfileLook? {
 		val profiles = app.registry.profiles.first()
-		return profiles.firstOrNull { it.id == profileId }?.takeIf { profiles.size > 1 }
+		val profile = profiles.firstOrNull { it.id == profileId } ?: return null
+		val colorOn = app.settings.settings.first().profileColorInNotifications
+		val color = if (!colorOn) Notification.COLOR_DEFAULT else when (profile.colorMode) {
+			ProfileColorMode.CUSTOM -> profile.colorSeed ?: Notification.COLOR_DEFAULT
+			ProfileColorMode.MONET ->
+				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) app.getColor(android.R.color.system_accent1_500) else Notification.COLOR_DEFAULT
+			ProfileColorMode.APP -> Notification.COLOR_DEFAULT
+		}
+		return ProfileLook(profile.name.takeIf { profiles.size > 1 }, color)
 	}
 
 	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */

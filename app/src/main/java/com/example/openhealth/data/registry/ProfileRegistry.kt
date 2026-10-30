@@ -19,6 +19,7 @@ import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.data.local.HealthDatabase
 import com.example.openhealth.data.local.LocalHealthRepository
 import com.example.openhealth.domain.Profile
+import com.example.openhealth.domain.ProfileColorMode
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.StorageMode
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +39,8 @@ data class ProfileEntity(
 	val avatarPath: String?,
 	val lastOpenedAt: Long?,
 	@ColumnInfo(defaultValue = "'UNSPECIFIED'") val sex: Sex = Sex.UNSPECIFIED,
+	@ColumnInfo(defaultValue = "'APP'") val colorMode: ProfileColorMode = ProfileColorMode.APP,
+	val colorSeed: Int? = null,
 )
 
 @Dao
@@ -61,6 +64,9 @@ interface ProfileDao {
 	@Query("UPDATE profiles SET sex = :sex, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun setSex(id: String, sex: Sex, now: Long)
 
+	@Query("UPDATE profiles SET colorMode = :mode, colorSeed = :seed, updatedAt = :now WHERE id = :id AND deleted = 0")
+	suspend fun setColors(id: String, mode: ProfileColorMode, seed: Int?, now: Long)
+
 	@Query("UPDATE profiles SET avatarPath = :path, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun setAvatar(id: String, path: String?, now: Long)
 }
@@ -69,11 +75,19 @@ interface ProfileDao {
  * Список профилей (`registry.db`). Данные каждого профиля — в отдельном файле [HealthDatabase].
  * Версия 2: аватар и время последнего открытия.
  */
-@Database(entities = [ProfileEntity::class], version = 3, exportSchema = true)
+@Database(entities = [ProfileEntity::class], version = 4, exportSchema = true)
 abstract class RegistryDatabase : RoomDatabase() {
 	abstract fun dao(): ProfileDao
 
 	companion object {
+		/** 3→4: цвета интерфейса профиля (режим и исходный цвет). */
+		val MIGRATION_3_4 = object : Migration(3, 4) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN colorMode TEXT NOT NULL DEFAULT 'APP'")
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN colorSeed INTEGER")
+			}
+		}
+
 		/** 2→3: пол профиля (для женского — симптомы и цикл). */
 		val MIGRATION_2_3 = object : Migration(2, 3) {
 			override fun migrate(connection: SQLiteConnection) {
@@ -93,7 +107,7 @@ abstract class RegistryDatabase : RoomDatabase() {
 
 private fun ProfileEntity.toDomain() = Profile(
 	id = id, name = name, storageMode = storageMode, serverUrl = serverUrl, avatarPath = avatarPath,
-	lastOpenedAt = lastOpenedAt, sex = sex, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	lastOpenedAt = lastOpenedAt, sex = sex, colorMode = colorMode, colorSeed = colorSeed, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 /**
@@ -102,7 +116,7 @@ private fun ProfileEntity.toDomain() = Profile(
  */
 class ProfileRegistry(private val context: Context) {
 	private val registry = Room.databaseBuilder(context, RegistryDatabase::class.java, "registry.db")
-		.addMigrations(RegistryDatabase.MIGRATION_1_2, RegistryDatabase.MIGRATION_2_3)
+		.addMigrations(RegistryDatabase.MIGRATION_1_2, RegistryDatabase.MIGRATION_2_3, RegistryDatabase.MIGRATION_3_4)
 		.build()
 	private val dao = registry.dao()
 	private val open = HashMap<String, HealthDatabase>()
@@ -169,6 +183,9 @@ class ProfileRegistry(private val context: Context) {
 
 	/** Пол профиля: от него зависят симптомы и отслеживание цикла. */
 	suspend fun setSex(id: String, sex: Sex) = dao.setSex(id, sex, System.currentTimeMillis())
+
+	/** Цвета интерфейса и уведомлений профиля. */
+	suspend fun setColors(id: String, mode: ProfileColorMode, seed: Int?) = dao.setColors(id, mode, seed, System.currentTimeMillis())
 
 	/** Путь к аватару в filesDir (файл копирует вызывающий код); `null` — убрать аватар. */
 	suspend fun setAvatar(id: String, path: String?) = dao.setAvatar(id, path, System.currentTimeMillis())
