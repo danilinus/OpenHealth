@@ -58,21 +58,24 @@ internal object NotificationIcons {
 	fun profile(context: Context, profile: Profile): Bitmap = avatar(context, profile, pixels(context))
 
 	/**
-	 * Добавляет к значку маленький аватар профиля в правом нижнем углу, с белым ободком: сразу видно, чьё это уведомление.
-	 * Без [profile] значок остаётся как был.
+	 * Добавляет к значку маленький аватар профиля в левом нижнем углу, без обводки: сразу видно, чьё это уведомление.
+	 * Основной значок слегка уменьшается, а аватар центрируется на его краю так, чтобы целиком оставаться в границах
+	 * картинки и ничего не обрезалось. Без [profile] значок остаётся как был.
 	 */
 	private fun badged(context: Context, base: Bitmap, profile: Profile?): Bitmap {
 		if (profile == null) return base
 		val size = base.width
-		val result = base.copy(Bitmap.Config.ARGB_8888, true)
+		val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
 		val canvas = Canvas(result)
-		val badge = size * 0.44f
-		val ring = size * 0.04f
-		val cx = size - badge / 2f
-		val cy = size - badge / 2f
-		canvas.drawCircle(cx, cy, badge / 2f + ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
-		val avatar = avatar(context, profile, badge.toInt())
-		canvas.drawBitmap(avatar, cx - badge / 2f, cy - badge / 2f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+		// значок — круг радиусом 0.46 стороны по центру; центр аватара — на его краю под углом 225°
+		val radius = size * 0.46f
+		canvas.drawBitmap(base, null, RectF(size / 2f - radius, size / 2f - radius, size / 2f + radius, size / 2f + radius), paint)
+		val badge = size * 0.34f
+		val edge = radius * 0.7071f
+		val cx = size / 2f - edge
+		val cy = size / 2f + edge
+		canvas.drawBitmap(avatar(context, profile, badge.toInt()), cx - badge / 2f, cy - badge / 2f, paint)
 		return result
 	}
 
