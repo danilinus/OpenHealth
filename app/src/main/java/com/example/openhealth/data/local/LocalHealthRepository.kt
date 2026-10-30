@@ -73,7 +73,7 @@ class LocalHealthRepository(
 		val time = now()
 		dao.upsertDoseEvent(
 			DoseEvent(
-				id = existing?.id ?: newId(), medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt,
+				id = existing?.id ?: DoseKey(scheduleId, medicationId, plannedAt).eventId(zone), medicationId = medicationId, scheduleId = scheduleId, plannedAt = plannedAt,
 				// отложенный приём остаётся отложенным: правка дозы отсрочку не снимает
 				takenAt = time, status = existing?.status ?: DoseStatus.PLANNED, dosage = dosage, note = note,
 				snoozedUntil = existing?.snoozedUntil, createdAt = existing?.createdAt ?: time, updatedAt = time,
@@ -83,17 +83,17 @@ class LocalHealthRepository(
 
 	override suspend fun snoozeDose(key: DoseKey, untilMillis: Long) {
 		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
-		dao.upsertDoseEvent(DoseActions.snooze(existing, key, untilMillis, now(), existing?.id ?: newId()).toEntity(zone))
+		dao.upsertDoseEvent(DoseActions.snooze(existing, key, untilMillis, now(), existing?.id ?: key.eventId(zone)).toEntity(zone))
 	}
 
 	override suspend fun markTaken(key: DoseKey, takenAt: Long, dosage: BigDecimal?, note: String) {
 		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
-		dao.upsertDoseEvent(DoseActions.take(existing, key, takenAt, dosage, note, now(), existing?.id ?: newId()).toEntity(zone))
+		dao.upsertDoseEvent(DoseActions.take(existing, key, takenAt, dosage, note, now(), existing?.id ?: key.eventId(zone)).toEntity(zone))
 	}
 
 	override suspend fun markSkipped(key: DoseKey, note: String) {
 		val existing = dao.doseFor(key.scheduleId, millisToLocal(key.plannedAt, zone))?.toDomain(zone)
-		dao.upsertDoseEvent(DoseActions.skip(existing, key, note, now(), existing?.id ?: newId()).toEntity(zone))
+		dao.upsertDoseEvent(DoseActions.skip(existing, key, note, now(), existing?.id ?: key.eventId(zone)).toEntity(zone))
 	}
 
 	override suspend fun clearSnooze(key: DoseKey) {
@@ -128,7 +128,7 @@ class LocalHealthRepository(
 				val existing = events[schedule.id to localKey(moment)]?.toDomain(zone)
 				val missed = existing?.copy(status = DoseStatus.MISSED, takenAt = nowMillis, updatedAt = nowMillis)
 					?: DoseEvent(
-						id = newId(), medicationId = schedule.medicationId, scheduleId = schedule.id, plannedAt = millis,
+						id = DoseKey(schedule.id, schedule.medicationId, millis).eventId(zone), medicationId = schedule.medicationId, scheduleId = schedule.id, plannedAt = millis,
 						takenAt = nowMillis, status = DoseStatus.MISSED, createdAt = nowMillis, updatedAt = nowMillis,
 					)
 				dao.upsertDoseEvent(missed.toEntity(zone))

@@ -3,7 +3,14 @@ package com.example.openhealth.domain
 import java.math.BigDecimal
 
 /** Ключ приёма по графику: одна запись на пару (график, плановый момент в epoch millis). */
-data class DoseKey(val scheduleId: String, val medicationId: String, val plannedAt: Long)
+data class DoseKey(val scheduleId: String, val medicationId: String, val plannedAt: Long) {
+	/**
+	 * Постоянный id отметки этого слота: один и тот же на всех устройствах. Если два устройства отметят один приём, на
+	 * сервере это один документ (а не два дубля), и спор решается как обычный конфликт версий.
+	 */
+	fun eventId(zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): String =
+		java.util.UUID.nameUUIDFromBytes("dose|$scheduleId|${java.time.Instant.ofEpochMilli(plannedAt).atZone(zone).toLocalDateTime()}".toByteArray()).toString()
+}
 
 /**
  * Переходы статусов приёма. Каждая функция принимает текущую запись ([existing], `null` если её нет) и возвращает

@@ -210,7 +210,7 @@ class Reminders(private val app: App) {
 		val medication = repo.findMedication(schedule.medicationId) ?: return
 		val now = System.currentTimeMillis()
 		val previous = repo.doseFor(schedule.id, alarm.atMillis)
-		val next = DoseLogic.plannedMark(previous, status, medication.id, schedule, alarm.atMillis, now, UUID.randomUUID().toString())
+		val next = DoseLogic.plannedMark(previous, status, medication.id, schedule, alarm.atMillis, now, DoseKey(schedule.id, medication.id, alarm.atMillis).eventId())
 		// Отметка «Принял» ставит takenAt = now; день приёма определит ночное правило по takenAt
 		val key = DoseKey(schedule.id, medication.id, alarm.atMillis)
 		when (status) {

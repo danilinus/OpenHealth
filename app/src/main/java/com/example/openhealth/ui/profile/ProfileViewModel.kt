@@ -279,7 +279,7 @@ class ProfileViewModel(
 		val now = now()
 		when {
 			taken && previous?.status != DoseStatus.TAKEN ->
-				saveDose(previous, DoseActions.take(previous, doseKey(dose), minOf(dose.plannedAt, now), previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, newId()))
+				saveDose(previous, DoseActions.take(previous, doseKey(dose), minOf(dose.plannedAt, now), previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, doseKey(dose).eventId()))
 			!taken && previous != null -> deleteDose(previous)
 		}
 	}
@@ -320,9 +320,9 @@ class ProfileViewModel(
 		}
 		val now = now()
 		val marked = when (status) {
-			DoseStatus.TAKEN -> DoseActions.take(previous, doseKey(dose), now, previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, newId())
-			DoseStatus.SKIPPED -> DoseActions.skip(previous, doseKey(dose), previous?.note.orEmpty(), now, newId())
-			else -> DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now, newId())
+			DoseStatus.TAKEN -> DoseActions.take(previous, doseKey(dose), now, previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, doseKey(dose).eventId())
+			DoseStatus.SKIPPED -> DoseActions.skip(previous, doseKey(dose), previous?.note.orEmpty(), now, doseKey(dose).eventId())
+			else -> DoseLogic.plannedMark(previous, status, dose.medication.id, dose.schedule, dose.plannedAt, now, doseKey(dose).eventId())
 		}
 		saveDose(previous, marked)
 	}
@@ -330,13 +330,13 @@ class ProfileViewModel(
 	/** «Принял» со страницы приёма: фактическое время [takenAt] (epoch millis), доза и заметка из полей. */
 	fun takeDose(dose: PlannedDose, takenAt: Long, dosage: BigDecimal, note: String) = viewModelScope.launch {
 		val previous = dose.event
-		saveDose(previous, DoseActions.take(previous, doseKey(dose), takenAt, dosage, note, now(), newId()))
+		saveDose(previous, DoseActions.take(previous, doseKey(dose), takenAt, dosage, note, now(), doseKey(dose).eventId()))
 	}
 
 	/** «Пропустил» со страницы приёма. */
 	fun skipDose(dose: PlannedDose, note: String) = viewModelScope.launch {
 		val previous = dose.event
-		saveDose(previous, DoseActions.skip(previous, doseKey(dose), note, now(), newId()))
+		saveDose(previous, DoseActions.skip(previous, doseKey(dose), note, now(), doseKey(dose).eventId()))
 	}
 
 	private fun doseKey(dose: PlannedDose) = DoseKey(dose.schedule.id, dose.medication.id, dose.plannedAt)
