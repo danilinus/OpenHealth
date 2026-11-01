@@ -240,8 +240,8 @@ private fun ProfileScreenContent(
 	val flowDays = remember(symptomHistory) { Symptoms.flowDays(symptomHistory) }
 	val cycle = remember(flowDays, today) { today?.let { Cycle.info(flowDays, it) } }
 	// Номер дня цикла для ленты дат и календаря месячных (только женский профиль)
-	val cycleDay: ((LocalDate) -> Int?)? = remember(flowDays, cycle, sex) {
-		if (sex != Sex.FEMALE) null else { date -> Cycle.dayOf(date, Cycle.starts(flowDays), cycle?.cycleLength ?: Cycle.DEFAULT_CYCLE_DAYS) }
+	val cycleDay: ((LocalDate) -> Int?)? = remember(flowDays, sex) {
+		if (sex != Sex.FEMALE) null else { date -> Cycle.dayOf(date, Cycle.starts(flowDays)) }
 	}
 	val medicationById = remember(medications) { medications.associateBy { it.id } }
 	val types = typesOrNull.orEmpty()

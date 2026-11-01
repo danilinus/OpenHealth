@@ -45,15 +45,13 @@ object Cycle {
 	fun starts(flowDays: Set<LocalDate>): List<LocalDate> = periods(flowDays).map { it.first() }
 
 	/**
-	 * Номер дня цикла для [date] по началам месячных [starts]; `null`, если отметок до этой даты нет или цикл давно
-	 * закончился. Для дат после последнего начала счёт идёт по средней длине цикла [cycleLength] и начинается заново
-	 * в ожидаемый день следующих месячных.
+	 * Номер дня цикла для [date] по началам месячных [starts]: сколько дней прошло с ближайших предыдущих месячных. Цикл
+	 * не начинается заново сам: пока не отмечены новые месячные, счёт идёт дальше; `null`, если отметок до этой даты нет
+	 * или с них прошло больше [MAX_CYCLE] дней.
 	 */
-	fun dayOf(date: LocalDate, starts: List<LocalDate>, cycleLength: Int): Int? {
+	fun dayOf(date: LocalDate, starts: List<LocalDate>): Int? {
 		val start = starts.lastOrNull { !it.isAfter(date) } ?: return null
-		val days = ChronoUnit.DAYS.between(start, date).toInt()
-		if (start == starts.last()) return days % cycleLength + 1
-		return (days + 1).takeIf { it <= MAX_CYCLE }
+		return (ChronoUnit.DAYS.between(start, date).toInt() + 1).takeIf { it <= MAX_CYCLE }
 	}
 
 	/** Состояние цикла на [today]; `null`, если месячных ещё не отмечали. */

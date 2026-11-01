@@ -124,7 +124,7 @@ internal fun DateStrip(
 	val hasMarks = marks.keys.any { it.isAfter(today.minusDays(60)) }
 	val rowHeight = if (hasMarks) 56.dp else 46.dp
 	// Строка месяца: число и круг те же, что в неделе, ниже неделю она делается только на пару точек
-	val compact = if (hasMarks) 46.dp else 40.dp
+	val compact = if (hasMarks) 48.dp else 40.dp
 	// 0 — неделя, 1 — месяц целиком; между ними — тянется ручкой или анимируется
 	var progress by remember { mutableFloatStateOf(0f) }
 	var animation by remember { mutableStateOf<Job?>(null) }
@@ -332,7 +332,7 @@ private fun MonthPage(
 
 /**
  * Клетка дня: число в круге (выбранный — заливка, сегодняшний — обводка), под ним значки симптомов дня и, для женского
- * профиля, номер дня цикла. [squeeze] от 0 (неделя) до 1 (месяц): число и значки уменьшаются вслед за высотой строки.
+ * профиля, номер дня цикла маленьким числом у числа (будущие дни полупрозрачные). [squeeze] от 0 (неделя) до 1 (месяц): значки мельчают, число не меняется.
  */
 @Composable
 private fun DayCell(
@@ -348,7 +348,7 @@ private fun DayCell(
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val circle = 34.dp
+	val circle = 32.dp
 	val markSize = lerp(12.dp, 8.dp, squeeze)
 	val flowDays = LocalFlowDays.current
 	val reserveMarks = LocalReserveMarks.current
@@ -361,7 +361,8 @@ private fun DayCell(
 		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.Center,
 	) {
-		Box(Modifier.size(circle)) {
+		// Сверху запас под номер дня цикла, который стоит чуть выше числа
+		Box(Modifier.padding(top = 3.dp).size(circle)) {
 			Box(
 				Modifier
 					.fillMaxSize()
@@ -389,10 +390,10 @@ private fun DayCell(
 					cycleNumber.toString(),
 					fontSize = 9.sp,
 					fontWeight = if (date in flowDays) FontWeight.Bold else FontWeight.Normal,
-					color = if (date in flowDays) colors.error else colors.onSurfaceVariant,
+					color = (if (date in flowDays) colors.error else colors.onSurfaceVariant).copy(alpha = if (isFuture) 0.45f else 1f),
 					maxLines = 1,
 					softWrap = false,
-					modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = 0.dp),
+					modifier = Modifier.align(Alignment.TopStart).offset(x = if (isSelected) circle - 3.dp else circle - 6.dp, y = (-3).dp),
 				)
 			}
 		}
