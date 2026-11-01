@@ -402,8 +402,8 @@ private fun DayCell(
 				}
 				Text(
 					cycleNumber.toString(),
-					fontSize = 9.sp,
-					lineHeight = 10.sp,
+					fontSize = 8.sp,
+					lineHeight = 9.sp,
 					style = androidx.compose.ui.text.TextStyle(lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both)),
 					fontWeight = if (flow) FontWeight.Bold else FontWeight.Normal,
 					color = numberColor.copy(alpha = if (isFuture && !isSelected) 0.45f else 1f),
@@ -411,7 +411,7 @@ private fun DayCell(
 					softWrap = false,
 					modifier = Modifier
 						.align(Alignment.TopStart)
-						.offset(x = if (isSelected) circle - 10.dp else circle - 6.dp, y = (-1).dp)
+						.offset(x = if (isSelected) circle - 10.dp else circle - 4.dp, y = (-1).dp)
 						.then(if (isSelected) Modifier.border(1.5.dp, colors.surface, CircleShape).background(badge, CircleShape).padding(horizontal = 3.dp) else Modifier),
 				)
 			}
