@@ -5,9 +5,11 @@
 	android:viewportWidth="108"
 	android:viewportHeight="108">
 	<path
-		android:fillColor="#FF000000"
-		android:strokeColor="#FF000000"
+		android:fillColor="#66000000"
+		android:strokeColor="#66000000"
 		android:strokeWidth="6"
 		android:strokeLineJoin="round"
 		android:pathData="M54,70 L37,53 C32,48 32,39 38,36 C43,33 49,36 52,41 L54,44 L56,41 C59,36 65,33 70,36 C76,39 76,48 71,53 Z" />
+	<!-- Пульс: полной непрозрачности на полупрозрачном теле, чтобы в цвет темы он читался как в основной иконке -->
+	<path android:strokeColor="#FF000000" android:strokeWidth="4" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40,55 H46 L49,49 L54,61 L58,55 H68" />
 </vector>
