@@ -157,6 +157,7 @@
 	<string name="report_empty">За этот период данных нет</string>
 	<string name="report_footer">OpenHealth · стр. %1$d</string>
 	<string name="report_share">Отправить отчёт</string>
+	<string name="summary_average_day">В среднем за день: %1$s</string>
 	<string name="reminders_battery">Работа без ограничений батареи</string>
 	<string name="reminders_battery_on">Включена: система не откладывает напоминания</string>
 	<string name="reminders_battery_off">Выключена: на некоторых телефонах напоминание может опоздать. Нажмите, чтобы разрешить</string>

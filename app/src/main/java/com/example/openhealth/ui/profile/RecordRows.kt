@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.formatFieldValue
+import com.example.openhealth.ui.common.isDailyTotal
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.RecordEntry
@@ -103,7 +105,7 @@ internal fun formatRecordValues(fields: List<RecordField>, values: Map<String, S
 		val raw = values[field.key]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
 		when (field.kind) {
 			FieldKind.BOOLEAN -> if (raw == "true") yes else no
-			FieldKind.NUMBER -> listOfNotNull(raw, field.unit).joinToString(" ")
+			FieldKind.NUMBER -> if (field.isDailyTotal()) formatFieldValue(field, raw) else listOfNotNull(raw, field.unit).joinToString(" ")
 			FieldKind.SCALE, FieldKind.TEXT -> raw
 		}
 	}.joinToString(" · ")

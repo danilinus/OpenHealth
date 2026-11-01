@@ -65,6 +65,8 @@ import com.example.openhealth.ui.common.LoadingPane
 import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.formatAmount
+import com.example.openhealth.ui.common.formatFieldValue
+import com.example.openhealth.ui.common.isDailyTotal
 import com.example.openhealth.ui.common.formatShortDate
 import com.example.openhealth.ui.common.listPadding
 import com.example.openhealth.ui.common.startOfDayMillis
@@ -331,7 +333,18 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 				}
 				PeriodMenu(item.length, onPeriod)
 			}
-			if (series.isNotEmpty()) {
+			val bars = series.size == 1 && series.first().field.isDailyTotal()
+			if (bars) {
+				// Сон и шаги: последний день крупно, под ним диаграмма по дням
+				val s = series.first()
+				val lastDay = s.points.maxBy { it.at }.let { p -> java.time.Instant.ofEpochMilli(p.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() }
+				val total = s.points.filter { java.time.Instant.ofEpochMilli(it.at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == lastDay }
+					.fold(java.math.BigDecimal.ZERO) { sum, p -> sum + p.value }
+				Column {
+					Text(formatFieldValue(s.field, total), style = MaterialTheme.typography.headlineSmall, color = seriesColors().first())
+					Text(formatShortDate(lastDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+				}
+			} else if (series.isNotEmpty()) {
 				// Последние значения: крупно, цветом линии графика, с подписью — ничего не обрезается
 				val lineColors = seriesColors()
 				FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -354,7 +367,18 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 			item.overview?.takeIf { !numeric }?.let { overview ->
 				DaysView(overview, item.length, Modifier.padding(end = 8.dp))
 			}
-			if (series.isNotEmpty()) {
+			if (bars) {
+				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					DailyBarChart(series.first(), fromDay, LocalDate.now())
+					Row(Modifier.fillMaxWidth()) {
+						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+					}
+					averagePerDay(dailyBars(series.first(), fromDay, LocalDate.now(), java.time.ZoneId.systemDefault()))?.let {
+						Text(stringResource(R.string.summary_average_day, formatFieldValue(series.first().field, it)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+					}
+				}
+			} else if (series.isNotEmpty()) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 					RecordChart(series, item.fromMillis, item.toMillis)
 					Row(Modifier.fillMaxWidth()) {
