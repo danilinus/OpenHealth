@@ -3,6 +3,11 @@
 package com.example.openhealth.ui.summary
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MotionScheme
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,7 +15,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -193,7 +197,16 @@ fun ItemCalendarSheet(
 	val detailMonth = selected?.let { YearMonth.from(it) }
 	val detail by remember(repository, id, detailMonth) { detailMonth?.let { monthFlow(repository, target, it) } ?: flowOf(null) }.collectAsState(initial = null)
 
+	// Высота вкладки «Календарь» (в пикселях): «Список» занимает ровно столько же и прокручивается внутри,
+	// поэтому переключение вкладок не меняет высоту окна
+	var calendarHeight by remember { mutableIntStateOf(0) }
+	val density = LocalDensity.current
+	val appMotion = MaterialTheme.motionScheme
+	// Лист высокий, почти во весь экран: выразительная пружина при открытии забрасывает его выше итогового места,
+	// и он заметно оседает обратно. Для самого листа — стандартная схема движения без отскока, содержимому — общая.
+	MaterialTheme(motionScheme = MotionScheme.standard()) {
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+	MaterialTheme(motionScheme = appMotion) {
 		Column(
 			Modifier.navigationBarsPadding().padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -211,14 +224,21 @@ fun ItemCalendarSheet(
 					val dir = if (targetState > initialState) 1 else -1
 					(fadeIn(tween(220, delayMillis = 90)) + slideInHorizontally(tween(320)) { it / 6 * dir })
 						.togetherWith(fadeOut(tween(90)) + slideOutHorizontally(tween(320)) { -it / 6 * dir })
-						.using(SizeTransform(clip = false) { _, _ -> tween(320) })
+						.using(SizeTransform(clip = false))
 				},
 				label = "calendarTab",
 			) { page ->
 				if (page == 1) {
-					ItemHistoryList(repository, target, side)
+					// Пока высота календаря неизвестна (вкладка восстановлена сразу на «Списке») — запасная постоянная высота
+					val height = Modifier.height(if (calendarHeight > 0) with(density) { calendarHeight.toDp() } else 480.dp)
+					ItemHistoryList(repository, target, side.then(height))
 				} else {
-					Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+					// Высота календаря постоянна (сетка всегда 6 недель); меняется только при показе подробностей дня —
+					// тогда плавно, чтобы лист не прыгал
+					Column(
+						Modifier.onSizeChanged { calendarHeight = it.height }.animateContentSize(tween(300)),
+						verticalArrangement = Arrangement.spacedBy(12.dp),
+					) {
 					MonthTitleBar(pager, first, side)
 					// Быстрая отметка: для препарата касание отмечает день целиком, для измерения сразу открывает ввод записи
 					FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) }, modifier = side)
@@ -256,6 +276,8 @@ fun ItemCalendarSheet(
 				}
 			}
 		}
+	}
+	}
 	}
 }
 
@@ -457,12 +479,16 @@ private fun DayDetails(
 /** Одна строка списка: слева подпись (статус приёма или значения записи), справа время и отметка. */
 private class HistoryRow(val time: LocalTime, val label: String, val status: DoseStatus?)
 
-/** Вкладка «Список»: события препарата или записи измерения по дням, новые сверху; месяцы подгружаются по кнопке. */
+/**
+ * Вкладка «Список»: события препарата или записи измерения по дням, новые сверху; месяцы подгружаются по кнопке.
+ * Высоту задаёт [modifier] (как у календаря), список прокручивается внутри неё — так окно не меняет размер,
+ * пока месяцы грузятся и пока список растёт.
+ */
 @Composable
 private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget, modifier: Modifier) {
 	var months by rememberSaveable { mutableIntStateOf(2) }
 	val current = YearMonth.now()
-	Column(modifier.heightIn(min = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+	Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 		repeat(months) { i -> HistoryMonth(repository, target, current.minusMonths(i.toLong())) }
 		if (months <= HISTORY_MONTHS) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { months += 2 }) { Text(stringResource(R.string.calendar_list_more)) }
