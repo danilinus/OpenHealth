@@ -516,7 +516,7 @@
 	<string name="summary_next">Следующий период</string>
 	<string name="summary_done">выполнено</string>
 	<string name="summary_percent_none">—</string>
-	<string name="summary_streak">Серия без пропусков</string>
+	<string name="summary_streak">Подряд без пропусков</string>
 	<string name="summary_streak_value">%1$d дн.</string>
 	<string name="summary_taken">Принято</string>
 	<string name="summary_skipped">Пропущено</string>

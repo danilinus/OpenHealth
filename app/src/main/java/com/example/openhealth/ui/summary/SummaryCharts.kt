@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -116,7 +117,7 @@ internal fun DaysView(overview: com.example.openhealth.domain.MedicationOverview
 			Text(com.example.openhealth.ui.common.formatShortDate(overview.days.first().first), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 			Text(com.example.openhealth.ui.common.formatShortDate(overview.days.last().first), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 		}
-		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+		Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			val percent = if (overview.planned > 0) "${overview.taken * 100 / overview.planned}%" else "—"
 			Stat(percent, androidx.compose.ui.res.stringResource(com.example.openhealth.R.string.summary_done), colors.primary, Modifier.weight(1f))
 			Stat(
@@ -137,9 +138,9 @@ internal fun DaysView(overview: com.example.openhealth.domain.MedicationOverview
 
 @Composable
 private fun Stat(value: String, caption: String, color: Color, modifier: Modifier) {
-	Column(modifier.clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 8.dp)) {
+	Column(modifier.fillMaxHeight().clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(horizontal = 12.dp, vertical = 8.dp)) {
 		Text(value, style = MaterialTheme.typography.titleMediumEmphasized, color = color, maxLines = 1)
-		Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+		Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
 	}
 }
 
