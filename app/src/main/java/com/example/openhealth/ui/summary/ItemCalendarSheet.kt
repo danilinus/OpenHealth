@@ -366,13 +366,14 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 	val colors = MaterialTheme.colorScheme
 	val container = when (mark) {
 		DayMark.TAKEN -> colors.primaryContainer
-		DayMark.MISSED -> colors.errorContainer
+		DayMark.MISSED -> colors.surfaceContainerHighest
 		DayMark.PARTIAL -> colors.secondaryContainer
 		else -> colors.surfaceContainer
 	}
 	val tint = when (mark) {
 		DayMark.TAKEN -> SuccessGreen
-		DayMark.MISSED, DayMark.PARTIAL -> colors.error
+		DayMark.MISSED -> colors.onSurfaceVariant
+		DayMark.PARTIAL -> colors.error
 		else -> colors.onSurfaceVariant
 	}
 	Column(
@@ -394,7 +395,7 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 		}
 		when (mark) {
 			DayMark.TAKEN -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
-			DayMark.MISSED -> Icon(Icons.Default.Close, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
+			DayMark.MISSED -> com.example.openhealth.ui.common.MissedMark(tint, if (many) 20.dp else 22.dp)
 			DayMark.PARTIAL -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
 			DayMark.PENDING -> Box(Modifier.size(10.dp).border(1.5.dp, colors.outline, androidx.compose.foundation.shape.CircleShape))
 			DayMark.NONE -> Unit

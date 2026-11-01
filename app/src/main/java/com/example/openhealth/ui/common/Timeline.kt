@@ -147,7 +147,7 @@ private fun TimelineRow(entry: TimelineEntry, first: Boolean, last: Boolean) {
 						style = if (entry.title == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
 						color = when (entry.status) {
 							DoseStatus.TAKEN -> colors.primary
-							DoseStatus.MISSED -> colors.error
+							DoseStatus.MISSED -> colors.onSurfaceVariant
 							DoseStatus.SKIPPED -> colors.onSurfaceVariant
 							else -> colors.primary
 						},
@@ -166,10 +166,11 @@ private fun Node(entry: TimelineEntry) {
 	val (container, content, icon) = when (entry.status) {
 		DoseStatus.TAKEN -> Triple(colors.primaryContainer, colors.onPrimaryContainer, Icons.Default.Check)
 		DoseStatus.SKIPPED -> Triple(colors.surfaceContainerHighest, colors.onSurfaceVariant, Icons.Default.Remove)
-		DoseStatus.MISSED -> Triple(colors.errorContainer, colors.onErrorContainer, Icons.Default.Close)
+		DoseStatus.MISSED -> Triple(colors.surfaceContainerHighest, colors.onSurfaceVariant, null)
 		else -> Triple(colors.secondaryContainer, colors.onSecondaryContainer, entry.icon ?: Icons.Default.Check)
 	}
 	Box(Modifier.size(NodeSize).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
-		Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(if (entry.status == null) 16.dp else 18.dp))
+		if (icon == null) MissedMark(content, 18.dp)
+		else Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(if (entry.status == null) 16.dp else 18.dp))
 	}
 }

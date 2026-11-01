@@ -160,7 +160,7 @@ private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<Loca
 			val (fraction, color) = when (mark) {
 				DayMark.TAKEN -> 1f to colors.primary
 				DayMark.PARTIAL -> ((count?.done ?: 1).toFloat() / (count?.planned ?: 2).coerceAtLeast(1)).coerceIn(0.2f, 0.9f) to colors.tertiary
-				DayMark.MISSED -> 0.22f to colors.error
+				DayMark.MISSED -> 0.22f to colors.outline
 				DayMark.PENDING -> 0.1f to colors.outline
 				DayMark.NONE -> 0f to Color.Transparent
 			}
@@ -173,14 +173,14 @@ private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<Loca
 }
 
 @Composable
-private fun MarkWithCount(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: Color, count: DayCount?, size: Dp, iconSize: Dp) {
+private fun MarkWithCount(icon: androidx.compose.ui.graphics.vector.ImageVector?, tint: Color, count: DayCount?, size: Dp, iconSize: Dp) {
 	if (count != null && count.planned > 1 && size >= 28.dp) {
 		Column(horizontalAlignment = Alignment.CenterHorizontally) {
 			Text("${count.done}/${count.planned}", fontSize = 9.sp, lineHeight = 10.sp, color = tint, maxLines = 1)
-			Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.36f))
+			if (icon == null) com.example.openhealth.ui.common.MissedMark(tint, size * 0.36f) else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.36f))
 		}
 	} else {
-		Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+		if (icon == null) com.example.openhealth.ui.common.MissedMark(tint, iconSize) else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
 	}
 }
 
@@ -193,8 +193,8 @@ private fun DayCell(mark: DayMark, size: Dp, count: DayCount? = null) {
 			DayMark.TAKEN -> Box(Modifier.size(size).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
 				MarkWithCount(Icons.Default.Check, colors.onPrimary, count, size, iconSize)
 			}
-			DayMark.MISSED -> Box(Modifier.size(size).clip(CircleShape).background(colors.errorContainer), contentAlignment = Alignment.Center) {
-				MarkWithCount(Icons.Default.Close, colors.onErrorContainer, count, size, iconSize)
+			DayMark.MISSED -> Box(Modifier.size(size).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+				MarkWithCount(null, colors.onSurfaceVariant, count, size, iconSize)
 			}
 			DayMark.PARTIAL -> Canvas(Modifier.size(size)) {
 				drawCircle(colors.errorContainer)

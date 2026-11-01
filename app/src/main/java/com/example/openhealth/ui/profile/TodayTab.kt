@@ -419,7 +419,8 @@ private fun DoseCard(
 	val secondary = colors.onSurfaceVariant
 	val stateColor = when (state) {
 		DoseState.TAKEN -> SuccessGreen
-		DoseState.SKIPPED, DoseState.MISSED -> colors.error
+		DoseState.SKIPPED -> colors.error
+		DoseState.MISSED -> colors.onSurfaceVariant
 		DoseState.DUE -> colors.error
 		else -> colors.onSurfaceVariant
 	}
@@ -445,7 +446,8 @@ private fun DoseCard(
 		trailingContent = {
 			val checkStatus = when (state) {
 				DoseState.TAKEN -> DoseStatus.TAKEN
-				DoseState.SKIPPED, DoseState.MISSED -> DoseStatus.SKIPPED
+				DoseState.SKIPPED -> DoseStatus.SKIPPED
+				DoseState.MISSED -> DoseStatus.MISSED
 				else -> null
 			}
 			// в будущий день отмечать нечего: только план
@@ -474,7 +476,8 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 	val haptics = rememberHaptics()
 	val label = stringResource(if (status == DoseStatus.TAKEN) R.string.dose_reset else R.string.dose_take)
 	val taken = status == DoseStatus.TAKEN
-	val skipped = status == DoseStatus.SKIPPED || status == DoseStatus.MISSED
+	val skipped = status == DoseStatus.SKIPPED
+	val missed = status == DoseStatus.MISSED
 	val marked = taken || skipped
 	val ring by animateColorAsState(if (marked) colors.outline.copy(alpha = 0f) else colors.outline, Motion.effects(), label = "dose checkbox ring")
 	val check by animateFloatAsState(if (taken) 1f else 0f, tween(durationMillis = 260, delayMillis = if (taken) 60 else 0), label = "dose checkbox check")
@@ -537,7 +540,7 @@ private fun DoseCheckbox(status: DoseStatus?, onClick: () -> Unit) {
 					}
 				},
 			contentAlignment = Alignment.Center,
-		) {}
+		) { if (missed) com.example.openhealth.ui.common.MissedMark(colors.onSurfaceVariant, 20.dp) }
 	}
 }
 
