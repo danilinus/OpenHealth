@@ -39,6 +39,7 @@ import com.example.openhealth.ui.common.listPadding
 import com.example.openhealth.ui.common.startOfDayMillis
 import com.example.openhealth.ui.common.timelineDays
 import com.example.openhealth.ui.common.toLocalDateTime
+import com.example.openhealth.ui.profile.recordDetail
 import com.example.openhealth.ui.profile.formatRecordValues
 import com.example.openhealth.ui.profile.recordIcon
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,7 @@ fun SummaryHistory(repository: HealthRepository, padding: PaddingValues, state: 
 					}
 				source.records.forEach { record ->
 					val type = byType[record.typeId] ?: return@forEach
-					result += TimelineEntry(record.recordedAt.toLocalDateTime(), type.name, formatRecordValues(type.fields, record.values, yes, no), null, icon = recordIcon(type), fromHealthConnect = record.fromHealthConnect)
+					result += TimelineEntry(record.recordedAt.toLocalDateTime(), type.name, recordDetail(type, record, yes, no), null, icon = recordIcon(type), fromHealthConnect = record.fromHealthConnect)
 				}
 				result.filter { !it.at.isAfter(now) }.groupBy { it.at.toLocalDate() }.toSortedMap(compareByDescending { it })
 					.map { (day, list) -> day to list.sortedByDescending { it.at } }

@@ -69,7 +69,7 @@ internal fun RecordRow(
 	var menu by remember { mutableStateOf(false) }
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
-	val time = formatTime(record.recordedAt.toLocalDateTime().toLocalTime())
+	val time = sleepRange(type, record) ?: formatTime(record.recordedAt.toLocalDateTime().toLocalTime())
 	val values = type?.let { formatRecordValues(it.fields, record.values, yes, no) }.orEmpty()
 	SegmentedListItem(
 		onClick = { onEdit(record) },
@@ -134,3 +134,15 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.SLEEP -> Icons.Default.Bedtime
 	null -> Icons.Default.EditNote
 }
+
+/** Промежуток сна «02:42–10:23»: начало считается от времени записи (конец сна) и длительности. У других видов — `null`. */
+internal fun sleepRange(type: RecordType?, record: RecordEntry): String? {
+	if (type?.builtinKey != BuiltinRecordType.SLEEP) return null
+	val minutes = record.values["sleepMin"]?.toLongOrNull() ?: return null
+	val end = record.recordedAt.toLocalDateTime()
+	return formatTime(end.minusMinutes(minutes).toLocalTime()) + "–" + formatTime(end.toLocalTime())
+}
+
+/** Значения записи одной строкой, у сна с промежутком времени. */
+internal fun recordDetail(type: RecordType, record: RecordEntry, yes: String, no: String): String =
+	listOfNotNull(formatRecordValues(type.fields, record.values, yes, no).ifBlank { null }, sleepRange(type, record)).joinToString(" · ")

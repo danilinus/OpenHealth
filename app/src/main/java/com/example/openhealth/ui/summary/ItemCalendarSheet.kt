@@ -109,6 +109,7 @@ import com.example.openhealth.ui.common.formatDate
 import com.example.openhealth.ui.common.formatTime
 import com.example.openhealth.ui.common.startOfDayMillis
 import com.example.openhealth.ui.common.toLocalDateTime
+import com.example.openhealth.ui.profile.recordDetail
 import com.example.openhealth.ui.profile.formatRecordValues
 import com.example.openhealth.ui.theme.SuccessGreen
 import kotlinx.coroutines.Dispatchers
@@ -474,7 +475,7 @@ private fun DayDetails(
 				records.forEach { record ->
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						Text(formatTime(record.recordedAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
-						Text(formatRecordValues(target.type.fields, record.values, yes, no), style = MaterialTheme.typography.bodyLarge, color = colors.primary)
+						Text(recordDetail(target.type, record, yes, no), style = MaterialTheme.typography.bodyLarge, color = colors.primary)
 					}
 				}
 				if (records.isEmpty()) Text(stringResource(R.string.calendar_no_records), color = colors.onSurfaceVariant)
@@ -522,7 +523,7 @@ private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget
 							.map { TimelineEntry(it.moment, null, when (it.status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }, it.status) } +
 							data.manual.map { TimelineEntry(it.takenAt.toLocalDateTime(), null, manual, DoseStatus.TAKEN) }
 					is CalendarTarget.OfMeasurement -> data.records.map {
-						TimelineEntry(it.recordedAt.toLocalDateTime(), null, formatRecordValues(target.type.fields, it.values, yes, no), null, icon = recordIcon(target.type), fromHealthConnect = it.fromHealthConnect)
+						TimelineEntry(it.recordedAt.toLocalDateTime(), null, recordDetail(target.type, it, yes, no), null, icon = recordIcon(target.type), fromHealthConnect = it.fromHealthConnect)
 					}
 				}
 			}.filter { !it.at.isAfter(now) }
