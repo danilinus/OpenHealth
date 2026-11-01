@@ -131,6 +131,11 @@ class ProfileViewModel(
 		}
 		.stateIn(viewModelScope, started, null)
 
+	/** Последние значения записей по каждому виду: колесо новой записи встаёт на прошлое число. */
+	val latestRecordValues: StateFlow<Map<String, Map<String, String>>> = repo.observeRecords()
+		.map { list -> list.groupBy { it.typeId }.mapValues { (_, entries) -> entries.maxBy { it.recordedAt }.values } }
+		.stateIn(viewModelScope, started, emptyMap())
+
 	/** Графики измерений (вес, давление…): они показываются на «Лечении», а плановые измерения — в «Дневнике». */
 	val measurementSchedules: StateFlow<List<MeasurementSchedule>?> = repo.observeMeasurementSchedules().stateIn(viewModelScope, started, null)
 

@@ -35,9 +35,11 @@ import com.example.openhealth.R
 import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.Schedule
+import androidx.compose.foundation.layout.Column
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.FormSection
+import com.example.openhealth.ui.common.HorizontalNumberWheel
 import com.example.openhealth.ui.common.SwitchLine
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatTime
@@ -166,14 +168,7 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation
 		}
 		when (state.periodType) {
 			PeriodType.DAILY -> Unit
-			PeriodType.EVERY_N_DAYS -> OutlinedTextField(
-				value = state.everyN,
-				onValueChange = { state.everyN = it.filter(Char::isDigit) },
-				singleLine = true,
-				label = { Text(stringResource(R.string.schedule_every_n)) },
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-				modifier = Modifier.fillMaxWidth(),
-			)
+			PeriodType.EVERY_N_DAYS -> HorizontalNumberWheel(stringResource(R.string.schedule_every_n), state.everyN, { state.everyN = it }, 2..60)
 			PeriodType.WEEKDAYS -> {
 				val names = stringArrayResource(R.array.weekdays_short)
 				Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -189,23 +184,9 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation
 				}
 			}
 			PeriodType.ROTATION -> RotationEditor(state, onEdit = { day, time -> rotationEdit = day to time })
-			PeriodType.CYCLE -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				OutlinedTextField(
-					value = state.takeDays,
-					onValueChange = { state.takeDays = it.filter(Char::isDigit) },
-					singleLine = true,
-					label = { Text(stringResource(R.string.schedule_take_days)) },
-					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-					modifier = Modifier.weight(1f),
-				)
-				OutlinedTextField(
-					value = state.pauseDays,
-					onValueChange = { state.pauseDays = it.filter(Char::isDigit) },
-					singleLine = true,
-					label = { Text(stringResource(R.string.schedule_pause_days)) },
-					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-					modifier = Modifier.weight(1f),
-				)
+			PeriodType.CYCLE -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				HorizontalNumberWheel(stringResource(R.string.schedule_take_days), state.takeDays, { state.takeDays = it }, 1..365)
+				HorizontalNumberWheel(stringResource(R.string.schedule_pause_days), state.pauseDays, { state.pauseDays = it }, 1..365)
 			}
 		}
 		val periodError = state.periodError

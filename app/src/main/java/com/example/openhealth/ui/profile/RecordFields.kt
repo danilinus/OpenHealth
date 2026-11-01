@@ -13,6 +13,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -26,6 +30,10 @@ import com.example.openhealth.domain.RecordFieldError
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.ConnectedChoice
 import com.example.openhealth.ui.common.HapticSwitch
+import com.example.openhealth.ui.common.WheelBand
+import com.example.openhealth.ui.common.WheelPicker
+import java.math.BigDecimal
+import java.math.RoundingMode
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.normalizeAmount
 
@@ -41,8 +49,24 @@ internal fun RecordFieldInputs(
 	attempted: Boolean,
 	onChange: (Map<String, String>) -> Unit,
 ) {
+	val wheelFields = type.fields.filter(::usesWheel)
+	val valuesNow by rememberUpdatedState(values)
+	val onChangeNow by rememberUpdatedState(onChange)
+	// Обязательное число на колесе всегда выбрано: пока значения нет, подставляется обычное для этого показателя
+	LaunchedEffect(type.id) {
+		val missing = wheelFields.filter { it.required && valuesNow[it.key].isNullOrBlank() }
+		if (missing.isNotEmpty()) onChangeNow(valuesNow + missing.associate { it.key to wheelText(it, defaultWheelValue(it)) })
+	}
 	Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+		var wheelsShown = false
 		type.fields.forEach { field ->
+			if (usesWheel(field)) {
+				if (!wheelsShown) {
+					wheelsShown = true
+					NumberWheels(wheelFields, values, onChange)
+				}
+				return@forEach
+			}
 			val raw = values[field.key].orEmpty()
 			val message = errors[field.key]?.takeIf { attempted }?.let { fieldErrorText(it, field) }
 			val unit = field.unit
@@ -89,9 +113,12 @@ internal fun RecordFieldInputs(
 }
 
 /** Начальные значения: при правке — сохранённые, у логических полей по умолчанию «нет». */
-internal fun initialValues(type: RecordType, existing: RecordEntry?): Map<String, String> {
+internal fun initialValues(type: RecordType, existing: RecordEntry?, previous: Map<String, String>? = null): Map<String, String> {
 	if (existing != null && existing.typeId == type.id) return existing.values
-	return type.fields.filter { it.kind == FieldKind.BOOLEAN }.associate { it.key to "false" }
+	val flags = type.fields.filter { it.kind == FieldKind.BOOLEAN }.associate { it.key to "false" }
+	// Новая запись начинается с прошлых чисел: вес и давление меняются мало, колесо уже стоит почти там, где надо
+	val numbers = type.fields.filter { it.kind == FieldKind.NUMBER }.mapNotNull { f -> previous?.get(f.key)?.takeIf { it.isNotBlank() }?.let { f.key to it } }
+	return flags + numbers
 }
 
 /** Значения в том виде, в каком их примет проверка и сохранит запись: без пустых, числа с точкой и без лишних нулей. */
@@ -114,4 +141,93 @@ private fun fieldErrorText(error: RecordFieldError, field: RecordField): String 
 	RecordFieldError.NOT_A_NUMBER -> stringResource(R.string.error_number)
 	RecordFieldError.OUT_OF_RANGE -> stringResource(R.string.error_range, formatAmount(field.min), formatAmount(field.max))
 	RecordFieldError.NOT_BOOLEAN, RecordFieldError.UNKNOWN_FIELD -> stringResource(R.string.error_value)
+}
+
+/** Единицы, в которых значения дробные с точностью до десятых: вес, температура, глюкоза. */
+private val OneDecimalUnits = setOf("кг", "°C", "ммоль/л")
+
+private fun wheelDecimals(field: RecordField): Int = if (field.unit in OneDecimalUnits) 1 else 0
+
+/** Число с известными границами выбирается колесом; без границ (свой вид) остаётся поле ввода. */
+internal fun usesWheel(field: RecordField): Boolean {
+	if (field.kind != FieldKind.NUMBER) return false
+	val min = field.min ?: return false
+	val max = field.max ?: return false
+	if (max <= min || max.subtract(min) > BigDecimal(5000)) return false
+	val whole = { v: BigDecimal -> v.stripTrailingZeros().scale() <= 0 }
+	return wheelDecimals(field) == 1 || (whole(min) && whole(max))
+}
+
+/** Значение колеса «по умолчанию» — типичное для показателя; для чужих полей — середина диапазона. */
+private fun defaultWheelValue(field: RecordField): BigDecimal = when (field.key) {
+	"weight" -> BigDecimal("70.0")
+	"systolic" -> BigDecimal("120")
+	"diastolic" -> BigDecimal("80")
+	"pulse" -> BigDecimal("70")
+	"temperature" -> BigDecimal("36.6")
+	"glucose" -> BigDecimal("5.0")
+	"saturation" -> BigDecimal("98")
+	"durationMin" -> BigDecimal("30")
+	else -> field.min!!.add(field.max!!).divide(BigDecimal(2), 0, RoundingMode.HALF_UP)
+}.coerceIn(field.min!!, field.max!!)
+
+private fun BigDecimal.coerceIn(min: BigDecimal, max: BigDecimal): BigDecimal = if (this < min) min else if (this > max) max else this
+
+/** Запись значения колеса: десятичная точка, одна цифра после неё у дробных полей. */
+private fun wheelText(field: RecordField, value: BigDecimal): String =
+	value.setScale(wheelDecimals(field), RoundingMode.HALF_UP).toPlainString()
+
+/**
+ * Числа вида записи колёсами: подписи сверху, под ними общая полоса выбора с колесом у каждого числа. У необязательного
+ * числа в начале колеса стоит «—»: значение не указано. Колесо дробного числа — два: целая часть и десятые.
+ */
+@Composable
+private fun NumberWheels(fields: List<RecordField>, values: Map<String, String>, onChange: (Map<String, String>) -> Unit) {
+	Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+		Row(Modifier.fillMaxWidth()) {
+			fields.forEach { field ->
+				Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+					Text(field.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+					field.unit?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+				}
+			}
+		}
+		WheelBand {
+			Row(Modifier.fillMaxWidth()) {
+				fields.forEach { field ->
+					NumberWheel(field, values[field.key].orEmpty(), { onChange(values + (field.key to it)) }, Modifier.weight(1f))
+				}
+			}
+		}
+	}
+}
+
+@Composable
+private fun NumberWheel(field: RecordField, raw: String, onValue: (String) -> Unit, modifier: Modifier) {
+	val decimals = wheelDecimals(field)
+	val optional = !field.required
+	val low = field.min!!.setScale(0, RoundingMode.FLOOR).toInt()
+	val high = field.max!!.setScale(0, RoundingMode.FLOOR).toInt()
+	val ints = remember(low, high, optional) { (if (optional) listOf("—") else emptyList()) + (low..high).map { it.toString() } }
+	val tenths = remember { (0..9).map { it.toString() } }
+	val shown = normalizeAmount(raw).toBigDecimalOrNull() ?: if (optional) null else defaultWheelValue(field)
+	val offset = if (optional) 1 else 0
+	val whole = shown?.setScale(0, RoundingMode.FLOOR)?.toInt()
+	val intIndex = if (whole == null) 0 else (whole - low).coerceIn(0, high - low) + offset
+	val tenthIndex = if (shown == null || whole == null) 0 else shown.subtract(BigDecimal(whole)).movePointRight(1).setScale(0, RoundingMode.HALF_UP).toInt().coerceIn(0, 9)
+
+	fun emit(intPart: Int, tenth: Int) {
+		val value = BigDecimal(intPart).add(BigDecimal(tenth).movePointLeft(1))
+		onValue(wheelText(field, if (value > field.max) field.max else value))
+	}
+
+	if (decimals == 0) {
+		WheelPicker(ints, intIndex, { index -> if (optional && index == 0) onValue("") else onValue((low + index - offset).toString()) }, modifier)
+	} else {
+		Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+			WheelPicker(ints, intIndex, { index -> if (optional && index == 0) onValue("") else emit(low + index - offset, tenthIndex) }, Modifier.weight(1.2f))
+			Text(",", style = MaterialTheme.typography.headlineSmall)
+			WheelPicker(tenths, tenthIndex, { index -> if (whole != null) emit(whole, index) }, Modifier.weight(0.8f))
+		}
+	}
 }

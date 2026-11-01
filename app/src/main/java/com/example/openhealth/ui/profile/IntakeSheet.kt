@@ -208,6 +208,8 @@ fun IntakeSheet(
 	initialAt: LocalDateTime? = null,
 	typeChoices: List<RecordType>? = null,
 	onManageTypes: () -> Unit = {},
+	/** Последние значения по каждому виду (typeId → значения): новая запись начинается с них. */
+	previousValues: Map<String, Map<String, String>> = emptyMap(),
 ) {
 	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
@@ -274,7 +276,7 @@ fun IntakeSheet(
 		parseAmount(amounts[entry.key] ?: formatAmount(entry.dose.event?.dosage ?: entry.dose.schedule.dosage)) ?: BigDecimal.ZERO
 
 	fun valuesOf(entry: Entry.Measure): Map<String, String> =
-		fieldValues[entry.key] ?: initialValues(entry.item.type, entry.item.existing)
+		fieldValues[entry.key] ?: initialValues(entry.item.type, entry.item.existing, previousValues[entry.item.type.id])
 
 	fun errorsOf(entry: Entry.Measure) = RecordValidation.validate(entry.item.type.fields, canonicalValues(entry.item.type, valuesOf(entry)))
 
