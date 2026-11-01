@@ -100,8 +100,10 @@ import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.RecordValidation
 import com.example.openhealth.domain.TimingNote
+import com.example.openhealth.domain.HEALTH_CONNECT_NOTE
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.DayDialog
+import com.example.openhealth.ui.common.DiscardGuardSheet
 import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatAmount
@@ -233,7 +235,7 @@ fun IntakeSheet(
 
 	val existingDose = (only as? Entry.Dose)?.dose?.event
 	val existingRecord = (only as? Entry.Measure)?.item?.existing
-	var note by remember { mutableStateOf(existingDose?.note ?: existingRecord?.note.orEmpty()) }
+	var note by remember { mutableStateOf(existingDose?.note ?: existingRecord?.userNote.orEmpty()) }
 	var attempted by remember { mutableStateOf(false) }
 	var snoozeMenu by remember { mutableStateOf(false) }
 	var customTime by remember { mutableStateOf(false) }
@@ -248,6 +250,8 @@ fun IntakeSheet(
 		?: initialAt
 	var intake by remember { mutableStateOf(knownAt ?: LocalDateTime.now()) }
 	var intakeNow by remember { mutableStateOf(knownAt == null) }
+	val initialIntake = remember { intake }
+	val initialIntakeNow = remember { intakeNow }
 	val future = !intakeNow && intake.isAfter(LocalDateTime.now())
 	// Пока время не выбрано руками, показываем текущее и обновляем его каждую минуту
 	val clock by produceState(LocalTime.now()) {
@@ -306,7 +310,8 @@ fun IntakeSheet(
 						typeId = entry.item.type.id,
 						recordedAt = takenAt,
 						values = canonicalValues(entry.item.type, valuesOf(entry)),
-						note = text ?: entry.item.existing?.note.orEmpty(),
+						// Пометка источника не теряется, если пользователь не написал свою заметку
+						note = if (entry.item.existing?.fromHealthConnect == true && text.isNullOrBlank()) HEALTH_CONNECT_NOTE else text ?: entry.item.existing?.note.orEmpty(),
 						createdAt = entry.item.existing?.createdAt ?: 0,
 					)
 				},
@@ -316,7 +321,12 @@ fun IntakeSheet(
 		)
 	}
 
-	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+	// Несохранённый ввод: дозы, значения измерений, заметка или время, изменённые руками
+	val dirty = amounts.isNotEmpty() ||
+		entries.filterIsInstance<Entry.Measure>().any { e -> fieldValues[e.key]?.let { it != initialValues(e.item.type, e.item.existing, previousValues[e.item.type.id]) } == true } ||
+		note != (existingDose?.note ?: existingRecord?.userNote.orEmpty()) ||
+		intakeNow != initialIntakeNow || intake != initialIntake
+	DiscardGuardSheet(dirty = dirty, onDismiss = onDismiss) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp)) {
 			// Содержимое прокручивается, кнопки действий внизу всегда на виду
 			Column(

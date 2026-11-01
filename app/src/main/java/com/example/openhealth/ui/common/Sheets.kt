@@ -104,6 +104,35 @@ fun EditSheet(
 	}
 }
 
+/**
+ * Лист-«форма» без кнопок сохранения внутри ([IntakeSheet] и подобные): то же, что в [EditSheet], защита от случайного
+ * закрытия. Пока [dirty], смахивание вниз, касание вне листа и «назад» не закрывают его, а спрашивают подтверждение.
+ */
+@Composable
+fun DiscardGuardSheet(dirty: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+	var confirmDiscard by remember { mutableStateOf(false) }
+	val dirtyNow by rememberUpdatedState(dirty)
+	ModalBottomSheet(
+		onDismissRequest = { if (dirtyNow) confirmDiscard = true else onDismiss() },
+		sheetState = rememberBottomSheetState(
+			initialValue = SheetValue.Hidden,
+			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+			confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
+		),
+		content = content,
+	)
+	if (confirmDiscard) {
+		ConfirmDialog(
+			title = stringResource(R.string.discard_title),
+			text = stringResource(R.string.discard_text),
+			confirmLabel = stringResource(R.string.discard_confirm),
+			onConfirm = { confirmDiscard = false; onDismiss() },
+			onDismiss = { confirmDiscard = false },
+			icon = Icons.Default.Warning,
+		)
+	}
+}
+
 /** `true`, если [values] отличаются от тех, что были при первом показе листа (есть несохранённый ввод). */
 @Composable
 fun rememberDirty(vararg values: Any?): Boolean {

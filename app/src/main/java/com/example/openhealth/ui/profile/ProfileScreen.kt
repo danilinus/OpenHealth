@@ -151,8 +151,6 @@ private sealed interface Sheet {
 	data class Symptoms(val focus: String? = null) : Sheet
 	/** Календарь месячных: дни отмечаются галочками, в том числе за прошлое. */
 	data object CycleCalendar : Sheet
-	/** Подробный календарь препарата или измерения из «Сводки». */
-	data class ItemCalendar(val target: CalendarTarget) : Sheet
 	data object RecordTypeList : Sheet
 	data class RecordTypeEdit(val type: RecordType?) : Sheet
 	data class DoseDetail(val dose: PlannedDose) : Sheet
@@ -256,6 +254,9 @@ private fun ProfileScreenContent(
 	var sectionName by rememberSaveable { mutableStateOf(ProfileSection.TODAY.name) }
 	val current = visible.firstOrNull { it.name == sectionName } ?: visible.first()
 	var sheet by remember { mutableStateOf<Sheet?>(null) }
+	// Календарь препарата или измерения живёт отдельно от остальных листов: ввод записи открывается поверх него, и после
+	// сохранения календарь остаётся на месте (на том же месяце), а не закрывается
+	var calendar by remember { mutableStateOf<CalendarTarget?>(null) }
 	// Новый набор анализов открывает кнопка «+» профиля, а сам лист живёт в разделе анализов
 	var creatingLabPanel by remember { mutableStateOf(false) }
 	val context = LocalContext.current
@@ -490,8 +491,8 @@ private fun ProfileScreenContent(
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,
 							padding = padding,
-							onOpenMedication = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMedication(it)) },
-							onOpenMeasurement = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMeasurement(it)) },
+							onOpenMedication = { calendar = CalendarTarget.OfMedication(it) },
+							onOpenMeasurement = { calendar = CalendarTarget.OfMeasurement(it) },
 							profileName = profile?.name.orEmpty(),
 							tabsColor = tabsColor,
 						)
@@ -556,6 +557,18 @@ private fun ProfileScreenContent(
 		)
 	}
 
+	calendar?.let { target ->
+		ItemCalendarSheet(
+			repository = repository,
+			target = target,
+			onDismiss = { calendar = null },
+			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
+			onSetSlotTaken = { id, scheduleId, moment, taken -> vm.setSlotTaken(id, scheduleId, moment, taken) },
+			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
+			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
+			onDeleteManualDose = { vm.deleteManualDose(it) },
+		)
+	}
 	when (val open = sheet) {
 		null -> Unit
 		is Sheet.MedicationEdit -> MedicationSheet(
@@ -661,16 +674,6 @@ private fun ProfileScreenContent(
 			cycleDay = cycleDay,
 			onDismiss = { sheet = null },
 			onToggle = { day, on -> vm.setPeriodDay(day, on) },
-		)
-		is Sheet.ItemCalendar -> ItemCalendarSheet(
-			repository = repository,
-			target = open.target,
-			onDismiss = { sheet = null },
-			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
-			onSetSlotTaken = { id, scheduleId, moment, taken -> vm.setSlotTaken(id, scheduleId, moment, taken) },
-			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
-			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
-			onDeleteManualDose = { vm.deleteManualDose(it) },
 		)
 		Sheet.RecordTypeList -> RecordTypesSheet(
 			types = types,
