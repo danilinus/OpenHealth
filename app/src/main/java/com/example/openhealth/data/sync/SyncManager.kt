@@ -125,6 +125,30 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		_status.update { it - profileId }
 	}
 
+	/** Все документы профиля в текущем виде: то же содержимое, что уходит на сервер. Нужно резервной копии. */
+	suspend fun exportDocs(profileId: String): List<SyncDoc> = Local(profileId, null).docs()
+
+	/** Вносит документы копии в профиль (без сервера): картинки должны быть уже на месте, см. [restoreImage]. */
+	suspend fun importDocs(profileId: String, docs: List<SyncDoc>) = Local(profileId, null).apply(docs, emptyList())
+
+	/** Картинки профиля (аватар и фото препаратов): ключ «папка/имя файла» → файл. Имя — отпечаток содержимого. */
+	suspend fun imageFiles(profileId: String): Map<String, File> {
+		val files = LinkedHashMap<String, File>()
+		registry.profile(profileId).first()?.avatarPath?.let { path -> images.nameOf(path)?.let { files["avatars/$it"] = File(path) } }
+		registry.repository(profileId).observeMedications().first().forEach { med ->
+			med.imagePath?.let { path -> images.nameOf(path)?.let { files["medications/$it"] = File(path) } }
+		}
+		return files
+	}
+
+	/** Кладёт картинку из копии на своё место: документ профиля или препарата найдёт её по имени. */
+	fun restoreImage(key: String, bytes: ByteArray) {
+		val folder = key.substringBefore('/')
+		val name = key.substringAfter('/')
+		if (folder !in setOf("avatars", "medications") || '/' in name || name.startsWith(".")) return
+		images.fileFor(folder, name).takeIf { !it.isFile }?.writeBytes(bytes)
+	}
+
 	/** Один обмен с сервером; одновременно для профиля идёт не более одного. */
 	suspend fun syncNow(profileId: String) {
 		val config = _configs.value[profileId] ?: return
@@ -175,13 +199,13 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	 * Файл картинки для папки [folder] по имени [name] из документа: `null` в документе — картинки нет. Если такой файл уже
 	 * есть на устройстве, берётся он, иначе скачивается с сервера; не удалось скачать — остаётся [current].
 	 */
-	private suspend fun resolveImage(remote: HttpRemote, profileId: String, folder: String, name: String?, current: String?): String? {
+	private suspend fun resolveImage(remote: HttpRemote?, profileId: String, folder: String, name: String?, current: String?): String? {
 		if (name == null) return null
 		if (current != null && images.nameOf(current) == name) return current
 		val target = images.fileFor(folder, name)
 		if (target.isFile) return target.path
 		return try {
-			val bytes = remote.getFile(profileId, name) ?: return current
+			val bytes = remote?.getFile(profileId, name) ?: return current
 			target.writeBytes(bytes)
 			target.path
 		} catch (e: SyncException) {
@@ -192,7 +216,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	private fun setStatus(id: String, block: (SyncStatus) -> SyncStatus) = _status.update { it + (id to block(it[id] ?: SyncStatus())) }
 
 	/** Локальная сторона обмена: база профиля и его запись в реестре. */
-	private inner class Local(private val id: String, private val remote: HttpRemote) : LocalSide {
+	private inner class Local(private val id: String, private val remote: HttpRemote?) : LocalSide {
 		private val repo get() = registry.repository(id)
 
 		override suspend fun docs(): List<SyncDoc> {

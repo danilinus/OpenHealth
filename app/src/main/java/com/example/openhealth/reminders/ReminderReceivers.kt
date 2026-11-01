@@ -99,6 +99,7 @@ class MissedCheckReceiver : BroadcastReceiver() {
 				reminders.onHeartbeat()
 				// Заодно подтягиваются данные Health Connect: взвешивание на умных весах закроет плановое
 				context.app.healthConnect.syncAllInBackground()
+				context.app.backup.runAutoIfDue()
 			}
 		} else {
 			reminders.runAsync(goAsync()) { reminders.onMissedCheck() }
