@@ -95,6 +95,7 @@ fun symptomName(key: String): Int = when (key) {
 	"apathy" -> R.string.symptom_apathy
 	"stress" -> R.string.symptom_stress
 	"panic" -> R.string.symptom_panic
+	"period" -> R.string.symptom_period
 	"flow_light" -> R.string.symptom_flow_light
 	"flow_medium" -> R.string.symptom_flow_medium
 	"flow_heavy" -> R.string.symptom_flow_heavy
@@ -189,6 +190,7 @@ fun symptomIcon(key: String): ImageVector = when (key) {
 	"apathy" -> Icons.Filled.Contrast
 	"stress" -> Icons.Filled.Bolt
 	"panic" -> Icons.Filled.Report
+	"period" -> Icons.Filled.WaterDrop
 	"flow_light" -> Icons.Filled.WaterDrop
 	"flow_medium" -> Icons.Filled.Bloodtype
 	"flow_heavy" -> Icons.Filled.Bloodtype

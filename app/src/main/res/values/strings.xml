@@ -593,6 +593,7 @@
 	<string name="symptom_apathy">Апатия</string>
 	<string name="symptom_stress">Стресс</string>
 	<string name="symptom_panic">Паника</string>
+	<string name="symptom_period">Месячные</string>
 	<string name="symptom_flow_light">Скудные</string>
 	<string name="symptom_flow_medium">Умеренные</string>
 	<string name="symptom_flow_heavy">Обильные</string>
@@ -652,7 +653,7 @@
 	<string name="cycle_phase_follicular">Фолликулярная фаза</string>
 	<string name="cycle_phase_fertile">Фертильное окно</string>
 	<string name="cycle_phase_luteal">Лютеиновая фаза</string>
-	<string name="cycle_next_in">следующие месячные через %1$d дн.</string>
+	<string name="cycle_next_in">ориентировочно следующие месячные через %1$d дн.</string>
 	<string name="cycle_mark">Отметить</string>
 	<string name="summary_period_choose">Выбрать период</string>
 	<string name="summary_done_of">Выполнено %1$d из %2$d</string>

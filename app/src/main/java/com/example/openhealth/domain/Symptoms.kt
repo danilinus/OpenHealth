@@ -84,6 +84,7 @@ object Symptoms {
 		Symptom("sex_protected", SymptomCategory.INTIMACY, countable = true),
 		Symptom("sex_unprotected", SymptomCategory.INTIMACY, countable = true),
 		Symptom("masturbation", SymptomCategory.INTIMACY, countable = true),
+		Symptom("period", SymptomCategory.CYCLE),
 		Symptom("flow_light", SymptomCategory.CYCLE),
 		Symptom("flow_medium", SymptomCategory.CYCLE),
 		Symptom("flow_heavy", SymptomCategory.CYCLE),
@@ -109,8 +110,8 @@ object Symptoms {
 
 	fun find(key: String): Symptom? = byKey[key]
 
-	/** Ключи месячных: интенсивность выделений; день с любым из них — день менструации. */
-	val flowKeys: Set<String> = setOf("flow_light", "flow_medium", "flow_heavy")
+	/** Ключи месячных: «период» (без интенсивности) и интенсивность выделений; день с любым из них — день менструации. */
+	val flowKeys: Set<String> = setOf("period", "flow_light", "flow_medium", "flow_heavy")
 
 	/** Симптомы, доступные профилю: женские группы — только для [Sex.FEMALE]. */
 	fun availableFor(sex: Sex): List<Symptom> = all.filter { !it.category.femaleOnly || sex == Sex.FEMALE }

@@ -221,11 +221,11 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
-	/** Отмечает день [day] как день месячных (средняя интенсивность) или снимает все отметки месячных за этот день. */
+	/** Отмечает день [day] как день месячных (без интенсивности: её пользователь выбирает сам) или снимает все отметки месячных за этот день. */
 	fun setPeriodDay(day: LocalDate, on: Boolean) = viewModelScope.launch {
 		val flow = repo.observeSymptoms(day, day).first().map { it.key }.filter { it in Symptoms.flowKeys }
 		if (on) {
-			if (flow.isEmpty()) repo.setSymptom(day, "flow_medium", 1)
+			if (flow.isEmpty()) repo.setSymptom(day, "period", 1)
 		} else {
 			flow.forEach { repo.setSymptom(day, it, 0) }
 		}

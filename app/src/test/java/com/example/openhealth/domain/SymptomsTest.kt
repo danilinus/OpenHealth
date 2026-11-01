@@ -31,10 +31,11 @@ class SymptomsTest {
 		val day = LocalDate.of(2026, 5, 1)
 		val entries = listOf(
 			SymptomEntry("1", day, "flow_medium"),
+			SymptomEntry("4", day.plusDays(3), "period"),
 			SymptomEntry("2", day.plusDays(1), "flow_heavy", deleted = true),
 			SymptomEntry("3", day.plusDays(2), "headache"),
 		)
-		assertEquals(setOf(day), Symptoms.flowDays(entries))
+		assertEquals(setOf(day, day.plusDays(3)), Symptoms.flowDays(entries))
 	}
 
 	@Test
