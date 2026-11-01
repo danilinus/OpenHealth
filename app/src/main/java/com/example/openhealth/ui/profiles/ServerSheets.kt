@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.openhealth.ui.common.DiscardGuardSheet
 import com.example.openhealth.R
 import com.example.openhealth.app
 import com.example.openhealth.data.sync.RemoteProfile
@@ -63,7 +64,7 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 	var busy by remember { mutableStateOf(false) }
 	var error by remember { mutableStateOf<String?>(null) }
 
-	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+	DiscardGuardSheet(dirty = (url.isNotBlank() || token.isNotBlank()) && !busy, onDismiss = onDismiss) {
 		Column(
 			Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -131,7 +132,7 @@ fun AttachSheet(existingIds: Set<String>, onDismiss: () -> Unit, onAttached: (St
 	var error by remember { mutableStateOf<String?>(null) }
 	var found by remember { mutableStateOf<List<RemoteProfile>?>(null) }
 
-	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+	DiscardGuardSheet(dirty = (url.isNotBlank() || token.isNotBlank()) && !busy, onDismiss = onDismiss) {
 		Column(
 			Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),

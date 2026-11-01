@@ -54,6 +54,7 @@ import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.Symptom
 import com.example.openhealth.domain.SymptomCategory
 import com.example.openhealth.domain.Symptoms
+import com.example.openhealth.ui.common.DiscardGuardSheet
 import com.example.openhealth.ui.common.SymptomChip
 import com.example.openhealth.ui.common.symptomCategoryName
 import com.example.openhealth.ui.common.symptomName
@@ -127,7 +128,7 @@ fun SymptomPickerSheet(
 		chosen = if (current > 1) chosen + (key to current - 1) else chosen - key
 	}
 
-	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+	DiscardGuardSheet(dirty = chosen != selected, onDismiss = onDismiss) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Text(stringResource(R.string.symptoms_title), style = MaterialTheme.typography.headlineSmall)
 			OutlinedTextField(
