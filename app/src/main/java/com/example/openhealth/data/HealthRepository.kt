@@ -93,6 +93,8 @@ interface HealthRepository {
 	/** Записи; при [typeId] — только записи этого вида. */
 	fun observeRecords(typeId: String? = null, from: Long = Long.MIN_VALUE, to: Long = Long.MAX_VALUE): Flow<List<RecordEntry>>
 	suspend fun saveRecord(record: RecordEntry)
+	/** Запись по id, в том числе удалённая; `null` — такой записи не было. Нужна импорту, чтобы не вернуть удалённое. */
+	suspend fun findRecord(id: String): RecordEntry?
 	suspend fun deleteRecord(id: String)
 
 	/** Наборы анализов. */

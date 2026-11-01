@@ -22,6 +22,9 @@ class App : Application() {
 	/** Напоминания о приёме: будильники, уведомления, низкий остаток. */
 	val reminders: Reminders by lazy { Reminders(this) }
 
+	/** Чтение данных здоровья из Health Connect (умные весы, часы) в записи профилей. */
+	val healthConnect: com.example.openhealth.data.health.HealthConnectSync by lazy { com.example.openhealth.data.health.HealthConnectSync(this) }
+
 	/**
 	 * Переход из уведомления, ещё не обработанный навигацией. Навигация читает его и сбрасывает в `null`.
 	 * Ставит [MainActivity] при открытии из уведомления.

@@ -216,6 +216,13 @@ private fun ProfileScreenContent(
 	val takenCounts by vm.takenCounts.collectAsState()
 	val daySymptoms by vm.daySymptoms.collectAsState()
 	val symptomHistory by vm.symptomHistory.collectAsState()
+	val latestRecordValues by vm.latestRecordValues.collectAsState()
+	// Данные из Health Connect (умные весы, часы) подтягиваются при каждом открытии профиля
+	val hcScope = androidx.compose.runtime.rememberCoroutineScope()
+	val hcContext = androidx.compose.ui.platform.LocalContext.current
+	androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+		hcScope.launch { runCatching { hcContext.app.healthConnect.syncIfEnabled(profileId) } }
+	}
 	val now by vm.now.collectAsState()
 	val today by vm.today.collectAsState()
 	val visibleOrNull by vm.visibleTabs.collectAsState()
@@ -589,6 +596,7 @@ private fun ProfileScreenContent(
 					// Вид выбирается только у новой записи вне графика; у планового измерения и правки он задан
 					typeChoices = if (open.entry == null && open.slot == null) activeTypes else null,
 					onManageTypes = { sheet = Sheet.RecordTypeList },
+					previousValues = latestRecordValues,
 				)
 			}
 		}

@@ -168,6 +168,8 @@ class LocalHealthRepository(
 
 	override suspend fun saveRecord(record: RecordEntry) = dao.upsertRecord(record.toEntity())
 
+	override suspend fun findRecord(id: String): RecordEntry? = dao.recordById(id)?.toDomain()
+
 	override suspend fun deleteRecord(id: String) = dao.markRecordDeleted(id, now())
 
 	override fun observeLabPanels(): Flow<List<LabPanel>> =

@@ -4,7 +4,9 @@ package com.example.openhealth.ui.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bloodtype
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EditNote
@@ -117,5 +119,7 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.TEMPERATURE -> Icons.Default.Thermostat
 	BuiltinRecordType.GLUCOSE -> Icons.Default.WaterDrop
 	BuiltinRecordType.SATURATION -> Icons.Default.Air
+	BuiltinRecordType.STEPS -> Icons.Default.DirectionsWalk
+	BuiltinRecordType.SLEEP -> Icons.Default.Bedtime
 	null -> Icons.Default.EditNote
 }

@@ -67,6 +67,15 @@ object BuiltinRecordTypes {
 			BuiltinRecordType.SATURATION, "Сатурация", "saturation", 8,
 			listOf(field("saturation", "SpO₂", FieldKind.NUMBER, "%", 50, 100, required = true)),
 		),
+		// Шаги и сон приходят из Health Connect (часы, браслеты), вручную их вносят редко
+		RecordTemplate(
+			BuiltinRecordType.STEPS, "Шаги", "steps", 9,
+			listOf(field("steps", "Шаги", FieldKind.NUMBER, "шагов", 0, 200000, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.SLEEP, "Сон", "sleep", 10,
+			listOf(field("sleepMin", "Длительность", FieldKind.NUMBER, "мин", 0, 1440, required = true)),
+		),
 	)
 
 	/** Виды, которые включены в новом профиле сразу. */

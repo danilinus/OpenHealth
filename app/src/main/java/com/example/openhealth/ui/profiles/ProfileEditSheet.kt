@@ -163,6 +163,7 @@ fun ProfileEditSheet(
 		if (nightThreshold != null && onNightThreshold != null) {
 			PickerRow(stringResource(R.string.night_threshold), formatTime(nightThreshold), onClick = { picking = true }, modifier = Modifier.fillMaxWidth())
 		}
+		HealthConnectSection(profile.id, context)
 	}
 	if (picking && nightThreshold != null && onNightThreshold != null) {
 		TimeDialog(initial = nightThreshold, onConfirm = { onNightThreshold(it); picking = false }, onDismiss = { picking = false })

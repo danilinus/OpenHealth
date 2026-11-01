@@ -139,6 +139,21 @@
 		<item quantity="many">%1$d минут</item>
 		<item quantity="other">%1$d минут</item>
 	</plurals>
+	<string name="hc_title">Health Connect</string>
+	<string name="hc_enable">Брать данные из Health Connect</string>
+	<string name="hc_hint">Вес с умных весов, давление, пульс покоя, температура, сахар, сатурация, шаги и сон попадают в записи этого профиля сами. Внесённое измерение закрывает плановое.</string>
+	<string name="hc_unavailable">Health Connect на этом устройстве недоступен</string>
+	<string name="hc_needs_update">Нужно обновить Health Connect</string>
+	<string name="hc_install">Открыть в магазине</string>
+	<string name="hc_need_permission">Разрешите чтение данных в Health Connect</string>
+	<string name="hc_grant">Выдать разрешения</string>
+	<string name="hc_sync_now">Обновить сейчас</string>
+	<string name="hc_last_sync">Последняя сверка: %1$s</string>
+	<string name="hc_never">Сверки ещё не было</string>
+	<string name="hc_imported">Внесено записей: %1$d</string>
+	<string name="notify_low_stock_days">Осталось %1$s — хватит на %2$d дн., пора купить</string>
+	<string name="medication_low_days">Дней до конца остатка</string>
+	<string name="medication_low_days_on">Предупредить заранее, по дням</string>
 	<string name="notify_low_stock_text">Осталось %1$s, пора купить</string>
 
 	<!-- Общее -->

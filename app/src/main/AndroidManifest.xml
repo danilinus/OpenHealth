@@ -6,6 +6,20 @@
 	<uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 	<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+	<!-- Health Connect: чтение данных здоровья, которые туда пишут умные весы, часы и другие приложения -->
+	<uses-permission android:name="android.permission.health.READ_WEIGHT" />
+	<uses-permission android:name="android.permission.health.READ_BLOOD_PRESSURE" />
+	<uses-permission android:name="android.permission.health.READ_RESTING_HEART_RATE" />
+	<uses-permission android:name="android.permission.health.READ_BODY_TEMPERATURE" />
+	<uses-permission android:name="android.permission.health.READ_BLOOD_GLUCOSE" />
+	<uses-permission android:name="android.permission.health.READ_OXYGEN_SATURATION" />
+	<uses-permission android:name="android.permission.health.READ_STEPS" />
+	<uses-permission android:name="android.permission.health.READ_SLEEP" />
+
+	<queries>
+		<package android:name="com.google.android.apps.healthdata" />
+	</queries>
+
 	<application
 		android:name=".App"
 		android:allowBackup="true"
@@ -22,7 +36,24 @@
 		<!-- Вход с рабочего стола — через один из activity-alias ниже: значок выбирается в настройках -->
 		<activity
 			android:name=".MainActivity"
-			android:exported="true" />
+			android:exported="true">
+			<!-- Health Connect открывает это, когда пользователь хочет узнать, зачем приложению данные -->
+			<intent-filter>
+				<action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+			</intent-filter>
+		</activity>
+
+		<!-- Android 14+: страница использования разрешений здоровья открывается через этот alias -->
+		<activity-alias
+			android:name="ViewPermissionUsageActivity"
+			android:exported="true"
+			android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+			android:targetActivity=".MainActivity">
+			<intent-filter>
+				<action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+				<category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+			</intent-filter>
+		</activity-alias>
 
 		<!-- Срабатывание будильника приёма (системе доступен только явный компонент приложения) -->
 		<receiver
@@ -52,6 +83,7 @@
 				<action android:name="android.intent.action.BOOT_COMPLETED" />
 				<action android:name="android.intent.action.TIME_SET" />
 				<action android:name="android.intent.action.TIMEZONE_CHANGED" />
+				<action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
 			</intent-filter>
 		</receiver>
 
