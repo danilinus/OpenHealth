@@ -411,8 +411,8 @@ private fun DayCell(
 					softWrap = false,
 					modifier = Modifier
 						.align(Alignment.TopStart)
-						.offset(x = if (isSelected) circle - 12.dp else circle - 4.dp, y = (-1).dp)
-						.then(if (isSelected) Modifier.border(1.5.dp, colors.surface, CircleShape).background(badge, CircleShape).padding(horizontal = 5.dp, vertical = 2.dp) else Modifier),
+						.offset(x = if (isSelected) circle - 10.dp else circle - 4.dp, y = (-1).dp)
+						.then(if (isSelected) Modifier.border(1.5.dp, colors.surface, CircleShape).background(badge, CircleShape).padding(horizontal = 3.dp, vertical = 2.dp) else Modifier),
 				)
 			}
 		}
