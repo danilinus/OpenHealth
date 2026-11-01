@@ -16,6 +16,17 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import com.example.openhealth.ui.common.TimelineEntry
+import com.example.openhealth.ui.common.timelineDays
+import com.example.openhealth.ui.profile.recordIcon
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -193,6 +204,8 @@ fun ItemCalendarSheet(
 	var selected by remember { mutableStateOf<LocalDate?>(null) }
 	var quick by rememberSaveable { mutableStateOf(false) }
 	var tab by rememberSaveable { mutableIntStateOf(0) }
+	val historyState = rememberLazyListState()
+	val scope = rememberCoroutineScope()
 	// Подробности выбранного дня читаются по его месяцу, даже если страница уже перелистана
 	val detailMonth = selected?.let { YearMonth.from(it) }
 	val detail by remember(repository, id, detailMonth) { detailMonth?.let { monthFlow(repository, target, it) } ?: flowOf(null) }.collectAsState(initial = null)
@@ -216,7 +229,8 @@ fun ItemCalendarSheet(
 			Text(title, style = MaterialTheme.typography.headlineSmall, modifier = side)
 			PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
 				Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.calendar_tab_calendar)) })
-				Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.calendar_tab_list)) })
+				// Повторное нажатие на «Список» возвращает его в начало
+				Tab(selected = tab == 1, onClick = { if (tab == 1) scope.launch { historyState.animateScrollToItem(0) } else tab = 1 }, text = { Text(stringResource(R.string.calendar_tab_list)) })
 			}
 			AnimatedContent(
 				targetState = tab,
@@ -231,7 +245,7 @@ fun ItemCalendarSheet(
 				if (page == 1) {
 					// Пока высота календаря неизвестна (вкладка восстановлена сразу на «Списке») — запасная постоянная высота
 					val height = Modifier.height(if (calendarHeight > 0) with(density) { calendarHeight.toDp() } else 480.dp)
-					ItemHistoryList(repository, target, side.then(height))
+					ItemHistoryList(repository, target, side.then(height), historyState)
 				} else {
 					// Высота календаря постоянна (сетка всегда 6 недель); меняется только при показе подробностей дня —
 					// тогда плавно, чтобы лист не прыгал
@@ -476,75 +490,54 @@ private fun DayDetails(
 	}
 }
 
-/** Одна строка списка: слева подпись (статус приёма или значения записи), справа время и отметка. */
-private class HistoryRow(val time: LocalTime, val label: String, val status: DoseStatus?)
-
 /**
- * Вкладка «Список»: события препарата или записи измерения по дням, новые сверху; месяцы подгружаются по кнопке.
- * Высоту задаёт [modifier] (как у календаря), список прокручивается внутри неё — так окно не меняет размер,
- * пока месяцы грузятся и пока список растёт.
+ * Вкладка «Список»: события препарата или записи измерения по дням в виде ленты времени, новые сверху. Месяцы подгружаются
+ * сами, когда прокрутка подходит к концу. Высоту задаёт [modifier] (как у календаря), список прокручивается внутри неё —
+ * так окно не меняет размер, пока месяцы грузятся и пока список растёт. [state] нужен, чтобы вкладка возвращалась наверх.
  */
 @Composable
-private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget, modifier: Modifier) {
+private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget, modifier: Modifier, state: LazyListState) {
 	var months by rememberSaveable { mutableIntStateOf(2) }
-	val current = YearMonth.now()
-	Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-		repeat(months) { i -> HistoryMonth(repository, target, current.minusMonths(i.toLong())) }
-		if (months <= HISTORY_MONTHS) {
-			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { months += 2 }) { Text(stringResource(R.string.calendar_list_more)) }
-		}
-	}
-}
-
-@Composable
-private fun HistoryMonth(repository: HealthRepository, target: CalendarTarget, month: YearMonth) {
 	val id = target.id()
-	val data by remember(repository, id, month) { monthFlow(repository, target, month) }.collectAsState(initial = null)
-	val loaded = data ?: return
-	val colors = MaterialTheme.colorScheme
-	val now = LocalDateTime.now()
 	val taken = stringResource(R.string.calendar_taken)
 	val skipped = stringResource(R.string.dose_skipped)
 	val missed = stringResource(R.string.dose_missed)
 	val manual = stringResource(R.string.calendar_manual)
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
-	// Плановые приёмы без исхода (ещё впереди) в историю не попадают
-	val rows: List<Pair<LocalDateTime, HistoryRow>> = when (target) {
-		is CalendarTarget.OfMedication ->
-			loaded.doses.filter { it.status == DoseStatus.TAKEN || it.status == DoseStatus.SKIPPED || it.status == DoseStatus.MISSED }
-				.map { it.moment to HistoryRow(it.moment.toLocalTime(), when (it.status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }, it.status) } +
-				loaded.manual.map { val at = it.takenAt.toLocalDateTime(); at to HistoryRow(at.toLocalTime(), manual, DoseStatus.TAKEN) }
-		is CalendarTarget.OfMeasurement -> loaded.records.map {
-			val at = it.recordedAt.toLocalDateTime()
-			at to HistoryRow(at.toLocalTime(), formatRecordValues(target.type.fields, it.values, yes, no), null)
-		}
-	}.filter { !it.first.isAfter(now) }
-	val byDay = rows.groupBy { it.first.toLocalDate() }.toSortedMap(compareByDescending { it })
-	if (byDay.isEmpty() && month == YearMonth.now()) {
-		Text(stringResource(R.string.calendar_list_empty), color = colors.onSurfaceVariant)
+	val flow = remember(repository, id, months) {
+		val current = YearMonth.now()
+		combine((0 until months).map { monthFlow(repository, target, current.minusMonths(it.toLong())) }) { it.toList() }
 	}
-	byDay.forEach { (day, items) ->
-		Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-			Text(formatDate(day), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
-			Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(colors.surfaceContainer)) {
-				items.sortedByDescending { it.first }.forEachIndexed { index, (_, row) ->
-					if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-					Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-						Text(row.label, style = MaterialTheme.typography.bodyLarge, color = colors.onSurface, modifier = Modifier.weight(1f))
-						Text(formatTime(row.time), style = MaterialTheme.typography.titleMedium, color = if (row.status == null) colors.primary else colors.onSurfaceVariant)
-						row.status?.let { status ->
-							val icon: ImageVector = if (status == DoseStatus.TAKEN) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel
-							val tint = when (status) {
-								DoseStatus.TAKEN -> SuccessGreen
-								DoseStatus.MISSED -> colors.error
-								else -> colors.onSurfaceVariant
-							}
-							Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(start = 12.dp).size(28.dp))
-						}
+	// Пока подгружается больше месяцев, на экране остаётся прежнее содержимое: список не мигает
+	var days by remember { mutableStateOf<List<Pair<LocalDate, List<TimelineEntry>>>?>(null) }
+	LaunchedEffect(flow) {
+		flow.collect { loaded ->
+			val now = LocalDateTime.now()
+			val entries = loaded.flatMap { data ->
+				when (target) {
+					is CalendarTarget.OfMedication ->
+						data.doses.filter { it.status == DoseStatus.TAKEN || it.status == DoseStatus.SKIPPED || it.status == DoseStatus.MISSED }
+							.map { TimelineEntry(it.moment, null, when (it.status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }, it.status) } +
+							data.manual.map { TimelineEntry(it.takenAt.toLocalDateTime(), null, manual, DoseStatus.TAKEN) }
+					is CalendarTarget.OfMeasurement -> data.records.map {
+						TimelineEntry(it.recordedAt.toLocalDateTime(), null, formatRecordValues(target.type.fields, it.values, yes, no), null, icon = recordIcon(target.type))
 					}
 				}
-			}
+			}.filter { !it.at.isAfter(now) }
+			days = entries.groupBy { it.at.toLocalDate() }.toSortedMap(compareByDescending { it }).map { (day, list) -> day to list.sortedByDescending { it.at } }
 		}
+	}
+	LaunchedEffect(state) {
+		snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index to state.layoutInfo.totalItemsCount }
+			.collect { (last, total) -> if (last != null && total > 0 && last >= total - 4 && months <= HISTORY_MONTHS) months += 2 }
+	}
+	val loaded = days
+	if (loaded != null && loaded.isEmpty() && months > HISTORY_MONTHS) {
+		Text(stringResource(R.string.calendar_list_empty), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+		return
+	}
+	LazyColumn(modifier, state = state, contentPadding = PaddingValues(bottom = 8.dp)) {
+		if (loaded != null) timelineDays(loaded) { MaterialTheme.colorScheme.surfaceContainerLow }
 	}
 }

@@ -309,6 +309,11 @@ private fun ProfileScreenContent(
 	val wide = isWideWindow()
 	val short = isShortWindow()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+	// Полоса вкладок сводки темнеет вместе с верхней панелью: обе меняют цвет, когда список прокручен
+	val tabsColor by androidx.compose.animation.animateColorAsState(
+		if (scrollBehavior.state.collapsedFraction > 0.01f) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
+		label = "tabsColor",
+	)
 
 	val undoLabel = stringResource(R.string.undo)
 	val editLabel = stringResource(R.string.profile_edit_title)
@@ -488,6 +493,7 @@ private fun ProfileScreenContent(
 							onOpenMedication = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMedication(it)) },
 							onOpenMeasurement = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMeasurement(it)) },
 							profileName = profile?.name.orEmpty(),
+							tabsColor = tabsColor,
 						)
 					}
 				}

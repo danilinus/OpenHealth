@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
@@ -127,13 +128,22 @@ fun SummaryScreen(
 	onOpenMedication: (Medication) -> Unit = {},
 	onOpenMeasurement: (RecordType) -> Unit = {},
 	profileName: String = "",
+	/** Цвет полосы вкладок: тот же, что у верхней панели в данный момент (она темнеет при прокрутке). */
+	tabsColor: Color = Color.Transparent,
 ) {
 	var tab by rememberSaveable { mutableIntStateOf(0) }
+	val overviewState = rememberLazyListState()
+	val historyState = rememberLazyListState()
+	val scope = rememberCoroutineScope()
+	// Повторное нажатие на уже открытую вкладку возвращает её в начало
+	fun select(index: Int) {
+		if (tab == index) scope.launch { (if (index == 0) overviewState else historyState).animateScrollToItem(0) } else tab = index
+	}
 	// Вкладки лежат под верхней панелью, содержимое получает только нижний отступ
 	Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-		PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-			Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.summary_tab_summary)) })
-			Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.calendar_tab_list)) })
+		PrimaryTabRow(selectedTabIndex = tab, containerColor = tabsColor) {
+			Tab(selected = tab == 0, onClick = { select(0) }, text = { Text(stringResource(R.string.summary_tab_summary)) })
+			Tab(selected = tab == 1, onClick = { select(1) }, text = { Text(stringResource(R.string.calendar_tab_list)) })
 		}
 		val inner = PaddingValues(bottom = padding.calculateBottomPadding())
 		AnimatedContent(
@@ -146,8 +156,8 @@ fun SummaryScreen(
 			},
 			label = "summaryTab",
 		) { page ->
-			if (page == 1) SummaryHistory(repository, inner)
-			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement, profileName)
+			if (page == 1) SummaryHistory(repository, inner, historyState)
+			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement, profileName, overviewState)
 		}
 	}
 }
@@ -159,6 +169,7 @@ private fun SummaryOverview(
 	onOpenMedication: (Medication) -> Unit,
 	onOpenMeasurement: (RecordType) -> Unit,
 	profileName: String,
+	listState: androidx.compose.foundation.lazy.LazyListState,
 ) {
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
@@ -218,6 +229,7 @@ private fun SummaryOverview(
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
+			state = listState,
 			contentPadding = listPadding(padding, bottomExtra = 24.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
