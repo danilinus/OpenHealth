@@ -321,7 +321,7 @@ private fun MonthPage(
 						val date = firstOfGrid.plusDays((r * 7 + c).toLong())
 						// Дни соседних месяцев — тусклые: сетка получается полной, а нажатие переносит на нужный месяц
 						val inMonth = date.month == month.month
-						Box(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = if (inMonth) 1f else 0.38f }) {
+						Box(Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = if (inMonth) 1f else 0.15f }) {
 							DayCell(date, date == selected, date == today, date.isAfter(today), cycleDay, marks[date].orEmpty(), cellHeight, cellProgress, onClick = { onSelect(date) }, modifier = Modifier)
 						}
 					}

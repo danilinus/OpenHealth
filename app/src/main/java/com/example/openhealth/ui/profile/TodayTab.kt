@@ -259,7 +259,7 @@ fun TodayTab(
 					}
 				}
 				item(key = "symptoms") {
-	SymptomsSection(symptoms, canMark, onOpenMark, if (showCycle) cycle else null, showCycle, onOpenCycle, Modifier.animateItem())
+	SymptomsSection(symptoms, canMark, onOpenMark, if (showCycle) cycle else null, if (showCycle) cycleDay?.invoke(day) else null, day == today, showCycle, onOpenCycle, Modifier.animateItem())
 }
 				if (records.isNotEmpty()) {
 					item(key = "records") {
@@ -643,6 +643,9 @@ private fun SymptomsSection(
 	canEdit: Boolean,
 	onOpenMark: (String?) -> Unit,
 	cycle: CycleInfo?,
+	/** День цикла у выбранного дня; `null` — отметок месячных до него нет. */
+	selectedCycleDay: Int?,
+	selectedIsToday: Boolean,
 	showCycle: Boolean,
 	onOpenCycle: () -> Unit,
 	modifier: Modifier,
@@ -685,15 +688,15 @@ private fun SymptomsSection(
 			if (showCycle) {
 				HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
 				Row(
-					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle).padding(vertical = 6.dp).graphicsLayer { alpha = if (cycle == null) 0.55f else 1f },
+					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onOpenCycle).padding(vertical = 6.dp).graphicsLayer { alpha = if (selectedCycleDay == null) 0.55f else 1f },
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(12.dp),
 				) {
 					Icon(Icons.Default.WaterDrop, contentDescription = null, tint = colors.error, modifier = Modifier.size(20.dp))
 					Text(
-						cycle?.let { cycleSummary(it) } ?: stringResource(R.string.cycle_start_hint),
+						selectedCycleDay?.let { cycleSummary(it, cycle.takeIf { selectedIsToday }) } ?: stringResource(R.string.cycle_start_hint),
 						style = MaterialTheme.typography.bodyMedium,
-						color = if (cycle == null) colors.onSurface else colors.onSurfaceVariant,
+						color = if (selectedCycleDay == null) colors.onSurface else colors.onSurfaceVariant,
 						modifier = Modifier.weight(1f),
 					)
 					Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.cycle_open), tint = colors.onSurfaceVariant)
@@ -703,13 +706,13 @@ private fun SymptomsSection(
 	}
 }
 
-/** «День 12 · следующие месячные через 16 дн.» одной строкой. */
+/**
+ * «День цикла 12» у выбранного дня; для сегодняшнего — ещё «следующие месячные через 16 дн.», пока срок не подошёл. Про
+ * задержку ничего не пишем: циклы у всех разные, а у кого-то месячные регулируются таблетками.
+ */
 @Composable
-private fun cycleSummary(cycle: CycleInfo): String {
-	val next = when {
-		cycle.daysUntilNext > 0 -> stringResource(R.string.cycle_next_in, cycle.daysUntilNext)
-		cycle.daysUntilNext == 0 -> stringResource(R.string.cycle_next_today)
-		else -> stringResource(R.string.cycle_late, -cycle.daysUntilNext)
-	}
-	return stringResource(R.string.cycle_day, cycle.day) + " · " + next
+private fun cycleSummary(day: Int, today: CycleInfo?): String {
+	val text = stringResource(R.string.cycle_day, day)
+	val daysUntilNext = today?.daysUntilNext?.takeIf { it > 0 } ?: return text
+	return text + " · " + stringResource(R.string.cycle_next_in, daysUntilNext)
 }

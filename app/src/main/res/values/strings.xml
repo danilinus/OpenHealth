@@ -653,8 +653,6 @@
 	<string name="cycle_phase_fertile">Фертильное окно</string>
 	<string name="cycle_phase_luteal">Лютеиновая фаза</string>
 	<string name="cycle_next_in">следующие месячные через %1$d дн.</string>
-	<string name="cycle_next_today">месячные ожидаются сегодня</string>
-	<string name="cycle_late">задержка %1$d дн.</string>
 	<string name="cycle_mark">Отметить</string>
 	<string name="summary_period_choose">Выбрать период</string>
 	<string name="summary_done_of">Выполнено %1$d из %2$d</string>
