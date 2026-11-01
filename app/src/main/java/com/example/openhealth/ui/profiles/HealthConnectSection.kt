@@ -7,8 +7,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +51,9 @@ fun HealthConnectSection(profileId: String, context: Context) {
 	var last by remember { mutableLongStateOf(hc.lastSync(profileId)) }
 	var result by remember { mutableStateOf<Int?>(null) }
 	var busy by remember { mutableStateOf(false) }
+	var history by remember { mutableStateOf(false) }
+	var removed by remember { mutableStateOf<Int?>(null) }
+	var askDisable by remember { mutableStateOf(false) }
 
 	fun syncNow() {
 		scope.launch {
@@ -63,12 +68,30 @@ fun HealthConnectSection(profileId: String, context: Context) {
 		scope.launch {
 			granted = hc.permissionsGranted()
 			background = hc.backgroundGranted()
+			history = hc.historyGranted()
 			if (granted && enabled) syncNow()
 		}
 	}
 	LaunchedEffect(Unit) {
 		granted = hc.permissionsGranted()
 		background = hc.backgroundGranted()
+		history = hc.historyGranted()
+	}
+
+	if (askDisable) {
+		fun disable(remove: Boolean) {
+			askDisable = false
+			enabled = false
+			hc.setEnabled(profileId, false)
+			if (remove) scope.launch { result = null; removed = hc.removeImported(profileId) }
+		}
+		AlertDialog(
+			onDismissRequest = { askDisable = false },
+			title = { Text(stringResource(R.string.hc_disable_title)) },
+			text = { Text(stringResource(R.string.hc_disable_text)) },
+			confirmButton = { TextButton(onClick = { disable(true) }) { Text(stringResource(R.string.hc_disable_remove)) } },
+			dismissButton = { TextButton(onClick = { disable(false) }) { Text(stringResource(R.string.hc_disable_keep)) } },
+		)
 	}
 
 	Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,13 +102,16 @@ fun HealthConnectSection(profileId: String, context: Context) {
 					title = stringResource(R.string.hc_enable),
 					checked = enabled,
 					onCheckedChange = { on ->
-						enabled = on
-						hc.setEnabled(profileId, on)
 						if (on) {
+							enabled = true
+							hc.setEnabled(profileId, true)
 							if (granted) syncNow() else request.launch(hc.permissions)
+						} else {
+							askDisable = true
 						}
 					},
 				)
+				removed?.let { Text(stringResource(R.string.hc_removed, it), style = MaterialTheme.typography.bodySmall) }
 				Text(stringResource(R.string.hc_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				if (enabled && !granted) {
 					Text(stringResource(R.string.hc_need_permission), style = MaterialTheme.typography.bodyMedium)
@@ -110,6 +136,10 @@ fun HealthConnectSection(profileId: String, context: Context) {
 					} else {
 						Text(stringResource(R.string.hc_background_on), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 					}
+						if (!history) {
+							Text(stringResource(R.string.hc_history_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+							OutlinedButton(onClick = { request.launch(setOf(hc.historyPermission)) }) { Text(stringResource(R.string.hc_history_grant)) }
+						}
 					OutlinedButton(onClick = ::syncNow, enabled = !busy) { Text(stringResource(R.string.hc_sync_now)) }
 				}
 			}

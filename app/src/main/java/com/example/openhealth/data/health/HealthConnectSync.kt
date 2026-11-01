@@ -56,6 +56,23 @@ class HealthConnectSync(private val app: App) {
 	/** Разрешение читать данные, когда приложение закрыто: без него данные подтягиваются только при открытии. */
 	val backgroundPermission: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
 
+	/** Чтение данных старше 30 дней до выдачи доступа; без него Health Connect отдаёт только недавнее. */
+	val historyPermission: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
+
+	suspend fun historyGranted(): Boolean {
+		if (state() != HealthConnectState.AVAILABLE) return false
+		return historyPermission in HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions()
+	}
+
+	/** Помечает удалёнными все записи профиля, пришедшие из Health Connect; возвращает их число. Свои записи не трогает. */
+	suspend fun removeImported(profileId: String): Int {
+		val repo = app.registry.repository(profileId)
+		val imported = repo.observeRecords().first().filter { it.fromHealthConnect && !it.deleted }
+		imported.forEach { repo.deleteRecord(it.id) }
+		if (imported.isNotEmpty()) app.reminders.rescheduleAll()
+		return imported.size
+	}
+
 	fun state(): HealthConnectState = when (HealthConnectClient.getSdkStatus(app)) {
 		HealthConnectClient.SDK_AVAILABLE -> HealthConnectState.AVAILABLE
 		HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectState.NEEDS_UPDATE
@@ -67,7 +84,12 @@ class HealthConnectSync(private val app: App) {
 
 	fun setEnabled(profileId: String, on: Boolean) {
 		prefs.edit().putBoolean("on|$profileId", on).apply()
-		if (!on) prefs.edit().remove("last|$profileId").apply()
+		if (!on) {
+			// При следующем включении всё читается заново, как в первый раз
+			val editor = prefs.edit().remove("last|$profileId")
+			prefs.all.keys.filter { it.startsWith("read|$profileId|") }.forEach { editor.remove(it) }
+			editor.apply()
+		}
 	}
 
 	/** Момент последней успешной сверки (epoch millis); 0 — сверки ещё не было. */
@@ -124,7 +146,7 @@ class HealthConnectSync(private val app: App) {
 			try {
 				// Вид, который ещё ни разу не читался (разрешение выдали позже первой сверки), подтягивается за 90 дней
 				val key = "read|$profileId|${reader.permission}"
-				val since = if (prefs.contains(key)) recent else now.minus(Duration.ofDays(90))
+				val since = if (prefs.contains(key)) recent else now.minus(Duration.ofDays(ALL_TIME_DAYS))
 				reader.run(client, importer, since, now)
 				prefs.edit().putBoolean(key, true).apply()
 				val total = importer.seen
@@ -185,7 +207,7 @@ class HealthConnectSync(private val app: App) {
 		},
 		Reader(HealthPermission.getReadPermission(StepsRecord::class)) { client, imp, from, to ->
 			// Шаги — сумма за каждый день: записей-приращений в Health Connect сотни
-			var day = from.atZone(zone).toLocalDate()
+			var day = maxOf(from, to.minus(Duration.ofDays(365))).atZone(zone).toLocalDate() // за день отдельный запрос: дальше года шаги не берём
 			val today = to.atZone(zone).toLocalDate()
 			while (!day.isAfter(today)) {
 				val start = day.atStartOfDay(zone).toInstant()
@@ -254,6 +276,9 @@ class HealthConnectSync(private val app: App) {
 	}
 
 	private companion object {
+		/** Первое чтение вида: «за всё время» — десять лет; сколько отдаст Health Connect, решает разрешение на историю. */
+		const val ALL_TIME_DAYS = 3650L
+
 		val LABELS = mapOf(
 			"READ_WEIGHT" to "Вес", "READ_BLOOD_PRESSURE" to "Давление", "READ_RESTING_HEART_RATE" to "Пульс покоя",
 			"READ_BODY_TEMPERATURE" to "Температура", "READ_BLOOD_GLUCOSE" to "Сахар", "READ_OXYGEN_SATURATION" to "Сатурация",

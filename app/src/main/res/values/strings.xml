@@ -118,6 +118,13 @@
 	<string name="hc_report">Health Connect отдал записей: %1$s</string>
 	<string name="hc_background_hint">Чтобы данные приходили, когда приложение закрыто (взвесились — плановое взвешивание отметилось), разрешите фоновое чтение</string>
 	<string name="hc_background_grant">Разрешить фоновое чтение</string>
+	<string name="hc_history_hint">Без этого разрешения Health Connect отдаёт только последние 30 дней до первой выдачи доступа.</string>
+	<string name="hc_history_grant">Разрешить чтение всей истории</string>
+	<string name="hc_disable_title">Отключить Health Connect?</string>
+	<string name="hc_disable_text">Записи, пришедшие из Health Connect (с его значком), можно убрать из профиля или оставить. Свои записи не затрагиваются.</string>
+	<string name="hc_disable_remove">Убрать записи</string>
+	<string name="hc_disable_keep">Оставить записи</string>
+	<string name="hc_removed">Убрано записей: %1$d</string>
 	<string name="hc_background_on">Данные подтягиваются и в фоне, примерно раз в три часа</string>
 	<string name="backup_section">Резервные копии</string>
 	<string name="backup_save">Сохранить копию</string>
