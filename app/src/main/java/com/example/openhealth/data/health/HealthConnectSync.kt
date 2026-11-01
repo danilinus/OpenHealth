@@ -115,14 +115,18 @@ class HealthConnectSync(private val app: App) {
 		val now = Instant.now()
 		val last = lastSync(profileId)
 		// С запасом в двое суток: запись могла прийти в Health Connect позже, чем была сделана
-		val since = if (last == 0L) now.minus(Duration.ofDays(30)) else Instant.ofEpochMilli(last).minus(Duration.ofDays(2))
+		val recent = if (last == 0L) now.minus(Duration.ofDays(30)) else Instant.ofEpochMilli(last).minus(Duration.ofDays(2))
 		val repo = app.registry.repository(profileId)
 		val importer = Importer(repo, repo.observeRecordTypes(activeOnly = false).first())
 		val report = mutableListOf<String>()
 		for (reader in readers) {
 			if (reader.permission !in granted) continue
 			try {
+				// Вид, который ещё ни разу не читался (разрешение выдали позже первой сверки), подтягивается за 90 дней
+				val key = "read|$profileId|${reader.permission}"
+				val since = if (prefs.contains(key)) recent else now.minus(Duration.ofDays(90))
 				reader.run(client, importer, since, now)
+				prefs.edit().putBoolean(key, true).apply()
 				val total = importer.seen
 				android.util.Log.i("HealthConnect", "${reader.permission.substringAfterLast('.')}: ${importer.drainStats()}")
 				report += "${LABELS[reader.permission.substringAfterLast('.')] ?: reader.permission} — $total"
