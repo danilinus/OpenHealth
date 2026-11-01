@@ -2,6 +2,15 @@
 
 package com.example.openhealth.ui.summary
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -196,42 +205,55 @@ fun ItemCalendarSheet(
 				Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.calendar_tab_calendar)) })
 				Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.calendar_tab_list)) })
 			}
-			if (tab == 1) {
-				ItemHistoryList(repository, target, side)
-				return@Column
-			}
-			MonthTitleBar(pager, first, side)
-			// Быстрая отметка: для препарата касание отмечает день целиком, для измерения сразу открывает ввод записи
-			FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) }, modifier = side)
-			WeekdayHeader(side)
-			HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
-				ItemMonthPage(
-					repository = repository,
-					target = target,
-					month = pageMonth(first, page),
-					today = today,
-					selected = selected,
-					quick = quick,
-					onSelect = { selected = it },
-					onSetDayTaken = onSetDayTaken,
-					onAddRecord = onAddRecord,
-					onAddManualDose = onAddManualDose,
-					onDeleteManualDose = onDeleteManualDose,
-					modifier = side,
-				)
-			}
-			selected?.let { day ->
-				DayDetails(
-					modifier = side,
-					day = day,
-					target = target,
-					data = detail,
-					onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
-					onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
-					onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
-					onAddManualDose = { time -> onAddManualDose(id, day, time) },
-					onDeleteManualDose = onDeleteManualDose,
-				)
+			AnimatedContent(
+				targetState = tab,
+				transitionSpec = {
+					val dir = if (targetState > initialState) 1 else -1
+					(fadeIn(tween(220, delayMillis = 90)) + slideInHorizontally(tween(320)) { it / 6 * dir })
+						.togetherWith(fadeOut(tween(90)) + slideOutHorizontally(tween(320)) { -it / 6 * dir })
+						.using(SizeTransform(clip = false) { _, _ -> tween(320) })
+				},
+				label = "calendarTab",
+			) { page ->
+				if (page == 1) {
+					ItemHistoryList(repository, target, side)
+				} else {
+					Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+					MonthTitleBar(pager, first, side)
+					// Быстрая отметка: для препарата касание отмечает день целиком, для измерения сразу открывает ввод записи
+					FilterChip(selected = quick, onClick = { quick = !quick }, label = { Text(stringResource(R.string.calendar_quick)) }, modifier = side)
+					WeekdayHeader(side)
+					HorizontalPager(pager, Modifier.fillMaxWidth(), pageSpacing = 16.dp, verticalAlignment = Alignment.Top) { page ->
+						ItemMonthPage(
+							repository = repository,
+							target = target,
+							month = pageMonth(first, page),
+							today = today,
+							selected = selected,
+							quick = quick,
+							onSelect = { selected = it },
+							onSetDayTaken = onSetDayTaken,
+							onAddRecord = onAddRecord,
+							onAddManualDose = onAddManualDose,
+							onDeleteManualDose = onDeleteManualDose,
+							modifier = side,
+						)
+					}
+					selected?.let { day ->
+						DayDetails(
+							modifier = side,
+							day = day,
+							target = target,
+							data = detail,
+							onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
+							onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
+							onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
+							onAddManualDose = { time -> onAddManualDose(id, day, time) },
+							onDeleteManualDose = onDeleteManualDose,
+						)
+					}
+					}
+				}
 			}
 		}
 	}
@@ -440,7 +462,7 @@ private class HistoryRow(val time: LocalTime, val label: String, val status: Dos
 private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget, modifier: Modifier) {
 	var months by rememberSaveable { mutableIntStateOf(2) }
 	val current = YearMonth.now()
-	Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+	Column(modifier.heightIn(min = 420.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
 		repeat(months) { i -> HistoryMonth(repository, target, current.minusMonths(i.toLong())) }
 		if (months <= HISTORY_MONTHS) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { months += 2 }) { Text(stringResource(R.string.calendar_list_more)) }
