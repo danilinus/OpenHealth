@@ -17,7 +17,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredHeight
@@ -38,7 +40,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,6 +57,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -90,6 +95,9 @@ private const val MAX_MARKS = 3
 /** На сколько шагов дробится раскрытие для перерисовки клеток. */
 private const val CELL_STEPS = 6
 
+private val LocalFlowDays = compositionLocalOf<Set<LocalDate>> { emptySet() }
+private val LocalReserveMarks = compositionLocalOf { true }
+
 private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
 /**
@@ -106,13 +114,17 @@ internal fun DateStrip(
 	onSelect: (LocalDate) -> Unit,
 	cycleDay: ((LocalDate) -> Int?)? = null,
 	marks: Map<LocalDate, List<String>> = emptyMap(),
+	/** Дни месячных: у них номер дня цикла розовый. */
+	flowDays: Set<LocalDate> = emptySet(),
 ) {
 	val haptics = rememberHaptics()
 	val scope = rememberCoroutineScope()
 	val density = LocalDensity.current
-	val rowHeight = if (cycleDay != null) 70.dp else 58.dp
-	// Строка месяца: число и круг те же, что в неделе, поэтому ниже неделю она делается лишь на пару точек
-	val compact = if (cycleDay != null) 62.dp else 52.dp
+	// Место под значки симптомов занимают только календари, где за последние два месяца что-то отмечали: иначе строки плотнее
+	val hasMarks = marks.keys.any { it.isAfter(today.minusDays(60)) }
+	val rowHeight = if (hasMarks) 56.dp else 46.dp
+	// Строка месяца: число и круг те же, что в неделе, ниже неделю она делается только на пару точек
+	val compact = if (hasMarks) 46.dp else 40.dp
 	// 0 — неделя, 1 — месяц целиком; между ними — тянется ручкой или анимируется
 	var progress by remember { mutableFloatStateOf(0f) }
 	var animation by remember { mutableStateOf<Job?>(null) }
@@ -146,13 +158,13 @@ internal fun DateStrip(
 			}
 		}
 		WeekdayHeader(Modifier.padding(horizontal = 12.dp), spacing = 0.dp)
-		Box(Modifier.fillMaxWidth()) {
+		CompositionLocalProvider(LocalFlowDays provides flowDays, LocalReserveMarks provides hasMarks) { Box(Modifier.fillMaxWidth()) {
 			if (progress > 0f) {
 				MonthMode(selected, today, cycleDay, marks, rowHeight, compact, progress, jump, onSelect, onTodayInView = { todayInView = it })
 			} else {
 				WeekMode(selected, today, cycleDay, marks, rowHeight, jump, onSelect, onTodayInView = { todayInView = it })
 			}
-		}
+		} }
 		// Ручка: тянуть вниз — месяц, вверх — неделя; после отпускания календарь доезжает до ближайшего состояния
 		val rangePx = with(density) { (compact * 5).toPx() }
 		Box(
@@ -336,8 +348,10 @@ private fun DayCell(
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val circle = 36.dp
-	val markSize = lerp(12.dp, 10.dp, squeeze)
+	val circle = 34.dp
+	val markSize = lerp(12.dp, 8.dp, squeeze)
+	val flowDays = LocalFlowDays.current
+	val reserveMarks = LocalReserveMarks.current
 	Column(
 		modifier
 			.fillMaxWidth()
@@ -347,41 +361,47 @@ private fun DayCell(
 		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.Center,
 	) {
-		Box(
-			Modifier
-				.size(circle)
-				.clip(CircleShape)
-				.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-				.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
-			contentAlignment = Alignment.Center,
-		) {
-			Text(
-				date.dayOfMonth.toString(),
-				style = MaterialTheme.typography.titleMedium,
-				fontSize = 16.sp,
-				color = when {
-					isSelected -> colors.onPrimary
-					isFuture -> colors.onSurfaceVariant
-					else -> colors.onSurface
-				},
-				textAlign = TextAlign.Center,
-			)
+		Box(Modifier.size(circle)) {
+			Box(
+				Modifier
+					.fillMaxSize()
+					.clip(CircleShape)
+					.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
+					.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
+				contentAlignment = Alignment.Center,
+			) {
+				Text(
+					date.dayOfMonth.toString(),
+					style = MaterialTheme.typography.titleMedium,
+					fontSize = 16.sp,
+					color = when {
+						isSelected -> colors.onPrimary
+						isFuture -> colors.onSurfaceVariant
+						else -> colors.onSurface
+					},
+					textAlign = TextAlign.Center,
+				)
+			}
+			// День цикла — маленьким числом у верхнего края числа, как степень; в дни месячных розовое
+			val cycleNumber = cycleDay?.invoke(date)
+			if (cycleNumber != null) {
+				Text(
+					cycleNumber.toString(),
+					fontSize = 9.sp,
+					fontWeight = if (date in flowDays) FontWeight.Bold else FontWeight.Normal,
+					color = if (date in flowDays) colors.error else colors.onSurfaceVariant,
+					maxLines = 1,
+					softWrap = false,
+					modifier = Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = 0.dp),
+				)
+			}
 		}
 		// Место под значки занято всегда: высота клеток не прыгает от того, что у дня есть отметки
-		Row(Modifier.height(markSize + 2.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
+		if (reserveMarks) Row(Modifier.height(markSize + 2.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.CenterVertically) {
 			marks.take(MAX_MARKS).forEach { key ->
 				val category = Symptoms.find(key)?.category
 				Icon(symptomIcon(key), contentDescription = null, tint = if (category != null) symptomCategoryColor(category) else colors.onSurfaceVariant, modifier = Modifier.size(markSize))
 			}
-		}
-		if (cycleDay != null) {
-			Text(
-				cycleDay(date)?.toString().orEmpty().ifEmpty { " " },
-				fontSize = 9.sp,
-				lineHeight = 10.sp,
-				color = colors.tertiary,
-				maxLines = 1,
-			)
 		}
 	}
 }

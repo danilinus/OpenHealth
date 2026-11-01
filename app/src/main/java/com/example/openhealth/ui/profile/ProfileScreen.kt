@@ -457,6 +457,7 @@ private fun ProfileScreenContent(
 							cycle = cycle,
 							onOpenCycle = { sheet = Sheet.CycleCalendar },
 							cycleDay = cycleDay,
+							flowDays = flowDays,
 							dayMarks = dayMarks,
 						)
 						ProfileSection.MEDICATIONS -> MedicationsTab(

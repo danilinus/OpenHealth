@@ -187,6 +187,8 @@ fun TodayTab(
 	cycle: CycleInfo? = null,
 	onOpenCycle: () -> Unit = {},
 	cycleDay: ((LocalDate) -> Int?)? = null,
+	/** Дни месячных: у них номер дня цикла в календаре красный. */
+	flowDays: Set<LocalDate> = emptySet(),
 	/** Ключи симптомов по дням: значки под числами календаря. */
 	dayMarks: Map<LocalDate, List<String>> = emptyMap(),
 	/** Ночной порог профиля: приём без отметки после него считается пропущенным. */
@@ -209,7 +211,7 @@ fun TodayTab(
 	val done = items.filter { !DoseLogic.isOpen(it.state) }
 	ContentWidth {
 		Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-			DateStrip(selected = day, today = today, onSelect = onSelectDay, cycleDay = cycleDay, marks = dayMarks)
+			DateStrip(selected = day, today = today, onSelect = onSelectDay, cycleDay = cycleDay, marks = dayMarks, flowDays = flowDays)
 			LazyColumn(
 				Modifier.fillMaxSize(),
 				contentPadding = listPadding(PaddingValues(bottom = padding.calculateBottomPadding())),
