@@ -46,12 +46,11 @@ object Cycle {
 
 	/**
 	 * Номер дня цикла для [date] по началам месячных [starts]: сколько дней прошло с ближайших предыдущих месячных. Цикл
-	 * не начинается заново сам: пока не отмечены новые месячные, счёт идёт дальше; `null`, если отметок до этой даты нет
-	 * или с них прошло больше [MAX_CYCLE] дней.
+	 * не начинается заново сам и не обрывается: пока не отмечены новые месячные, счёт идёт дальше; `null`, если отметок до этой даты нет.
 	 */
 	fun dayOf(date: LocalDate, starts: List<LocalDate>): Int? {
 		val start = starts.lastOrNull { !it.isAfter(date) } ?: return null
-		return (ChronoUnit.DAYS.between(start, date).toInt() + 1).takeIf { it <= MAX_CYCLE }
+		return ChronoUnit.DAYS.between(start, date).toInt() + 1
 	}
 
 	/** Состояние цикла на [today]; `null`, если месячных ещё не отмечали. */

@@ -65,7 +65,7 @@ class CycleTest {
 		assertEquals(3, Cycle.dayOf(start.plusDays(30), starts))
 		assertEquals(29, Cycle.dayOf(start.plusDays(56), starts))
 		assertEquals(60, Cycle.dayOf(start.plusDays(87), starts))
-		assertNull(Cycle.dayOf(start.plusDays(88), starts))
+		assertEquals(272, Cycle.dayOf(start.plusDays(299), starts))
 		assertNull(Cycle.dayOf(start.minusDays(1), starts))
 	}
 }
