@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -383,17 +384,33 @@ private fun DayCell(
 					textAlign = TextAlign.Center,
 				)
 			}
-			// День цикла — маленьким числом у верхнего края числа, как степень; в дни месячных розовое
+			// День цикла — маленьким числом у верхнего края числа, как степень; в дни месячных красное. У выбранного дня число
+			// стоит на своей плашке с ободком цвета фона: белое на цвете круга, а в дни месячных — белое на красном
 			val cycleNumber = cycleDay?.invoke(date)
 			if (cycleNumber != null) {
+				val flow = date in flowDays
+				val badge = when {
+					isSelected && flow -> colors.error
+					isSelected -> colors.primary
+					else -> Color.Transparent
+				}
+				val numberColor = when {
+					isSelected && flow -> colors.onError
+					isSelected -> colors.onPrimary
+					flow -> colors.error
+					else -> colors.onSurfaceVariant
+				}
 				Text(
 					cycleNumber.toString(),
 					fontSize = 9.sp,
-					fontWeight = if (date in flowDays) FontWeight.Bold else FontWeight.Normal,
-					color = (if (date in flowDays) colors.error else colors.onSurfaceVariant).copy(alpha = if (isFuture) 0.45f else 1f),
+					fontWeight = if (flow) FontWeight.Bold else FontWeight.Normal,
+					color = numberColor.copy(alpha = if (isFuture && !isSelected) 0.45f else 1f),
 					maxLines = 1,
 					softWrap = false,
-					modifier = Modifier.align(Alignment.TopStart).offset(x = if (isSelected) circle - 3.dp else circle - 6.dp, y = (-3).dp),
+					modifier = Modifier
+						.align(Alignment.TopStart)
+						.offset(x = if (isSelected) circle - 10.dp else circle - 6.dp, y = if (isSelected) (-4).dp else (-3).dp)
+						.then(if (isSelected) Modifier.border(1.5.dp, colors.surface, CircleShape).background(badge, CircleShape).padding(horizontal = 3.dp, vertical = 1.dp) else Modifier),
 				)
 			}
 		}
