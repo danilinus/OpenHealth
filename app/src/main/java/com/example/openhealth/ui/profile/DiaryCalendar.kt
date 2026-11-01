@@ -83,8 +83,6 @@ import kotlin.math.roundToInt
 private const val DAYS_BACK = 1100L
 private const val DAYS_FORWARD = 180L
 
-/** Во сколько раз строка раскрытого месяца ниже строки недели. */
-private const val MONTH_SQUEEZE = 1.5f
 
 /** Сколько значков симптомов помещается под числом. */
 private const val MAX_MARKS = 3
@@ -97,9 +95,9 @@ private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSam
 /**
  * Календарь «Дневника»: под датой — неделя, листается свайпом влево и вправо. Тянуть ручку под календарём вниз (или нажать
  * стрелку) — неделя плавно разворачивается в месяц, который тоже листается свайпом; вверх — сворачивается обратно.
- * Высота меняется непрерывно: строки недель сжимаются вокруг недели выбранного дня, числа уменьшаются вместе с ними.
+ * Высота меняется непрерывно: строки недель сжимаются вокруг недели выбранного дня, числа остаются прежнего размера.
  * Для женского профиля под числом — мелкий номер дня цикла ([cycleDay]). Под числом — значки отмеченных за день симптомов
- * ([marks], не больше трёх). В месяце строки в полтора раза ниже, чем в неделе: числа и значки уменьшаются вместе с ними.
+ * ([marks], не больше трёх). В месяце строки чуть ниже, чем в неделе; число и круг те же, значки немного мельче.
  */
 @Composable
 internal fun DateStrip(
@@ -113,7 +111,8 @@ internal fun DateStrip(
 	val scope = rememberCoroutineScope()
 	val density = LocalDensity.current
 	val rowHeight = if (cycleDay != null) 70.dp else 58.dp
-	val compact = rowHeight / MONTH_SQUEEZE
+	// Строка месяца: число и круг те же, что в неделе, поэтому ниже неделю она делается лишь на пару точек
+	val compact = if (cycleDay != null) 62.dp else 52.dp
 	// 0 — неделя, 1 — месяц целиком; между ними — тянется ручкой или анимируется
 	var progress by remember { mutableFloatStateOf(0f) }
 	var animation by remember { mutableStateOf<Job?>(null) }
@@ -337,8 +336,8 @@ private fun DayCell(
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
-	val circle = lerp(38.dp, 24.dp, squeeze)
-	val markSize = lerp(12.dp, 9.dp, squeeze)
+	val circle = 36.dp
+	val markSize = lerp(12.dp, 10.dp, squeeze)
 	Column(
 		modifier
 			.fillMaxWidth()
@@ -353,13 +352,13 @@ private fun DayCell(
 				.size(circle)
 				.clip(CircleShape)
 				.background(if (isSelected) colors.primary else colors.surface.copy(alpha = 0f))
-				.then(if (isToday && !isSelected) Modifier.border(if (squeeze > 0.5f) 1.5.dp else 2.dp, colors.primary, CircleShape) else Modifier),
+				.then(if (isToday && !isSelected) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier),
 			contentAlignment = Alignment.Center,
 		) {
 			Text(
 				date.dayOfMonth.toString(),
 				style = MaterialTheme.typography.titleMedium,
-				fontSize = lerp(16.dp, 13.dp, squeeze).value.sp,
+				fontSize = 16.sp,
 				color = when {
 					isSelected -> colors.onPrimary
 					isFuture -> colors.onSurfaceVariant
