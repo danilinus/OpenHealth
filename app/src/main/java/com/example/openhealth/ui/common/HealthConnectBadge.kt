@@ -1,21 +1,19 @@
 package com.example.openhealth.ui.common
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 
-/** Маленький значок источника: запись пришла из Health Connect. Цвет — из темы. */
+/** Официальный логотип Health Connect (developer.android.com, раздел UI guidelines): запись пришла оттуда. Цвета свои, не тонируется. */
 @Composable
 fun HealthConnectBadge(modifier: Modifier = Modifier) {
-	Icon(
+	Image(
 		painterResource(R.drawable.ic_health_connect),
 		contentDescription = "Health Connect",
-		tint = MaterialTheme.colorScheme.onSurfaceVariant,
-		modifier = modifier.size(14.dp),
+		modifier = modifier.size(18.dp),
 	)
 }
