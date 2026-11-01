@@ -118,6 +118,7 @@ class HealthConnectSync(private val app: App) {
 			if (reader.permission !in granted) continue
 			try {
 				reader.run(client, importer, since, now)
+				android.util.Log.i("HealthConnect", "${reader.permission.substringAfterLast('.')}: ${importer.drainStats()}")
 			} catch (e: Exception) {
 				android.util.Log.w("HealthConnect", "Не прочитано: ${reader.permission}", e)
 			}
@@ -203,23 +204,30 @@ class HealthConnectSync(private val app: App) {
 	private class Importer(private val repo: HealthRepository, types: List<RecordType>) {
 		private val types = types.filter { !it.deleted }.toMutableList()
 		var changed = 0
+		private val stats = linkedMapOf<String, Int>()
+
+		private fun count(reason: String) { stats[reason] = (stats[reason] ?: 0) + 1 }
+
+		/** Сводка причин по последнему чтению (только числа, без значений) — для диагностики. */
+		fun drainStats(): String = stats.toString().also { stats.clear() }
 
 		suspend fun put(key: BuiltinRecordType, sourceId: String, at: Instant, values: Map<String, String>, update: Boolean = false) {
-			val type = typeFor(key) ?: return
+			val type = typeFor(key) ?: return count("нет вида")
 			// Значения вне границ поля (сбой датчика) не вносим: иначе запись не прошла бы собственную проверку
 			for (field in type.fields) {
 				val v = values[field.key]?.toBigDecimalOrNull() ?: continue
-				if ((field.min != null && v < field.min) || (field.max != null && v > field.max)) return
+				if ((field.min != null && v < field.min) || (field.max != null && v > field.max)) return count("вне границ")
 			}
 			val id = UUID.nameUUIDFromBytes("hc|$sourceId".toByteArray()).toString()
 			val existing = repo.findRecord(id)
 			val now = System.currentTimeMillis()
 			when {
 				existing == null -> repo.saveRecord(RecordEntry(id, type.id, at.toEpochMilli(), values, HC_NOTE, now, now))
-				existing.deleted || !update || existing.values == values -> return
+				existing.deleted || !update || existing.values == values -> return count(if (existing.deleted) "удалено" else "уже есть")
 				else -> repo.saveRecord(existing.copy(values = values, recordedAt = at.toEpochMilli(), updatedAt = now))
 			}
 			changed++
+			count("внесено")
 		}
 
 		/** Вид записи: уже есть — берём; нет совсем — создаём из шаблона; выключенный пользователем не включаем. */
