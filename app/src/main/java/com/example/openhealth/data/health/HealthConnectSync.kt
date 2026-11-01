@@ -18,6 +18,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import com.example.openhealth.App
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.HEALTH_CONNECT_NOTE
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
 import kotlinx.coroutines.flow.first
@@ -70,6 +71,9 @@ class HealthConnectSync(private val app: App) {
 	}
 
 	/** Момент последней успешной сверки (epoch millis); 0 — сверки ещё не было. */
+	/** Сколько записей каждого вида отдал Health Connect при последней сверке: «Вес — 0», «Шаги — 3». Видно, что он вообще отдаёт. */
+	fun lastReport(profileId: String): String = prefs.getString("report|$profileId", null).orEmpty()
+
 	fun lastSync(profileId: String): Long = prefs.getLong("last|$profileId", 0L)
 
 	/** Все ли разрешения выданы. */
@@ -114,16 +118,20 @@ class HealthConnectSync(private val app: App) {
 		val since = if (last == 0L) now.minus(Duration.ofDays(30)) else Instant.ofEpochMilli(last).minus(Duration.ofDays(2))
 		val repo = app.registry.repository(profileId)
 		val importer = Importer(repo, repo.observeRecordTypes(activeOnly = false).first())
+		val report = mutableListOf<String>()
 		for (reader in readers) {
 			if (reader.permission !in granted) continue
 			try {
 				reader.run(client, importer, since, now)
+				val total = importer.seen
 				android.util.Log.i("HealthConnect", "${reader.permission.substringAfterLast('.')}: ${importer.drainStats()}")
+				report += "${LABELS[reader.permission.substringAfterLast('.')] ?: reader.permission} — $total"
+				importer.seen = 0
 			} catch (e: Exception) {
 				android.util.Log.w("HealthConnect", "Не прочитано: ${reader.permission}", e)
 			}
 		}
-		prefs.edit().putLong("last|$profileId", now.toEpochMilli()).apply()
+		prefs.edit().putLong("last|$profileId", now.toEpochMilli()).putString("report|$profileId", report.joinToString("; ")).apply()
 		// Внесённое измерение закрывает плановое: уведомление о нём больше не нужно
 		if (importer.changed > 0) app.reminders.rescheduleAll()
 		importer.changed
@@ -204,6 +212,8 @@ class HealthConnectSync(private val app: App) {
 	private class Importer(private val repo: HealthRepository, types: List<RecordType>) {
 		private val types = types.filter { !it.deleted }.toMutableList()
 		var changed = 0
+		/** Записей, прочитанных из Health Connect текущим чтением (до отбора). */
+		var seen = 0
 		private val stats = linkedMapOf<String, Int>()
 
 		private fun count(reason: String) { stats[reason] = (stats[reason] ?: 0) + 1 }
@@ -212,6 +222,7 @@ class HealthConnectSync(private val app: App) {
 		fun drainStats(): String = stats.toString().also { stats.clear() }
 
 		suspend fun put(key: BuiltinRecordType, sourceId: String, at: Instant, values: Map<String, String>, update: Boolean = false) {
+			seen++
 			val type = typeFor(key) ?: return count("нет вида")
 			// Значения вне границ поля (сбой датчика) не вносим: иначе запись не прошла бы собственную проверку
 			for (field in type.fields) {
@@ -222,7 +233,7 @@ class HealthConnectSync(private val app: App) {
 			val existing = repo.findRecord(id)
 			val now = System.currentTimeMillis()
 			when {
-				existing == null -> repo.saveRecord(RecordEntry(id, type.id, at.toEpochMilli(), values, HC_NOTE, now, now))
+				existing == null -> repo.saveRecord(RecordEntry(id, type.id, at.toEpochMilli(), values, HEALTH_CONNECT_NOTE, now, now))
 				existing.deleted || !update || existing.values == values -> return count(if (existing.deleted) "удалено" else "уже есть")
 				else -> repo.saveRecord(existing.copy(values = values, recordedAt = at.toEpochMilli(), updatedAt = now))
 			}
@@ -239,6 +250,10 @@ class HealthConnectSync(private val app: App) {
 	}
 
 	private companion object {
-		const val HC_NOTE = "Health Connect"
+		val LABELS = mapOf(
+			"READ_WEIGHT" to "Вес", "READ_BLOOD_PRESSURE" to "Давление", "READ_RESTING_HEART_RATE" to "Пульс покоя",
+			"READ_BODY_TEMPERATURE" to "Температура", "READ_BLOOD_GLUCOSE" to "Сахар", "READ_OXYGEN_SATURATION" to "Сатурация",
+			"READ_SLEEP" to "Сон", "READ_STEPS" to "Шаги",
+		)
 	}
 }

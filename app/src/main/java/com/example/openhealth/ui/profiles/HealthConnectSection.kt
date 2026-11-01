@@ -101,6 +101,9 @@ fun HealthConnectSection(profileId: String, context: Context) {
 						style = MaterialTheme.typography.bodySmall,
 					)
 					result?.let { Text(stringResource(R.string.hc_imported, it), style = MaterialTheme.typography.bodySmall) }
+					hc.lastReport(profileId).takeIf { it.isNotBlank() }?.let { report ->
+						Text(stringResource(R.string.hc_report, report), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
 					if (!background) {
 						Text(stringResource(R.string.hc_background_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 						OutlinedButton(onClick = { request.launch(setOf(hc.backgroundPermission)) }) { Text(stringResource(R.string.hc_background_grant)) }

@@ -3,6 +3,11 @@
 package com.example.openhealth.ui.profile
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.example.openhealth.ui.common.HealthConnectBadge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Bloodtype
@@ -76,12 +81,16 @@ internal fun RecordRow(
 		leadingContent = { ItemIcon(recordIcon(type)) },
 		supportingContent = {
 			Column {
-				Text(
-					listOfNotNull(type?.name, time).joinToString(" · "),
-					style = MaterialTheme.typography.bodySmall,
-					color = MaterialTheme.colorScheme.onSurfaceVariant,
-				)
-				if (record.note.isNotBlank()) Text(record.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						listOfNotNull(type?.name, time).joinToString(" · "),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+					)
+					// Данные из Health Connect помечены его значком, а не текстом в заметке
+					if (record.fromHealthConnect) HealthConnectBadge(Modifier.padding(start = 6.dp))
+				}
+				if (record.userNote.isNotBlank()) Text(record.userNote, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 		},
 		trailingContent = {

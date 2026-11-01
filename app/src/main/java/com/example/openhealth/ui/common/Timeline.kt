@@ -56,6 +56,8 @@ class TimelineEntry(
 	val status: DoseStatus?,
 	val medication: Medication? = null,
 	val icon: ImageVector? = null,
+	/** Запись пришла из Health Connect: у карточки его значок. */
+	val fromHealthConnect: Boolean = false,
 )
 
 private val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM")
@@ -151,6 +153,7 @@ private fun TimelineRow(entry: TimelineEntry, first: Boolean, last: Boolean) {
 						},
 					)
 				}
+				if (entry.fromHealthConnect) HealthConnectBadge()
 			}
 		}
 	}

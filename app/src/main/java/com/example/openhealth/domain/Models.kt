@@ -226,6 +226,9 @@ data class RecordType(
  * Одна запись вида. [values] — `fieldKey -> значение` в текстовом виде: числа записаны как [BigDecimal.toPlainString],
  * логические — `"true"`/`"false"`. Проверяется [RecordValidation].
  */
+/** Пометка в заметке записи, пришедшей из Health Connect: по ней в списках показывается значок источника, а не текст. */
+const val HEALTH_CONNECT_NOTE = "Health Connect"
+
 data class RecordEntry(
 	val id: String,
 	val typeId: String,
@@ -235,7 +238,13 @@ data class RecordEntry(
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
-)
+) {
+	/** Запись пришла из Health Connect. */
+	val fromHealthConnect: Boolean get() = note == HEALTH_CONNECT_NOTE
+
+	/** Заметка самого пользователя: пометка источника заметкой не считается. */
+	val userNote: String get() = if (fromHealthConnect) "" else note
+}
 
 /**
  * Профиль: отдельная база данных со своим списком препаратов, графиков и записей.

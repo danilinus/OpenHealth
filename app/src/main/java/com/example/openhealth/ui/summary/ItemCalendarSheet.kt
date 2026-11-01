@@ -521,7 +521,7 @@ private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget
 							.map { TimelineEntry(it.moment, null, when (it.status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }, it.status) } +
 							data.manual.map { TimelineEntry(it.takenAt.toLocalDateTime(), null, manual, DoseStatus.TAKEN) }
 					is CalendarTarget.OfMeasurement -> data.records.map {
-						TimelineEntry(it.recordedAt.toLocalDateTime(), null, formatRecordValues(target.type.fields, it.values, yes, no), null, icon = recordIcon(target.type))
+						TimelineEntry(it.recordedAt.toLocalDateTime(), null, formatRecordValues(target.type.fields, it.values, yes, no), null, icon = recordIcon(target.type), fromHealthConnect = it.fromHealthConnect)
 					}
 				}
 			}.filter { !it.at.isAfter(now) }
