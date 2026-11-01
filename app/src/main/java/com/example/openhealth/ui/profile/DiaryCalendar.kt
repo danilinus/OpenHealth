@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -76,6 +77,7 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /** Сколько дней назад и вперёд от сегодняшнего можно листать календарь «Дневника». */
 private const val DAYS_BACK = 1100L
@@ -86,6 +88,9 @@ private const val MONTH_SQUEEZE = 1.5f
 
 /** Сколько значков симптомов помещается под числом. */
 private const val MAX_MARKS = 3
+
+/** На сколько шагов дробится раскрытие для перерисовки клеток. */
+private const val CELL_STEPS = 6
 
 private fun LocalDate.monday(): LocalDate = with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
 
@@ -206,7 +211,7 @@ private fun WeekMode(
 		Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
 			(0..6).forEach { d ->
 				val date = start.plusDays(d.toLong())
-				DayCell(date, date == selected, date == today, cycleDay, marks[date].orEmpty(), rowHeight, 0f, onClick = { onSelect(date) }, modifier = Modifier.weight(1f))
+				DayCell(date, date == selected, date == today, date.isAfter(today), cycleDay, marks[date].orEmpty(), rowHeight, 0f, onClick = { onSelect(date) }, modifier = Modifier.weight(1f))
 			}
 		}
 	}
@@ -278,7 +283,11 @@ private fun MonthPage(
 	compact: Dp,
 	onSelect: (LocalDate) -> Unit,
 ) {
-	val cellHeight = lerp(rowHeight, compact, progress)
+	// Клетки перерисовываются шагами: пересобирать 35 клеток со значками каждый кадр раскрытия слишком дорого.
+	// Высота строк при этом меняется плавно, клетки лишь подстраивают размер числа.
+	val cellProgress = (progress * CELL_STEPS).roundToInt() / CELL_STEPS.toFloat()
+	val cellHeight = lerp(rowHeight, compact, cellProgress)
+	val rowCellHeight = lerp(rowHeight, compact, progress)
 	val firstOfGrid = month.atDay(1).minusDays((month.atDay(1).dayOfWeek.value - 1).toLong())
 	Column(Modifier.padding(horizontal = 12.dp)) {
 		(0 until rowsOf(month)).forEach { r ->
@@ -287,20 +296,20 @@ private fun MonthPage(
 			Box(
 				Modifier
 					.fillMaxWidth()
-					.height(if (anchored) cellHeight else compact * progress),
+					.height(if (anchored) rowCellHeight else compact * progress),
 				contentAlignment = Alignment.Center,
 			) {
 				Row(
 					Modifier
 						.fillMaxWidth()
-						.requiredHeight(cellHeight)
+						.requiredHeight(rowCellHeight)
 						.graphicsLayer { alpha = if (anchored) 1f else progress },
 				) {
 					(0..6).forEach { c ->
 						val date = firstOfGrid.plusDays((r * 7 + c).toLong())
-						Box(Modifier.weight(1f)) {
+						Box(Modifier.weight(1f).fillMaxHeight()) {
 							if (date.month == month.month) {
-								DayCell(date, date == selected, date == today, cycleDay, marks[date].orEmpty(), cellHeight, progress, onClick = { onSelect(date) }, modifier = Modifier)
+								DayCell(date, date == selected, date == today, date.isAfter(today), cycleDay, marks[date].orEmpty(), cellHeight, cellProgress, onClick = { onSelect(date) }, modifier = Modifier)
 							}
 						}
 					}
@@ -319,6 +328,7 @@ private fun DayCell(
 	date: LocalDate,
 	isSelected: Boolean,
 	isToday: Boolean,
+	isFuture: Boolean,
 	cycleDay: ((LocalDate) -> Int?)?,
 	marks: List<String>,
 	cellHeight: Dp,
@@ -332,7 +342,7 @@ private fun DayCell(
 	Column(
 		modifier
 			.fillMaxWidth()
-			.height(cellHeight)
+			.fillMaxHeight()
 			.clip(MaterialTheme.shapes.large)
 			.clickable(onClick = onClick),
 		horizontalAlignment = Alignment.CenterHorizontally,
@@ -352,7 +362,7 @@ private fun DayCell(
 				fontSize = lerp(16.dp, 13.dp, squeeze).value.sp,
 				color = when {
 					isSelected -> colors.onPrimary
-					date.isAfter(LocalDate.now()) -> colors.onSurfaceVariant
+					isFuture -> colors.onSurfaceVariant
 					else -> colors.onSurface
 				},
 				textAlign = TextAlign.Center,
