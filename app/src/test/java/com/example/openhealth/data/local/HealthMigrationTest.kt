@@ -71,8 +71,8 @@ class HealthMigrationTest {
 	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
 	 */
 	@Test
-	fun openingVersion1RunsWholeChainToVersion7() {
-		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+	fun openingVersion1RunsWholeChainToVersion8() {
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,11 +82,11 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(7, version)
+		assertEquals(8, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 7)
+			SchemaTestUtil.createSchema(expected, schemaName, 8)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
@@ -194,7 +194,7 @@ class HealthMigrationTest {
 		assertEquals(listOf(listOf("e1", "1")), conn.rows("SELECT id, count FROM symptom_entries"))
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 7)
+			SchemaTestUtil.createSchema(expected, schemaName, 8)
 			assertEquals(SchemaTestUtil.columns(expected, "symptom_entries"), SchemaTestUtil.columns(conn, "symptom_entries"))
 		} finally {
 			expected.close()

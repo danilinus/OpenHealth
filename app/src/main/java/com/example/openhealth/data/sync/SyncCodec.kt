@@ -72,6 +72,7 @@ object SyncCodec {
 		val expiryDate: Long?, val createdAt: Long, val updatedAt: Long,
 		/** Картинка препарата — имя файла на сервере (отпечаток содержимого); `null` — картинки нет. */
 		val image: String? = null,
+		val lowStockDays: Int? = null,
 	)
 
 	@Serializable
@@ -192,7 +193,7 @@ object SyncCodec {
 
 	private fun medicationDoc(m: Medication, image: String?) = MedicationDoc(
 		m.id, m.name, m.form.name, m.strength, m.unit.name, m.note, m.stockAmount?.toPlainString(), m.stockUnit.name,
-		m.lowStockThreshold?.toPlainString(), m.lowStockNotify, m.expiryDate?.toEpochDay(), m.createdAt, m.updatedAt, image,
+		m.lowStockThreshold?.toPlainString(), m.lowStockNotify, m.expiryDate?.toEpochDay(), m.createdAt, m.updatedAt, image, m.lowStockDays,
 	)
 
 	private fun scheduleDoc(s: Schedule) = ScheduleDoc(
@@ -240,7 +241,7 @@ object SyncCodec {
 		Medication(
 			id = d.id, name = d.name, form = enumOr(d.form, MedicationForm.OTHER), strength = d.strength, unit = enumOr(d.unit, DoseUnit.OTHER),
 			note = d.note, stockAmount = d.stockAmount?.let(::BigDecimal), stockUnit = enumOr(d.stockUnit, DoseUnit.OTHER),
-			lowStockThreshold = d.lowStockThreshold?.let(::BigDecimal), lowStockNotify = d.lowStockNotify,
+			lowStockThreshold = d.lowStockThreshold?.let(::BigDecimal), lowStockNotify = d.lowStockNotify, lowStockDays = d.lowStockDays,
 			expiryDate = d.expiryDate?.let(LocalDate::ofEpochDay), createdAt = d.createdAt, updatedAt = d.updatedAt,
 		)
 	}

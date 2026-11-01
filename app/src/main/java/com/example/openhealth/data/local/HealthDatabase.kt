@@ -80,6 +80,9 @@ interface HealthDao {
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsertRecord(item: RecordEntryEntity)
 
+	@Query("SELECT * FROM record_entries WHERE id = :id")
+	suspend fun recordById(id: String): RecordEntryEntity?
+
 	@Query("UPDATE record_entries SET deleted = 1, updatedAt = :now WHERE id = :id")
 	suspend fun markRecordDeleted(id: String, now: Long)
 
@@ -198,7 +201,7 @@ interface HealthDao {
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 	],
-	version = 7,
+	version = 8,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -355,7 +358,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 7→8: уведомление «остатка хватит не больше чем на N дней» у препарата. */
+		val MIGRATION_7_8 = object : Migration(7, 8) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE medications ADD COLUMN lowStockDays INTEGER")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 	}
 }

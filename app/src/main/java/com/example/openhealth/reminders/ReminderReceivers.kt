@@ -1,5 +1,6 @@
 package com.example.openhealth.reminders
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -168,6 +169,10 @@ class DoseActionReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		val reminders = context.app.reminders
-		reminders.runAsync(goAsync()) { reminders.reschedule() }
+		if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+			reminders.runAsync(goAsync()) { reminders.rescheduleExact() }
+		} else {
+			reminders.runAsync(goAsync()) { reminders.reschedule() }
+		}
 	}
 }

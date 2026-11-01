@@ -52,6 +52,7 @@ import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.FormScreen
 import com.example.openhealth.ui.common.FormSection
+import com.example.openhealth.ui.common.HorizontalNumberWheel
 import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.MedicationFormIcon
 import com.example.openhealth.ui.common.SwitchLine
@@ -102,6 +103,8 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 	var stock by remember { mutableStateOf(formatAmount(existing?.stockAmount)) }
 	var notify by remember { mutableStateOf(existing?.lowStockNotify ?: false) }
 	var threshold by remember { mutableStateOf(formatAmount(existing?.lowStockThreshold)) }
+	var lowDays by remember { mutableStateOf(existing?.lowStockDays?.toString() ?: "3") }
+	var daysOn by remember { mutableStateOf(existing?.lowStockDays != null) }
 	var attempted by remember { mutableStateOf(false) }
 	// «Дополнительно» раскрыто сразу, если там уже что-то заполнено
 	var advanced by remember {
@@ -125,7 +128,10 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 	val stockValue = parseAmount(stock)
 	val stockOk = !trackStock || stockValue != null
 	val thresholdValue = parseAmount(threshold)
-	val thresholdOk = !trackStock || !notify || thresholdValue != null
+	val daysValue = lowDays.trim().toIntOrNull()?.takeIf { daysOn && it > 0 }
+	// Нужно хотя бы одно условие — по остатку или по дням; пустое поле не ошибка, если заполнено другое
+	val thresholdOk = !trackStock || !notify ||
+		((thresholdValue != null || daysValue != null) && (threshold.isBlank() || thresholdValue != null) && (!daysOn || daysValue != null))
 
 	fun build() = Medication(
 		id = id,
@@ -138,6 +144,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 		stockUnit = unit,
 		lowStockThreshold = thresholdValue.takeIf { trackStock && notify },
 		lowStockNotify = trackStock && notify,
+		lowStockDays = daysValue.takeIf { trackStock && notify },
 		expiryDate = if (expiryOn) expiry else null,
 		imagePath = imagePath,
 		createdAt = existing?.createdAt ?: 0,
@@ -160,7 +167,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 			onDismiss()
 		},
 		onSave = { save(withSchedule = false) },
-		dirty = rememberDirty(name, form, note, expiryOn, expiry, imagePath, trackStock, stock, notify, threshold),
+		dirty = rememberDirty(name, form, note, expiryOn, expiry, imagePath, trackStock, stock, notify, threshold, lowDays, daysOn),
 	) {
 		// Картинка препарата по центру: касание выбирает своё изображение, корзина справа сверху удаляет его
 		Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -244,6 +251,8 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 								supportingText = if (attempted && !thresholdOk) ({ Text(stringResource(R.string.error_amount)) }) else null,
 								modifier = Modifier.fillMaxWidth(),
 							)
+							SwitchLine(title = stringResource(R.string.medication_low_days_on), checked = daysOn, onCheckedChange = { daysOn = it })
+							if (daysOn) HorizontalNumberWheel(stringResource(R.string.medication_low_days), lowDays, { lowDays = it }, 1..120)
 						}
 					}
 				}

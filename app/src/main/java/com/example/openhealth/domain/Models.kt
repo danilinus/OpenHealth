@@ -40,7 +40,7 @@ enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED, SNOOZED }
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 
 /** Встроенные виды записей (шаблоны); у пользовательских видов `builtinKey` равен null. */
-enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE, TEMPERATURE, GLUCOSE, SATURATION }
+enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE, TEMPERATURE, GLUCOSE, SATURATION, STEPS, SLEEP }
 
 /** Вкладки профиля, которые можно показывать внизу. Порядок задаёт пользователь. */
 enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS, LABS, SUMMARY }
@@ -65,6 +65,8 @@ data class Medication(
 	val stockUnit: DoseUnit = DoseUnit.TABLET,
 	val lowStockThreshold: BigDecimal? = null,
 	val lowStockNotify: Boolean = false,
+	/** Уведомить, когда остатка хватает не больше чем на столько дней (по графикам); `null` — по числу дней не уведомлять. */
+	val lowStockDays: Int? = null,
 	val expiryDate: LocalDate? = null,
 	val imagePath: String? = null,
 	val createdAt: Long = 0,

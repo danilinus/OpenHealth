@@ -59,7 +59,36 @@ class Reminders(private val app: App) {
 	}
 
 	/** Перепланирует все напоминания: после изменения графика или препарата. */
-	fun rescheduleAll() = launchSafely { reschedule() }
+	fun rescheduleAll() = launchSafely { if (exactStateChanged()) rescheduleExact() else reschedule() }
+
+	/** Разрешение на точные будильники выдали или отозвали с прошлой постановки: стоящие будильники надо поставить заново. */
+	private fun exactStateChanged(): Boolean =
+		!prefs.contains(KEY_EXACT) || prefs.getBoolean(KEY_EXACT, false) != ReminderPermissions.exactAlarmsAllowed(app)
+
+	/**
+	 * Ставит все будильники заново: после выдачи разрешения на точные. Планировщик не трогает неизменившиеся будильники,
+	 * поэтому без этого уже стоящие неточные (с окном до часа) остались бы такими. Повторы и отсрочки ставятся тоже.
+	 */
+	suspend fun rescheduleExact() = mutex.withLock {
+		prefs.edit().remove(KEY_DOSE_ALARMS).remove(KEY_RECORD_ALARMS).apply()
+		rearmRepeats()
+		rescheduleLocked()
+	}
+
+	/** Повторы и отсрочки приёмов и измерений, которые ещё впереди, ставятся заново тем же моментом. */
+	private fun rearmRepeats() {
+		val now = System.currentTimeMillis()
+		for ((key, at) in loadRepeats()) {
+			if (at <= now || key.startsWith(RECORD_SNOOZE_PREFIX)) continue
+			if (key.startsWith(RECORD_REPEAT_PREFIX)) {
+				val alarm = ReminderAlarm.fromKey(key.removePrefix(RECORD_REPEAT_PREFIX))
+				SystemAlarms.set(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm), at)
+			} else {
+				val alarm = ReminderAlarm.fromKey(key)
+				SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), at)
+			}
+		}
+	}
 
 	/** Проверяет низкий остаток препарата: уведомляет один раз, при пересечении порога. */
 	fun checkLowStock(profileId: String, medicationId: String) = launchSafely { lowStockCheck(profileId, medicationId) }
@@ -68,14 +97,27 @@ class Reminders(private val app: App) {
 	fun runAsync(result: BroadcastReceiver.PendingResult, block: suspend () -> Unit) = launchSafely(result, block)
 
 	/** Перепланирует все напоминания: после перезагрузки и смены часового пояса (будильники системой сбрасываются). */
-	suspend fun reschedule() = mutex.withLock {
+	suspend fun reschedule() = mutex.withLock { rescheduleLocked() }
+
+	private suspend fun rescheduleLocked() {
+		prefs.edit().putBoolean(KEY_EXACT, ReminderPermissions.exactAlarmsAllowed(app)).apply()
 		purgeOrphanedNotices()
 		syncPendingDoses(nowLocal())
 		applyDoseChanges(fired = null)
 		applyRecordChanges(fired = null)
 		syncRecordNotices(nowLocal())
 		scheduleMissedChecks()
+		sweepLowStock()
 		scheduleHeartbeat()
+	}
+
+	/** Остатки всех препаратов проверяются заново: «хватит на N дней» уменьшается со временем и без приёмов. Под [mutex]. */
+	private suspend fun sweepLowStock() {
+		for (profile in app.registry.profiles.first()) {
+			for (medication in app.registry.repository(profile.id).observeMedications().first()) {
+				if (medication.lowStockNotify && medication.stockAmount != null) lowStockCheck(profile.id, medication.id)
+			}
+		}
 	}
 
 	/** Страховочный будильник: раз в несколько часов сверяет уведомления с дневником, даже если цепочка будильников оборвалась. */
@@ -83,6 +125,7 @@ class Reminders(private val app: App) {
 		purgeOrphanedNotices()
 		syncPendingDoses(nowLocal())
 		syncRecordNotices(nowLocal())
+		sweepLowStock()
 		scheduleHeartbeat()
 	}
 
@@ -545,13 +588,17 @@ class Reminders(private val app: App) {
 
 	private suspend fun lowStockCheck(profileId: String, medicationId: String) {
 		if (!profileExists(profileId)) return
-		val medication = app.registry.repository(profileId).observeMedications().first().firstOrNull { it.id == medicationId }
+		val repo = app.registry.repository(profileId)
+		val medication = repo.observeMedications().first().firstOrNull { it.id == medicationId }
+		val schedules = repo.observeSchedules().first().filter { it.medicationId == medicationId }
+		val now = nowLocal()
 		val flag = lowStockFlag(profileId, medicationId)
 		when {
-			medication == null || !StockCalculator.needsLowStockNotice(medication) -> prefs.edit().remove(flag).apply()
+			medication == null || !StockCalculator.needsLowStockNotice(medication, schedules, now) -> prefs.edit().remove(flag).apply()
 			prefs.getBoolean(flag, false) -> Unit
 			else -> {
-				notifications.showLowStock(profileId, medication, lookFor(profileId))
+				val daysLeft = StockCalculator.daysRunningOut(medication, schedules, now).takeUnless { StockCalculator.belowThreshold(medication) }
+				notifications.showLowStock(profileId, medication, lookFor(profileId), daysLeft)
 				prefs.edit().putBoolean(flag, true).apply()
 			}
 		}
@@ -606,6 +653,9 @@ class Reminders(private val app: App) {
 		private const val KEY_RECORD_ALARMS = "record_alarms"
 		private const val KEY_NOTICES = "dose_notices"
 		private const val KEY_REPEATS = "dose_repeats"
+
+		/** Были ли разрешены точные будильники при последней постановке. */
+		private const val KEY_EXACT = "exact_alarms"
 
 		/** Приставка ключа повтора измерения в [KEY_REPEATS]: не пересекается с повторами приёмов. */
 		private const val RECORD_REPEAT_PREFIX = "rec#"

@@ -99,4 +99,18 @@ class StockCalculatorTest {
 		assertFalse(StockCalculator.needsLowStockNotice(medication(null, "5", notify = true)))
 		assertFalse(StockCalculator.needsLowStockNotice(medication("1", null, notify = true)))
 	}
+
+	@Test
+	fun daysLeftFollowsRealScheduleNotAverage() {
+		// Курс 30 дней приёма и 60 паузы: одна таблетка — это один день приёма, а не три «средних»
+		val cycle = schedule(periodType = PeriodType.CYCLE, takeDays = 30, pauseDays = 60)
+		val now = java.time.LocalDateTime.of(2026, 1, 5, 7, 0)
+		assertEquals(1, StockCalculator.daysLeft(num("1"), listOf(cycle), null, now))
+		assertEquals(5, StockCalculator.daysLeft(num("5"), listOf(cycle), null, now))
+	}
+
+	@Test
+	fun daysLeftIsNullWithoutUsage() {
+		assertNull(StockCalculator.daysLeft(num("5"), emptyList(), null, java.time.LocalDateTime.of(2026, 1, 5, 7, 0)))
+	}
 }

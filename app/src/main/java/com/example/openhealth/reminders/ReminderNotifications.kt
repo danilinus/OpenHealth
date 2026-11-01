@@ -151,7 +151,8 @@ internal class ReminderNotifications(private val context: Context) {
 		NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
 	}
 
-	fun showLowStock(profileId: String, medication: Medication, look: ProfileLook? = null) {
+	/** [daysLeft] — на сколько дней хватит остатка, если уведомление по дням (иначе — по количеству). */
+	fun showLowStock(profileId: String, medication: Medication, look: ProfileLook? = null, daysLeft: Int? = null) {
 		val stock = listOfNotNull(
 			medication.stockAmount?.stripTrailingZeros()?.toPlainString(),
 			context.getString(doseUnitRes(medication.stockUnit)),
@@ -160,7 +161,9 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSmallIcon(R.drawable.ic_notification_dose)
 			.setLargeIcon(NotificationIcons.medication(context, medication))
 			.setContentTitle(medication.name)
-			.setContentText(context.getString(R.string.notify_low_stock_text, stock))
+			.setContentText(
+				if (daysLeft != null) context.getString(R.string.notify_low_stock_days, stock, daysLeft) else context.getString(R.string.notify_low_stock_text, stock),
+			)
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
 			.setColor(look?.color ?: Notification.COLOR_DEFAULT)

@@ -42,6 +42,7 @@ data class MedicationEntity(
 	val stockUnit: DoseUnit,
 	val lowStockThreshold: BigDecimal?,
 	val lowStockNotify: Boolean,
+	val lowStockDays: Int?,
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
@@ -164,14 +165,14 @@ data class SettingEntity(
 
 fun MedicationEntity.toDomain() = Medication(
 	id = id, name = name, form = form, strength = strength, unit = unit, note = note,
-	stockAmount = stockAmount, stockUnit = stockUnit, lowStockThreshold = lowStockThreshold, lowStockNotify = lowStockNotify,
+	stockAmount = stockAmount, stockUnit = stockUnit, lowStockThreshold = lowStockThreshold, lowStockNotify = lowStockNotify, lowStockDays = lowStockDays,
 	expiryDate = expiryDate, imagePath = imagePath,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 fun Medication.toEntity() = MedicationEntity(
 	id = id, name = name, form = form, strength = strength, unit = unit, note = note,
-	stockAmount = stockAmount, stockUnit = stockUnit, lowStockThreshold = lowStockThreshold, lowStockNotify = lowStockNotify,
+	stockAmount = stockAmount, stockUnit = stockUnit, lowStockThreshold = lowStockThreshold, lowStockNotify = lowStockNotify, lowStockDays = lowStockDays,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted, expiryDate = expiryDate, imagePath = imagePath,
 )
 

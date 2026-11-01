@@ -183,8 +183,8 @@ private fun MedicationCard(
 	var menu by remember { mutableStateOf(false) }
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
-	val daysLeft = stock?.let { StockCalculator.daysLeft(it, StockCalculator.dailyUsage(schedules, medication.stockUnit)) }
-	val lowStock = StockCalculator.needsLowStockNotice(medication)
+	val daysLeft = stock?.let { StockCalculator.daysLeft(it, schedules, medication.stockUnit, java.time.LocalDateTime.now()) }
+	val lowStock = StockCalculator.needsLowStockNotice(medication, schedules)
 	val today = LocalDate.now()
 	val expiry = medication.expiryDate
 	val expired = expiry != null && expiry.isBefore(today)

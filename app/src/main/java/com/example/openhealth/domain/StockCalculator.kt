@@ -52,11 +52,50 @@ object StockCalculator {
 		return stock.divide(usage, 0, RoundingMode.FLOOR).min(BigDecimal(Int.MAX_VALUE)).toInt()
 	}
 
+	/**
+	 * На сколько дней хватит [stock], если принимать по [schedules] с момента [now]: приёмы идут по реальному графику,
+	 * а не по среднему расходу (при курсе «30 дней приём, 60 пауза» среднее занизило бы расход втрое). Считаются дни
+	 * до первого приёма, на который остатка уже не хватает. `null` — расхода нет или остатка хватает дольше [HORIZON_DAYS].
+	 */
+	fun daysLeft(stock: BigDecimal, schedules: Collection<Schedule>, stockUnit: DoseUnit?, now: java.time.LocalDateTime): Int? {
+		val counted = schedules.filter { !it.deleted && (stockUnit == null || DoseUnitOptions.countsAgainstStock(it.dosageUnit, stockUnit)) }
+		if (counted.isEmpty()) return null
+		if (stock.signum() <= 0) return 0
+		val today = now.toLocalDate()
+		val moments = counted.flatMap { schedule ->
+			ScheduleCalculator.plannedMoments(schedule, today, today.plusDays(HORIZON_DAYS)).filter { it.isAfter(now) }.map { it to schedule.dosage }
+		}.sortedBy { it.first }
+		var left = stock
+		for ((moment, dosage) in moments) {
+			if (left < dosage) return java.time.temporal.ChronoUnit.DAYS.between(today, moment.toLocalDate()).toInt()
+			left = left.subtract(dosage)
+		}
+		return null
+	}
+
+	private const val HORIZON_DAYS = 400L
+
 	/** Пора уведомить о низком остатке: остаток не выше порога и пользователь включил уведомление. */
-	fun needsLowStockNotice(medication: Medication): Boolean {
+	fun needsLowStockNotice(medication: Medication, schedules: Collection<Schedule> = emptyList(), now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Boolean =
+		belowThreshold(medication) || daysRunningOut(medication, schedules, now) != null
+
+	/** Остаток не выше порога по количеству. */
+	fun belowThreshold(medication: Medication): Boolean {
 		if (!medication.lowStockNotify || medication.deleted) return false
 		val stock = medication.stockAmount ?: return false
 		val threshold = medication.lowStockThreshold ?: return false
 		return stock.compareTo(threshold) <= 0
+	}
+
+	/**
+	 * Дней, на которые хватит остатка, если их не больше заданных в препарате ([Medication.lowStockDays]): пора докупить
+	 * заранее, пока есть что принимать. `null` — уведомление по дням не нужно или времени ещё достаточно.
+	 */
+	fun daysRunningOut(medication: Medication, schedules: Collection<Schedule>, now: java.time.LocalDateTime): Int? {
+		if (!medication.lowStockNotify || medication.deleted) return null
+		val limit = medication.lowStockDays ?: return null
+		val stock = medication.stockAmount ?: return null
+		val left = daysLeft(stock, schedules, medication.stockUnit, now) ?: return null
+		return left.takeIf { it <= limit }
 	}
 }
