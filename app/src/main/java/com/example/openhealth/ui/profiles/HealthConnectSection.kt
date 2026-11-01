@@ -45,6 +45,7 @@ fun HealthConnectSection(profileId: String, context: Context) {
 	val state = remember { hc.state() }
 	var enabled by remember { mutableStateOf(hc.enabled(profileId)) }
 	var granted by remember { mutableStateOf(false) }
+	var background by remember { mutableStateOf(false) }
 	var last by remember { mutableLongStateOf(hc.lastSync(profileId)) }
 	var result by remember { mutableStateOf<Int?>(null) }
 	var busy by remember { mutableStateOf(false) }
@@ -61,10 +62,14 @@ fun HealthConnectSection(profileId: String, context: Context) {
 	val request = rememberLauncherForActivityResult(PermissionController.createRequestPermissionResultContract()) {
 		scope.launch {
 			granted = hc.permissionsGranted()
+			background = hc.backgroundGranted()
 			if (granted && enabled) syncNow()
 		}
 	}
-	LaunchedEffect(Unit) { granted = hc.permissionsGranted() }
+	LaunchedEffect(Unit) {
+		granted = hc.permissionsGranted()
+		background = hc.backgroundGranted()
+	}
 
 	Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 		Text(stringResource(R.string.hc_title), style = MaterialTheme.typography.labelLarge)
@@ -96,6 +101,12 @@ fun HealthConnectSection(profileId: String, context: Context) {
 						style = MaterialTheme.typography.bodySmall,
 					)
 					result?.let { Text(stringResource(R.string.hc_imported, it), style = MaterialTheme.typography.bodySmall) }
+					if (!background) {
+						Text(stringResource(R.string.hc_background_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+						OutlinedButton(onClick = { request.launch(setOf(hc.backgroundPermission)) }) { Text(stringResource(R.string.hc_background_grant)) }
+					} else {
+						Text(stringResource(R.string.hc_background_on), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+					}
 					OutlinedButton(onClick = ::syncNow, enabled = !busy) { Text(stringResource(R.string.hc_sync_now)) }
 				}
 			}

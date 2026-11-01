@@ -52,6 +52,9 @@ class HealthConnectSync(private val app: App) {
 		BloodGlucoseRecord::class, OxygenSaturationRecord::class, StepsRecord::class, SleepSessionRecord::class,
 	).map { HealthPermission.getReadPermission(it) }.toSet()
 
+	/** Разрешение читать данные, когда приложение закрыто: без него данные подтягиваются только при открытии. */
+	val backgroundPermission: String = HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND
+
 	fun state(): HealthConnectState = when (HealthConnectClient.getSdkStatus(app)) {
 		HealthConnectClient.SDK_AVAILABLE -> HealthConnectState.AVAILABLE
 		HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> HealthConnectState.NEEDS_UPDATE
@@ -73,6 +76,28 @@ class HealthConnectSync(private val app: App) {
 	suspend fun permissionsGranted(): Boolean {
 		if (state() != HealthConnectState.AVAILABLE) return false
 		return HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions().containsAll(permissions)
+	}
+
+	/** Выдано ли разрешение на фоновое чтение. */
+	suspend fun backgroundGranted(): Boolean {
+		if (state() != HealthConnectState.AVAILABLE) return false
+		return backgroundPermission in HealthConnectClient.getOrCreate(app).permissionController.getGrantedPermissions()
+	}
+
+	/**
+	 * Фоновая сверка всех включённых профилей: вызывается страховочным будильником напоминаний раз в несколько часов. Идёт
+	 * только если выдано разрешение на фоновое чтение; новое измерение закрывает плановое и гасит его уведомление.
+	 */
+	suspend fun syncAllInBackground() {
+		if (!backgroundGranted()) return
+		for (profile in app.registry.profiles.first()) {
+			if (!enabled(profile.id)) continue
+			try {
+				sync(profile.id)
+			} catch (e: Exception) {
+				android.util.Log.w("HealthConnect", "Фоновая сверка не удалась", e)
+			}
+		}
 	}
 
 	/** Сверка включённого профиля: при открытии экрана. Возвращает число новых и обновлённых записей. */

@@ -95,7 +95,11 @@ class MissedCheckReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		val reminders = context.app.reminders
 		if (intent.action == ReminderIntents.ACTION_HEARTBEAT) {
-			reminders.runAsync(goAsync()) { reminders.onHeartbeat() }
+			reminders.runAsync(goAsync()) {
+				reminders.onHeartbeat()
+				// Заодно подтягиваются данные Health Connect: взвешивание на умных весах закроет плановое
+				context.app.healthConnect.syncAllInBackground()
+			}
 		} else {
 			reminders.runAsync(goAsync()) { reminders.onMissedCheck() }
 		}
