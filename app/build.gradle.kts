@@ -90,4 +90,8 @@ dependencies {
 	testImplementation(libs.androidx.sqlite.bundled.jvm)
 	androidTestImplementation(libs.androidx.junit)
 	androidTestImplementation(libs.androidx.espresso.core)
+	// Тесты интерфейса на устройстве или эмуляторе (одиночные компоненты, выдуманные данные)
+	androidTestImplementation(platform(libs.androidx.compose.bom))
+	androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+	debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
