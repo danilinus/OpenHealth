@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Snooze
@@ -51,10 +52,11 @@ import kotlinx.coroutines.launch
 /** Раздел «Напоминания» в настройках: разрешения и длительность отсрочки. */
 internal fun LazyListScope.reminderSettingsItems() {
 	item { SectionHeader(stringResource(R.string.reminders_section)) }
-	item { NotificationsRow(index = 0, count = 4) }
-	item { ExactAlarmRow(index = 1, count = 4) }
-	item { SnoozeRow(index = 2, count = 4) }
-	item { ProfileColorRow(index = 3, count = 4) }
+	item { NotificationsRow(index = 0, count = 5) }
+	item { ExactAlarmRow(index = 1, count = 5) }
+	item { BatteryRow(index = 2, count = 5) }
+	item { SnoozeRow(index = 3, count = 5) }
+	item { ProfileColorRow(index = 4, count = 5) }
 }
 
 /** Переключатель: красить шапку уведомлений в цвет профиля (выбранный им или системный). */
@@ -131,6 +133,25 @@ private fun ExactAlarmRow(index: Int, count: Int) {
 			)
 		},
 	) { Text(stringResource(R.string.reminders_exact), style = MaterialTheme.typography.titleMedium) }
+}
+
+/** Работа без ограничений батареи: на некоторых оболочках (ColorOS и др.) без неё напоминание может опоздать или не прийти. */
+@Composable
+private fun BatteryRow(index: Int, count: Int) {
+	val context = LocalContext.current
+	var allowed by remember { mutableStateOf(ReminderPermissions.batteryUnrestricted(context)) }
+	LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { allowed = ReminderPermissions.batteryUnrestricted(context) }
+	SegmentedListItem(
+		onClick = {
+			// Системный запрос есть не везде: тогда открываются общие настройки оптимизации
+			runCatching { context.startActivity(ReminderPermissions.batteryRequestIntent(context)) }
+				.onFailure { context.startActivity(ReminderPermissions.batterySettingsIntent()) }
+		},
+		shapes = ListItemDefaults.segmentedShapes(index, count),
+		colors = rowColors(),
+		leadingContent = { Icon(Icons.Filled.BatteryChargingFull, null) },
+		supportingContent = { Text(stringResource(if (allowed) R.string.reminders_battery_on else R.string.reminders_battery_off)) },
+	) { Text(stringResource(R.string.reminders_battery), style = MaterialTheme.typography.titleMedium) }
 }
 
 /** Длительность отсрочки из уведомления. Значение хранится в DataStore; выбирается в листе. */

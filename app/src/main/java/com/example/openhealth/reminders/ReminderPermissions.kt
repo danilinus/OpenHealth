@@ -39,6 +39,16 @@ object ReminderPermissions {
 	fun exactAlarmsAllowed(context: Context): Boolean =
 		!exactAlarmsNeeded() || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
+	/** Приложение исключено из оптимизации батареи: иначе оболочка производителя может не будить его для напоминаний. */
+	fun batteryUnrestricted(context: Context): Boolean =
+		context.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+
+	/** Запрос исключения из оптимизации батареи; если система его не показывает, открываются общие настройки. */
+	fun batteryRequestIntent(context: Context): Intent =
+		Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+
+	fun batterySettingsIntent(): Intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
 	fun appNotificationSettingsIntent(context: Context): Intent =
 		Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
 
