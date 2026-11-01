@@ -124,6 +124,7 @@ fun SummaryScreen(
 	padding: PaddingValues,
 	onOpenMedication: (Medication) -> Unit = {},
 	onOpenMeasurement: (RecordType) -> Unit = {},
+	profileName: String = "",
 ) {
 	var tab by rememberSaveable { mutableIntStateOf(0) }
 	// Вкладки лежат под верхней панелью, содержимое получает только нижний отступ
@@ -144,7 +145,7 @@ fun SummaryScreen(
 			label = "summaryTab",
 		) { page ->
 			if (page == 1) SummaryHistory(repository, inner)
-			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement)
+			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement, profileName)
 		}
 	}
 }
@@ -155,6 +156,7 @@ private fun SummaryOverview(
 	padding: PaddingValues,
 	onOpenMedication: (Medication) -> Unit,
 	onOpenMeasurement: (RecordType) -> Unit,
+	profileName: String,
 ) {
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
@@ -240,6 +242,7 @@ private fun SummaryOverview(
 							MeasurementCard(item, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, modifier = Modifier.animateItem())
 						}
 					}
+					item(key = "report") { ReportCard(repository, profileName, Modifier.animateItem()) }
 				}
 			}
 		}

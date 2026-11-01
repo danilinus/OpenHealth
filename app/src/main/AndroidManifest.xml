@@ -35,6 +35,14 @@
 		android:supportsRtl="true"
 		android:theme="@style/Theme.OpenHealth">
 
+		<provider
+			android:name="androidx.core.content.FileProvider"
+			android:authorities="${applicationId}.files"
+			android:exported="false"
+			android:grantUriPermissions="true">
+			<meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />
+		</provider>
+
 		<!-- Вход с рабочего стола — через один из activity-alias ниже: значок выбирается в настройках -->
 		<activity
 			android:name=".MainActivity"

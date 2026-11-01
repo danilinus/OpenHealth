@@ -487,6 +487,7 @@ private fun ProfileScreenContent(
 							padding = padding,
 							onOpenMedication = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMedication(it)) },
 							onOpenMeasurement = { sheet = Sheet.ItemCalendar(CalendarTarget.OfMeasurement(it)) },
+							profileName = profile?.name.orEmpty(),
 						)
 					}
 				}
