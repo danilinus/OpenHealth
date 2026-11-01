@@ -87,7 +87,7 @@ class HealthConnectSync(private val app: App) {
 		if (!on) {
 			// При следующем включении всё читается заново, как в первый раз
 			val editor = prefs.edit().remove("last|$profileId")
-			prefs.all.keys.filter { it.startsWith("read|$profileId|") }.forEach { editor.remove(it) }
+			prefs.all.keys.filter { it.startsWith("read2|$profileId|") }.forEach { editor.remove(it) }
 			editor.apply()
 		}
 	}
@@ -145,7 +145,7 @@ class HealthConnectSync(private val app: App) {
 			if (reader.permission !in granted) continue
 			try {
 				// Вид, который ещё ни разу не читался (разрешение выдали позже первой сверки), подтягивается за 90 дней
-				val key = "read|$profileId|${reader.permission}"
+				val key = "read2|$profileId|${reader.permission}"
 				val since = if (prefs.contains(key)) recent else now.minus(Duration.ofDays(ALL_TIME_DAYS))
 				reader.run(client, importer, since, now)
 				prefs.edit().putBoolean(key, true).apply()
@@ -200,10 +200,15 @@ class HealthConnectSync(private val app: App) {
 			}
 		},
 		Reader(HealthPermission.getReadPermission(SleepSessionRecord::class)) { client, imp, from, to ->
-			readAll<SleepSessionRecord>(client, from, to) { r ->
-				val minutes = Duration.between(r.startTime, r.endTime).toMinutes()
-				imp.put(BuiltinRecordType.SLEEP, "sleep|${r.metadata.id}", r.endTime, mapOf("sleepMin" to minutes.toString()))
+			// Mi Fitness и подобные пишут один и тот же сон несколькими вложенными отрезками: берём объединение, а не сумму
+			val sessions = mutableListOf<Pair<Instant, Instant>>()
+			readAll<SleepSessionRecord>(client, from, to) { r -> sessions += r.startTime to r.endTime }
+			val merged = mergeIntervals(sessions)
+			merged.forEach { (start, end) ->
+				val minutes = Duration.between(start, end).toMinutes()
+				if (minutes > 0) imp.put(BuiltinRecordType.SLEEP, "sleep|${start.toEpochMilli()}", end, mapOf("sleepMin" to minutes.toString()), update = true)
 			}
+			imp.retireOverlappingSleep(merged, from)
 		},
 		Reader(HealthPermission.getReadPermission(StepsRecord::class)) { client, imp, from, to ->
 			// Шаги — сумма за каждый день: записей-приращений в Health Connect сотни
@@ -255,7 +260,7 @@ class HealthConnectSync(private val app: App) {
 				val v = values[field.key]?.toBigDecimalOrNull() ?: continue
 				if ((field.min != null && v < field.min) || (field.max != null && v > field.max)) return count("вне границ")
 			}
-			val id = UUID.nameUUIDFromBytes("hc|$sourceId".toByteArray()).toString()
+			val id = idOf(sourceId)
 			val existing = repo.findRecord(id)
 			val now = System.currentTimeMillis()
 			when {
@@ -266,6 +271,29 @@ class HealthConnectSync(private val app: App) {
 			changed++
 			count("внесено")
 		}
+
+		/**
+		 * Убирает записи сна из Health Connect, оказавшиеся внутри объединённых отрезков [merged] под другим ключом: остатки
+		 * прежних вложенных отрезков и отрезков до расширения. Записи пользователя не трогает.
+		 */
+		suspend fun retireOverlappingSleep(merged: List<Pair<Instant, Instant>>, from: Instant) {
+			val type = typeFor(BuiltinRecordType.SLEEP) ?: return
+			val keep = merged.map { (start, _) -> idOf("sleep|${start.toEpochMilli()}") }.toSet()
+			val since = from.minus(Duration.ofDays(1)).toEpochMilli()
+			repo.observeRecords(type.id, since, Long.MAX_VALUE).first()
+				.filter { it.fromHealthConnect && !it.deleted && it.id !in keep }
+				.forEach { record ->
+					val minutes = record.values["sleepMin"]?.toLongOrNull() ?: return@forEach
+					val end = Instant.ofEpochMilli(record.recordedAt)
+					val start = end.minus(Duration.ofMinutes(minutes))
+					if (merged.any { (s, e) -> start < e && end > s }) {
+						repo.deleteRecord(record.id)
+						changed++
+					}
+				}
+		}
+
+		private fun idOf(sourceId: String): String = UUID.nameUUIDFromBytes("hc|$sourceId".toByteArray()).toString()
 
 		/** Вид записи: уже есть — берём; нет совсем — создаём из шаблона; выключенный пользователем не включаем. */
 		private suspend fun typeFor(key: BuiltinRecordType): RecordType? {
@@ -285,4 +313,15 @@ class HealthConnectSync(private val app: App) {
 			"READ_SLEEP" to "Сон", "READ_STEPS" to "Шаги",
 		)
 	}
+}
+
+/** Объединение пересекающихся и соприкасающихся отрезков времени: вложенные и повторные отрезки сливаются, раздельные остаются отдельными. */
+internal fun mergeIntervals(intervals: List<Pair<Instant, Instant>>): List<Pair<Instant, Instant>> {
+	val result = mutableListOf<Pair<Instant, Instant>>()
+	for ((start, end) in intervals.filter { it.second.isAfter(it.first) }.sortedBy { it.first }) {
+		val last = result.lastOrNull()
+		if (last != null && !start.isAfter(last.second)) result[result.lastIndex] = last.first to maxOf(last.second, end)
+		else result += start to end
+	}
+	return result
 }
