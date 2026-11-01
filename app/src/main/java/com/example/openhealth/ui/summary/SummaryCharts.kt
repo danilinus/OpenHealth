@@ -105,7 +105,7 @@ internal fun DayGrid(
  * выполненного за день) и под ними три итога: процент, серия без пропусков и число пропусков.
  */
 @Composable
-internal fun DaysView(overview: com.example.openhealth.domain.MedicationOverview, length: Int, modifier: Modifier = Modifier) {
+internal fun DaysView(overview: com.example.openhealth.domain.MedicationOverview, length: Int, modifier: Modifier = Modifier, showStats: Boolean = true) {
 	if (length <= 14) {
 		DayGrid(overview.days, columns = 7, showLabels = length <= 7, counts = overview.counts, modifier = modifier)
 		return
@@ -117,7 +117,7 @@ internal fun DaysView(overview: com.example.openhealth.domain.MedicationOverview
 			Text(com.example.openhealth.ui.common.formatShortDate(overview.days.first().first), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 			Text(com.example.openhealth.ui.common.formatShortDate(overview.days.last().first), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 		}
-		Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+		if (showStats) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 			val percent = if (overview.planned > 0) "${overview.taken * 100 / overview.planned}%" else "—"
 			Stat(percent, androidx.compose.ui.res.stringResource(com.example.openhealth.R.string.summary_done), colors.primary, Modifier.weight(1f))
 			Stat(

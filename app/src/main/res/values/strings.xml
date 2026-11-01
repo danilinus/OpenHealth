@@ -528,6 +528,8 @@
 	<string name="summary_days">%1$d дн.</string>
 	<string name="summary_taken_of">Принято %1$d из %2$d</string>
 	<string name="summary_missed_count">Пропусков: %1$d</string>
+	<string name="summary_opt_extra">Дополнительные данные</string>
+	<string name="summary_opt_counts">Принято и пропущено</string>
 	<string name="summary_records_count">Записей: %1$d</string>
 	<!-- Симптомы -->
 	<string name="symptom_headache">Головная боль</string>

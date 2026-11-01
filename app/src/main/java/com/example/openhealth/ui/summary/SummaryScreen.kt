@@ -28,7 +28,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -92,7 +94,16 @@ private const val DEFAULT_MEASUREMENT_DAYS = 30
 /** Самый длинный период: столько дней данных читается. */
 private const val MAX_DAYS = 365
 
-private class MedicationItem(val medication: Medication, val overview: MedicationOverview, val length: Int)
+/** Что показывать в карточке сверх основного; по умолчанию всё выключено. Хранится вместе с периодами под ключом «opts|id» как набор битов. */
+private class CardOptions(val bits: Int) {
+	val extra get() = bits and 1 != 0
+	val counts get() = bits and 2 != 0
+	fun with(bit: Int, on: Boolean) = if (on) bits or bit else bits and bit.inv()
+}
+
+private fun optionsKey(id: String) = "opts|$id"
+
+private class MedicationItem(val medication: Medication, val overview: MedicationOverview, val length: Int, val options: CardOptions)
 
 private class MeasurementItem(
 	val type: RecordType,
@@ -102,6 +113,7 @@ private class MeasurementItem(
 	val records: List<RecordEntry>,
 	val fromMillis: Long,
 	val toMillis: Long,
+	val options: CardOptions,
 )
 
 /** Всё для экрана: препараты с отметками по дням и измерения с графиками. */
@@ -201,7 +213,7 @@ private fun SummaryOverview(
 					val length = b.periods[medication.id] ?: DEFAULT_MEDICATION_DAYS
 					val (from, to) = PeriodOverview.range(end, length)
 					val planned = PeriodOverview.medications(doses.filter { it.medicationId == medication.id }, from, to, now, b.threshold).firstOrNull()
-					PeriodOverview.withManual(planned, medication.id, from, to, manual[medication.id].orEmpty())?.let { MedicationItem(medication, it, length) }
+					PeriodOverview.withManual(planned, medication.id, from, to, manual[medication.id].orEmpty())?.let { MedicationItem(medication, it, length, CardOptions(b.periods[optionsKey(medication.id)] ?: 0)) }
 				}.sortedBy { it.medication.name.lowercase() }
 				val measurements = b.types.mapNotNull { type ->
 					val length = b.periods[type.id] ?: DEFAULT_MEASUREMENT_DAYS
@@ -214,7 +226,7 @@ private fun SummaryOverview(
 					val overview = schedules.takeIf { it.isNotEmpty() }?.let {
 						PeriodOverview.measurement(type.id, it, own.map { r -> java.time.Instant.ofEpochMilli(r.recordedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() }, from, to, now, b.threshold)
 					}
-					MeasurementItem(type, length, overview, PeriodOverview.series(type, own), own, fromMs, toMs)
+					MeasurementItem(type, length, overview, PeriodOverview.series(type, own), own, fromMs, toMs, CardOptions(b.periods[optionsKey(type.id)] ?: 0))
 				}
 				OverviewData(medications, measurements)
 			}
@@ -247,13 +259,13 @@ private fun SummaryOverview(
 					if (loaded.medications.isNotEmpty()) {
 						item(key = "meds-header") { SectionHeader(stringResource(R.string.summary_medications)) }
 						items(loaded.medications, key = { "med-${it.medication.id}" }) { item ->
-							MedicationCard(item, onClick = { onOpenMedication(item.medication) }, onPeriod = { setPeriod(item.medication.id, it) }, modifier = Modifier.animateItem())
+							MedicationCard(item, onClick = { onOpenMedication(item.medication) }, onPeriod = { setPeriod(item.medication.id, it) }, onOptions = { setPeriod(optionsKey(item.medication.id), it) }, modifier = Modifier.animateItem())
 						}
 					}
 					if (loaded.measurements.isNotEmpty()) {
 						item(key = "records-header") { SectionHeader(stringResource(R.string.measurements_section)) }
 						items(loaded.measurements, key = { "rec-${it.type.id}" }) { item ->
-							MeasurementCard(item, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, modifier = Modifier.animateItem())
+							MeasurementCard(item, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, onOptions = { setPeriod(optionsKey(item.type.id), it) }, modifier = Modifier.animateItem())
 						}
 					}
 					item(key = "report") { ReportCard(repository, profileName, Modifier.animateItem()) }
@@ -272,7 +284,7 @@ private fun columnsFor(length: Int): Int = when {
 
 /** Кнопка периода карточки: «30 дн.» и список вариантов. */
 @Composable
-private fun PeriodMenu(length: Int, onChange: (Int) -> Unit) {
+private fun PeriodMenu(length: Int, onChange: (Int) -> Unit, options: CardOptions, onOptions: (Int) -> Unit) {
 	var open by remember { mutableStateOf(false) }
 	Box {
 		TextButton(onClick = { open = true }) {
@@ -283,13 +295,24 @@ private fun PeriodMenu(length: Int, onChange: (Int) -> Unit) {
 			PeriodOptions.forEach { option ->
 				DropdownMenuItem(text = { Text(stringResource(R.string.summary_days, option)) }, onClick = { open = false; onChange(option) })
 			}
+			HorizontalDivider()
+			DropdownMenuItem(
+				text = { Text(stringResource(R.string.summary_opt_extra)) },
+				trailingIcon = { Checkbox(checked = options.extra, onCheckedChange = null) },
+				onClick = { onOptions(options.with(1, !options.extra)) },
+			)
+			DropdownMenuItem(
+				text = { Text(stringResource(R.string.summary_opt_counts)) },
+				trailingIcon = { Checkbox(checked = options.counts, onCheckedChange = null) },
+				onClick = { onOptions(options.with(2, !options.counts)) },
+			)
 		}
 	}
 }
 
 /** Карточка препарата: название, «принято N из M», период и кружки по дням. */
 @Composable
-private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, modifier: Modifier) {
+private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, onOptions: (Int) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
 	val overview = item.overview
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
@@ -298,16 +321,16 @@ private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: 
 				MedicationIcon(item.medication, size = 40.dp)
 				Column(Modifier.weight(1f)) {
 					Text(item.medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					Text(
+					if (item.options.counts) Text(
 						stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
 							if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else "",
 						style = MaterialTheme.typography.bodySmall,
 						color = if (overview.failed > 0) colors.error else colors.onSurfaceVariant,
 					)
 				}
-				PeriodMenu(item.length, onPeriod)
+				PeriodMenu(item.length, onPeriod, item.options, onOptions)
 			}
-			DaysView(overview, item.length, Modifier.padding(end = 8.dp))
+			DaysView(overview, item.length, Modifier.padding(end = 8.dp), showStats = item.options.extra)
 		}
 	}
 }
@@ -317,7 +340,7 @@ private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: 
  * или, если чисел нет, число записей.
  */
 @Composable
-private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, modifier: Modifier) {
+private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, onOptions: (Int) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
 	val type = item.type
 	val records = item.records
@@ -333,7 +356,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 				Column(Modifier.weight(1f)) {
 					Text(type.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
 					val overview = item.overview
-					Text(
+					if (item.options.counts) Text(
 						if (overview != null && overview.planned > 0) {
 							stringResource(R.string.summary_done_of, overview.taken, overview.planned)
 						} else {
@@ -342,8 +365,8 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 						style = MaterialTheme.typography.bodySmall,
 						color = if ((overview?.failed ?: 0) > 0) colors.error else colors.onSurfaceVariant,
 					)
-				}
-				PeriodMenu(item.length, onPeriod)
+					}
+				PeriodMenu(item.length, onPeriod, item.options, onOptions)
 			}
 			val bars = series.size == 1 && series.first().field.isDailyTotal()
 			if (bars) {
@@ -377,7 +400,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 			// Измерения с числами (давление, вес…) показываются только графиком; кружки по дням — для измерений без чисел
 			val numeric = type.fields.any { it.kind == FieldKind.NUMBER || it.kind == FieldKind.SCALE }
 			item.overview?.takeIf { !numeric }?.let { overview ->
-				DaysView(overview, item.length, Modifier.padding(end = 8.dp))
+				DaysView(overview, item.length, Modifier.padding(end = 8.dp), showStats = item.options.extra)
 			}
 			if (bars) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -386,7 +409,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 					}
-					averagePerDay(dailyBars(series.first(), fromDay, LocalDate.now(), java.time.ZoneId.systemDefault()))?.let {
+					(if (item.options.extra) averagePerDay(dailyBars(series.first(), fromDay, LocalDate.now(), java.time.ZoneId.systemDefault())) else null)?.let {
 						Text(stringResource(R.string.summary_average_day, formatFieldValue(series.first().field, it)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
@@ -403,7 +426,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 						"${s.field.label}: ${formatAmount(values.min())}–${formatAmount(values.max())}$unit"
 					}
 					if (series.size > 1) SeriesLegend(series.map { it.field.label })
-					Text(stats.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+					if (item.options.extra) Text(stats.joinToString("\n"), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 				}
 			}
 		}
