@@ -605,6 +605,7 @@
 	<string name="calendar_quick">Быстрая отметка</string>
 	<string name="calendar_no_doses">В этот день приёмов по графику нет</string>
 	<string name="calendar_tab_calendar">Календарь</string>
+	<string name="summary_tab_summary">Сводка</string>
 	<string name="calendar_tab_list">Список</string>
 	<string name="calendar_list_more">Показать ещё</string>
 	<string name="calendar_list_empty">За этот период ничего нет</string>

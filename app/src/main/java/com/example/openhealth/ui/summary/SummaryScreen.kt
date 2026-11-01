@@ -2,7 +2,19 @@
 
 package com.example.openhealth.ui.summary
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -112,6 +124,37 @@ fun SummaryScreen(
 	padding: PaddingValues,
 	onOpenMedication: (Medication) -> Unit = {},
 	onOpenMeasurement: (RecordType) -> Unit = {},
+) {
+	var tab by rememberSaveable { mutableIntStateOf(0) }
+	// Вкладки лежат под верхней панелью, содержимое получает только нижний отступ
+	Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+		PrimaryTabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+			Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.summary_tab_summary)) })
+			Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.calendar_tab_list)) })
+		}
+		val inner = PaddingValues(bottom = padding.calculateBottomPadding())
+		AnimatedContent(
+			targetState = tab,
+			modifier = Modifier.weight(1f),
+			transitionSpec = {
+				val dir = if (targetState > initialState) 1 else -1
+				(fadeIn(tween(220, delayMillis = 90)) + slideInHorizontally(tween(320)) { it / 6 * dir })
+					.togetherWith(fadeOut(tween(90)) + slideOutHorizontally(tween(320)) { -it / 6 * dir })
+			},
+			label = "summaryTab",
+		) { page ->
+			if (page == 1) SummaryHistory(repository, inner)
+			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement)
+		}
+	}
+}
+
+@Composable
+private fun SummaryOverview(
+	repository: HealthRepository,
+	padding: PaddingValues,
+	onOpenMedication: (Medication) -> Unit,
+	onOpenMeasurement: (RecordType) -> Unit,
 ) {
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
