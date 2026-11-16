@@ -42,6 +42,7 @@
 | `periodN` | число | Для EVERY_N_DAYS |
 | `weekdayMask` | число (7 бит) | Для WEEKDAYS |
 | `takeDays`, `pauseDays` | числа | Для CYCLE |
+| `takeAmount` | BigDecimal? | Для CYCLE: курс по количеству приёмов вместо дней; `takeDays` тогда — плановая оценка |
 | `startDate` | LocalDate | Начало |
 | `endDate` | LocalDate, nullable | Конец включительно; null = бессрочно |
 | `remindersEnabled` | bool | Напоминать |
@@ -55,7 +56,7 @@
 | DAILY | Каждый день от `startDate` до `endDate` |
 | EVERY_N_DAYS | Дни `startDate + k * periodN` |
 | WEEKDAYS | Дни недели из маски: бит 0 — понедельник … бит 6 — воскресенье |
-| CYCLE | `takeDays` дней приёма, затем `pauseDays` дней паузы, повтор от `startDate` |
+| CYCLE | `takeDays` дней приёма, затем `pauseDays` дней паузы, повтор от `startDate`. С `takeAmount` курс заканчивается в день, когда принятое количество (прошлые дни — по факту, сегодня и будущее — не меньше планового) достигает `takeAmount`: два приёма за день укорачивают курс, пропуск удлиняет. Фазы считаются при чтении (`Schedule.takePhases`, не хранятся) |
 | ROTATION | Чередование: `rotation` — времена приёма по дням цикла от `startDate` (1 приём, 2 приёма, пустой день — пауза), цикл повторяется. `times` — объединение всех времён |
 
 В день приёма по каждому времени из `times` создаётся плановый приём. Вне диапазона `startDate..endDate` приёмов нет.
