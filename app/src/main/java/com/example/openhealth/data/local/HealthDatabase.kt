@@ -37,6 +37,10 @@ interface HealthDao {
 	@Query("SELECT * FROM schedules WHERE deleted = 0 AND (:medicationId IS NULL OR medicationId = :medicationId) ORDER BY startDate, id")
 	fun observeSchedules(medicationId: String?): Flow<List<ScheduleEntity>>
 
+	/** Принятые приёмы графиков с курсом по количеству: по ним считается, когда курс закончится. */
+	@Query("SELECT * FROM dose_events WHERE deleted = 0 AND status = 'TAKEN' AND scheduleId IN (SELECT id FROM schedules WHERE deleted = 0 AND takeAmount IS NOT NULL)")
+	fun observeAmountCourseEvents(): Flow<List<DoseEventEntity>>
+
 	@Insert(onConflict = OnConflictStrategy.REPLACE)
 	suspend fun upsertSchedule(item: ScheduleEntity)
 
@@ -201,7 +205,7 @@ interface HealthDao {
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 	],
-	version = 8,
+	version = 9,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -365,7 +369,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 8→9: курс приёма по количеству приёмов у графика (вместо числа дней). */
+		val MIGRATION_8_9 = object : Migration(8, 9) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE schedules ADD COLUMN takeAmount TEXT")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 	}
 }

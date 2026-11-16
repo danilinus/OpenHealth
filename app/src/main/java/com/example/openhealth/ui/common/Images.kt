@@ -51,11 +51,17 @@ private fun decodeSampled(path: String, size: Int): ImageBitmap? {
 	return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })?.asImageBitmap()
 }
 
+/** Недавно декодированные картинки: путь уникален для каждого сохранённого файла, поэтому устаревания нет. */
+private val decoded = android.util.LruCache<String, ImageBitmap>(24)
+
 /** Круглая картинка из файла; если файла нет — [fallback]. */
 @Composable
 fun LocalImage(path: String?, size: Dp, modifier: Modifier = Modifier, fallback: @Composable () -> Unit) {
-	val bitmap by produceState<ImageBitmap?>(null, path) {
-		value = path?.let { p -> withContext(Dispatchers.IO) { decodeSampled(p, 256) } }
+	// Уже декодированная картинка показывается сразу, без мигания инициалами при переходе между экранами
+	val bitmap by produceState(path?.let { decoded.get(it) }, path) {
+		value = path?.let { p ->
+			decoded.get(p) ?: withContext(Dispatchers.IO) { decodeSampled(p, 256) }?.also { decoded.put(p, it) }
+		}
 	}
 	Box(modifier.size(size).clip(CircleShape), contentAlignment = Alignment.Center) {
 		val image = bitmap

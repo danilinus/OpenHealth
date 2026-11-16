@@ -183,6 +183,7 @@ private fun MedicationCard(
 	var menu by remember { mutableStateOf(false) }
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
+	val resume = if (stock != null) StockCalculator.daysUntilResume(schedules, medication.stockUnit, java.time.LocalDateTime.now()) else null
 	val daysLeft = stock?.let { StockCalculator.daysLeft(it, schedules, medication.stockUnit, java.time.LocalDateTime.now()) }
 	val lowStock = StockCalculator.needsLowStockNotice(medication, schedules)
 	val today = LocalDate.now()
@@ -227,12 +228,23 @@ private fun MedicationCard(
 			// Остаток и срок годности — плашками: заметно, но не громко
 			val badges = buildList {
 				if (stock != null) {
-					val text = if (daysLeft == null) {
+					// Остатка не хватит уже на первый приём после паузы: пауза — не нехватка, важно, когда он понадобится
+					val pause = resume != null && daysLeft == resume
+					val text = if (daysLeft == null || pause) {
 						stringResource(R.string.med_stock, formatAmount(stock), stockUnit)
 					} else {
 						stringResource(R.string.med_stock_days, formatAmount(stock), stockUnit, daysLeft)
 					}
 					add(Triple(text, lowStock, ActionIcons.medication))
+					// Сейчас пауза: вместо «хватит на 0 дн.» отдельной плашкой — когда начнётся приём
+					if (pause && resume != null) {
+						val whenText = when (resume) {
+							1 -> stringResource(R.string.resume_tomorrow)
+							2 -> stringResource(R.string.resume_day_after)
+							else -> stringResource(R.string.resume_in_days, resume)
+						}
+						add(Triple(stringResource(R.string.med_resume, whenText), false, ActionIcons.calendar))
+					}
 				}
 				if (expiry != null && (expired || expiresSoon)) {
 					val text = stringResource(if (expired) R.string.med_expired else R.string.med_expires, formatDate(expiry))

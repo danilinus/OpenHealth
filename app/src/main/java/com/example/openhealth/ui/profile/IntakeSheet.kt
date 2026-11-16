@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
+import com.example.openhealth.domain.Medication
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
@@ -212,6 +213,8 @@ fun IntakeSheet(
 	onManageTypes: () -> Unit = {},
 	/** Последние значения по каждому виду (typeId → значения): новая запись начинается с них. */
 	previousValues: Map<String, Map<String, String>> = emptyMap(),
+	/** Ночной порог профиля: до него «сегодня» в логике приёмов — ещё вчерашний день. */
+	nightThreshold: LocalTime = com.example.openhealth.domain.DoseAttribution.DEFAULT_THRESHOLD,
 ) {
 	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
@@ -563,7 +566,11 @@ fun IntakeSheet(
 			initial = if (intakeNow) LocalTime.now() else intake.toLocalTime(),
 			onConfirm = { picked ->
 				editingTime = false
-				intake = LocalDateTime.of(if (intakeNow) LocalDate.now() else intake.toLocalDate(), picked)
+				val now = LocalDateTime.now()
+				var at = LocalDateTime.of(if (intakeNow) now.toLocalDate() else intake.toLocalDate(), picked)
+				// После полуночи, до ночного порога, «вечернее» время относится ко вчерашнему дню: он ещё не закончился
+				if (intakeNow && at.isAfter(now) && now.toLocalTime().isBefore(nightThreshold) && !picked.isBefore(nightThreshold)) at = at.minusDays(1)
+				intake = at
 				intakeNow = false
 			},
 			onDismiss = { editingTime = false },
@@ -822,7 +829,7 @@ internal fun AmountStepper(text: String, unit: String, onText: (String) -> Unit,
  * в настройку видов.
  */
 @Composable
-private fun TypePickerDialog(types: List<RecordType>, selectedId: String?, onPick: (String) -> Unit, onManage: () -> Unit, onDismiss: () -> Unit) {
+internal fun TypePickerDialog(types: List<RecordType>, selectedId: String?, onPick: (String) -> Unit, onManage: () -> Unit, onDismiss: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	var query by remember { mutableStateOf("") }
 	val shown = types.filter { it.name.contains(query.trim(), ignoreCase = true) }
@@ -863,6 +870,46 @@ private fun TypePickerDialog(types: List<RecordType>, selectedId: String?, onPic
 	}
 }
 
+/** Выбор препарата для ручной отметки приёма: окно перед вводом, как выбор вида записи. */
+@Composable
+internal fun MedicationPickerDialog(medications: List<Medication>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	var query by remember { mutableStateOf("") }
+	val shown = medications.filter { it.name.contains(query.trim(), ignoreCase = true) }
+	BasicAlertDialog(onDismissRequest = onDismiss) {
+		Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh, tonalElevation = 6.dp) {
+			Column(Modifier.padding(vertical = 12.dp)) {
+				Text(
+					stringResource(R.string.dose_medication),
+					style = MaterialTheme.typography.titleMediumEmphasized,
+					modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+				)
+				if (medications.size > 5) {
+					OutlinedTextField(
+						value = query,
+						onValueChange = { query = it },
+						singleLine = true,
+						placeholder = { Text(stringResource(R.string.record_type_search)) },
+						shape = MaterialTheme.shapes.large,
+						modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+					)
+				}
+				Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+					shown.forEach { medication ->
+						ChoiceRow(
+							leading = { MedicationIcon(medication, size = 40.dp) },
+							text = medication.name,
+							supporting = stringResource(formLabel(medication.form)),
+							highlighted = false,
+							onClick = { onPick(medication.id) },
+						)
+					}
+				}
+			}
+		}
+	}
+}
+
 /** Всплывающее окно «Отложить». Срок по умолчанию из настроек выделен цветом и подписан. */
 @Composable
 private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit, onCustom: () -> Unit) {
@@ -895,7 +942,17 @@ private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> 
 
 /** Строка варианта в диалоге; выбранный и срок по умолчанию выделены тем же тоном, что кнопка «Отложить». */
 @Composable
-private fun ChoiceRow(icon: ImageVector, text: String, supporting: String?, highlighted: Boolean, onClick: () -> Unit) {
+internal fun ChoiceRow(icon: ImageVector, text: String, supporting: String?, highlighted: Boolean, onClick: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	ChoiceRow(
+		leading = { Icon(icon, contentDescription = null, tint = if (highlighted) colors.onSecondaryContainer else colors.onSurfaceVariant) },
+		text = text, supporting = supporting, highlighted = highlighted, onClick = onClick,
+	)
+}
+
+/** То же с произвольным значком в начале строки. */
+@Composable
+internal fun ChoiceRow(leading: @Composable () -> Unit, text: String, supporting: String?, highlighted: Boolean, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	Row(
 		Modifier
@@ -908,7 +965,7 @@ private fun ChoiceRow(icon: ImageVector, text: String, supporting: String?, high
 		verticalAlignment = Alignment.CenterVertically,
 		horizontalArrangement = Arrangement.spacedBy(16.dp),
 	) {
-		Icon(icon, contentDescription = null, tint = if (highlighted) colors.onSecondaryContainer else colors.onSurfaceVariant)
+		leading()
 		Column {
 			Text(text, style = MaterialTheme.typography.bodyLarge, color = if (highlighted) colors.onSecondaryContainer else colors.onSurface)
 			if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = if (highlighted) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

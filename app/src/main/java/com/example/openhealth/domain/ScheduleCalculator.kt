@@ -1,5 +1,6 @@
 package com.example.openhealth.domain
 
+import java.math.BigDecimal
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -23,10 +24,48 @@ object ScheduleCalculator {
 			PeriodType.DAILY -> true
 			PeriodType.EVERY_N_DAYS -> offset % schedule.periodN!! == 0L
 			PeriodType.WEEKDAYS -> ((schedule.weekdayMask!! shr date.dayOfWeek.ordinal) and 1) == 1
-			PeriodType.CYCLE -> offset % (schedule.takeDays!! + schedule.pauseDays!!) < schedule.takeDays
+			PeriodType.CYCLE -> {
+				val phases = schedule.takePhases
+				if (schedule.takeAmount != null && phases != null && phases.isNotEmpty() && !date.isAfter(phases.last().endInclusive.plusDays(schedule.pauseDays!!.toLong()))) {
+					phases.any { date in it }
+				} else {
+					offset % (schedule.takeDays!! + schedule.pauseDays!!) < schedule.takeDays
+				}
+			}
 			PeriodType.ROTATION -> schedule.rotation[(offset % schedule.rotation.size).toInt()].isNotEmpty()
 		}
 	}
+
+	/**
+	 * Курс по количеству ([Schedule.takeAmount]): раскладывает отрезки приёма с учётом фактически принятого. День приёма
+	 * входит в отрезок, пока набранное за него количество не достигнет нормы курса; затем идёт пауза и начинается новый отрезок.
+	 * [takenByDay] — принятое по дням (в единицах дозировки). За прошлые дни берётся оно, за сегодня и дальше — не меньше
+	 * плана. Остальные графики возвращаются без изменений.
+	 */
+	fun resolveCourse(schedule: Schedule, takenByDay: Map<LocalDate, BigDecimal>, today: LocalDate): Schedule {
+		val amount = schedule.takeAmount ?: return schedule
+		if (schedule.periodType != PeriodType.CYCLE) return schedule
+		val perDay = schedule.dosage.multiply(BigDecimal(schedule.times.distinct().size))
+		if (perDay.signum() <= 0) return schedule
+		val horizon = today.plusDays(COURSE_HORIZON_DAYS)
+		val phases = ArrayList<ClosedRange<LocalDate>>()
+		var start = schedule.startDate
+		while (!start.isAfter(horizon)) {
+			var day = start
+			var sum = BigDecimal.ZERO
+			while (true) {
+				val taken = takenByDay[day] ?: BigDecimal.ZERO
+				sum = sum.add(if (day.isBefore(today)) taken else maxOf(taken, perDay))
+				if (sum >= amount || !day.isBefore(horizon)) break
+				day = day.plusDays(1)
+			}
+			phases += start..day
+			start = day.plusDays(1 + (schedule.pauseDays ?: 0).toLong())
+		}
+		return schedule.copy(takePhases = phases)
+	}
+
+	private const val COURSE_HORIZON_DAYS = 730L
 
 	/** Времена приёма в [date] по возрастанию; пусто, если в этот день приёмов нет. */
 	fun timesOn(schedule: Schedule, date: LocalDate): List<LocalTime> {

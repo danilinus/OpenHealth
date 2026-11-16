@@ -498,7 +498,14 @@ private fun DayDetails(
  * так окно не меняет размер, пока месяцы грузятся и пока список растёт. [state] нужен, чтобы вкладка возвращалась наверх.
  */
 @Composable
-private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget, modifier: Modifier, state: LazyListState) {
+internal fun ItemHistoryList(
+	repository: HealthRepository,
+	target: CalendarTarget,
+	modifier: Modifier,
+	state: LazyListState,
+	/** Какие записи показывать (по умолчанию все). */
+	filter: (RecordEntry) -> Boolean = { true },
+) {
 	var months by rememberSaveable { mutableIntStateOf(2) }
 	val id = target.id()
 	val taken = stringResource(R.string.calendar_taken)
@@ -522,7 +529,7 @@ private fun ItemHistoryList(repository: HealthRepository, target: CalendarTarget
 						data.doses.filter { it.status == DoseStatus.TAKEN || it.status == DoseStatus.SKIPPED || it.status == DoseStatus.MISSED }
 							.map { TimelineEntry(it.moment, null, when (it.status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }, it.status) } +
 							data.manual.map { TimelineEntry(it.takenAt.toLocalDateTime(), null, manual, DoseStatus.TAKEN) }
-					is CalendarTarget.OfMeasurement -> data.records.map {
+					is CalendarTarget.OfMeasurement -> data.records.filter(filter).map {
 						TimelineEntry(it.recordedAt.toLocalDateTime(), null, recordDetail(target.type, it, yes, no), null, icon = recordIcon(target.type), fromHealthConnect = it.fromHealthConnect)
 					}
 				}

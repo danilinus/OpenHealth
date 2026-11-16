@@ -29,6 +29,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.openhealth.app
 import com.example.openhealth.ui.profile.ProfileScreen
+import com.example.openhealth.ui.profiles.HealthConnectScreen
+import com.example.openhealth.ui.profiles.ProfileEditScreen
+import com.example.openhealth.ui.profiles.ProfileTheme
 import com.example.openhealth.ui.profiles.ProfilesScreen
 import com.example.openhealth.ui.settings.SettingsScreen
 
@@ -36,8 +39,14 @@ private object Routes {
 	const val PROFILES = "profiles"
 	const val SETTINGS = "settings"
 	const val PROFILE = "profile/{id}"
+	const val HEALTH_CONNECT = "healthconnect/{id}"
+	const val PROFILE_EDIT = "profileedit/{id}"
 
 	fun profile(id: String) = "profile/$id"
+
+	fun healthConnect(id: String) = "healthconnect/$id"
+
+	fun profileEdit(id: String) = "profileedit/$id"
 }
 
 /** Навигация разрешена только с верхнего экрана стека: двойной тап не открывает/закрывает два экрана. */
@@ -109,6 +118,7 @@ fun AppNavigation(
 						onOpen = { id -> nav.navigateFrom(entry, Routes.profile(id)) },
 						onCreated = { id -> nav.navigateFrom(entry, Routes.profile(id)) },
 						onSettings = { nav.navigateFrom(entry, Routes.SETTINGS) },
+						onEditProfile = { id -> nav.navigateFrom(entry, Routes.profileEdit(id)) },
 					)
 				}
 			}
@@ -120,9 +130,28 @@ fun AppNavigation(
 						deepLink = deepLink?.takeIf { it.profileId == id },
 						onDeepLinkHandled = { deepLink = null },
 						onBack = { nav.popFrom(entry) },
+						onEditProfile = { nav.navigateFrom(entry, Routes.profileEdit(id)) },
 						onSchedulesChanged = { reminders.rescheduleAll() },
 						onMedicationChanged = { medicationId -> reminders.checkLowStock(id, medicationId) },
 					)
+				}
+			}
+			composable(Routes.PROFILE_EDIT, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				NavScreen(motion) {
+					ProfileTheme(id) {
+						ProfileEditScreen(
+							profileId = id,
+							onBack = { nav.popFrom(entry) },
+							onOpenHealthConnect = { nav.navigateFrom(entry, Routes.healthConnect(id)) },
+						)
+					}
+				}
+			}
+			composable(Routes.HEALTH_CONNECT,arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				NavScreen(motion) {
+					ProfileTheme(id) { HealthConnectScreen(profileId = id, onBack = { nav.popFrom(entry) }) }
 				}
 			}
 			composable(Routes.SETTINGS) { entry ->

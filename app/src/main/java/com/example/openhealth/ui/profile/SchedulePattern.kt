@@ -62,7 +62,13 @@ class PatternState(
 	end: LocalDate?,
 	reminders: Boolean,
 	rotation: List<List<LocalTime>> = listOf(listOf(LocalTime.of(9, 0)), listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))),
+	byAmount: Boolean = false,
+	amount: Int = 30,
 ) {
+	/** Курс считается по количеству приёмов, а не по дням (только у графика препарата). */
+	var byAmount by mutableStateOf(byAmount)
+	var takeAmountText by mutableStateOf(amount.toString())
+
 	/** Чередование: времена по дням цикла (пустой день — пауза). Используется при [PeriodType.ROTATION]. */
 	var rotation by mutableStateOf(rotation)
 	var times by mutableStateOf(times)
@@ -78,6 +84,7 @@ class PatternState(
 
 	val every: Int? get() = everyN.toIntOrNull()?.takeIf { it >= 1 }
 	val take: Int? get() = takeDays.toIntOrNull()?.takeIf { it >= 1 }
+	val amount: java.math.BigDecimal? get() = takeAmountText.toIntOrNull()?.takeIf { it >= 1 }?.toBigDecimal()
 	val pause: Int? get() = pauseDays.toIntOrNull()?.takeIf { it >= 0 }
 	val end: LocalDate? get() = endDate.takeIf { hasEnd }
 
@@ -85,7 +92,7 @@ class PatternState(
 		get() = when {
 			periodType == PeriodType.EVERY_N_DAYS && every == null -> R.string.error_period_n
 			periodType == PeriodType.WEEKDAYS && weekdays == 0 -> R.string.error_weekdays
-			periodType == PeriodType.CYCLE && (take == null || pause == null) -> R.string.error_cycle
+			periodType == PeriodType.CYCLE && ((if (byAmount) amount == null else take == null) || pause == null) -> R.string.error_cycle
 			periodType == PeriodType.ROTATION && rotation.none { it.isNotEmpty() } -> R.string.error_rotation
 			else -> null
 		}
@@ -93,7 +100,7 @@ class PatternState(
 	val valid: Boolean get() = (periodType == PeriodType.ROTATION || times.isNotEmpty()) && periodError == null && !endError
 
 	/** Значения для [com.example.openhealth.ui.common.rememberDirty]. */
-	fun dirtyValues(): Array<Any?> = arrayOf(rotation, times, periodType, everyN, weekdays, takeDays, pauseDays, startDate, hasEnd, endDate, reminders)
+	fun dirtyValues(): Array<Any?> = arrayOf(rotation, times, periodType, everyN, weekdays, takeDays, pauseDays, byAmount, takeAmountText, startDate, hasEnd, endDate, reminders)
 
 	/** Времена графика для сохранения: у чередования — объединение времён всех дней цикла. */
 	fun effectiveTimes(): List<LocalTime> =
@@ -104,6 +111,7 @@ class PatternState(
 
 	fun everyOrNull(): Int? = every.takeIf { periodType == PeriodType.EVERY_N_DAYS }
 	fun weekdaysOrNull(): Int? = weekdays.takeIf { periodType == PeriodType.WEEKDAYS }
+	fun amountOrNull(): java.math.BigDecimal? = amount.takeIf { periodType == PeriodType.CYCLE && byAmount }
 	fun takeOrNull(): Int? = take.takeIf { periodType == PeriodType.CYCLE }
 	fun pauseOrNull(): Int? = pause.takeIf { periodType == PeriodType.CYCLE }
 }
@@ -121,6 +129,8 @@ fun rememberPatternState(schedule: Schedule?): PatternState = remember {
 		end = schedule?.endDate,
 		reminders = schedule?.remindersEnabled ?: true,
 		rotation = schedule?.rotation?.takeIf { it.isNotEmpty() } ?: listOf(listOf(LocalTime.of(9, 0)), listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))),
+		byAmount = schedule?.takeAmount != null,
+		amount = schedule?.takeAmount?.toInt() ?: 30,
 	)
 }
 
@@ -129,7 +139,7 @@ fun rememberPatternState(schedule: MeasurementSchedule?): PatternState = remembe
 
 /** Разделы формы: время, период, даты и переключатели. [attempted] включает показ ошибок после первой попытки сохранить. */
 @Composable
-fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation: Boolean = false) {
+fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation: Boolean = false, amountCourse: Boolean = false) {
 	var editingTime by remember { mutableStateOf<LocalTime?>(null) }
 	var addingTime by remember { mutableStateOf(false) }
 	// Время в чередовании: (день цикла, время) — правка; время `null` — новое время в этот день
@@ -185,7 +195,20 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation
 			}
 			PeriodType.ROTATION -> RotationEditor(state, onEdit = { day, time -> rotationEdit = day to time })
 			PeriodType.CYCLE -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				HorizontalNumberWheel(stringResource(R.string.schedule_take_days), state.takeDays, { state.takeDays = it }, 1..365)
+				// Курс по дням или по количеству приёмов: во втором случае он кончается, когда принято столько, сколько задано
+				if (amountCourse) {
+					com.example.openhealth.ui.common.ConnectedChoice(
+						options = listOf(false to stringResource(R.string.schedule_take_by_days), true to stringResource(R.string.schedule_take_by_amount)),
+						selected = state.byAmount,
+						onSelect = { state.byAmount = it },
+						modifier = Modifier.fillMaxWidth(),
+					)
+				}
+				if (amountCourse && state.byAmount) {
+					HorizontalNumberWheel(stringResource(R.string.schedule_take_amount), state.takeAmountText, { state.takeAmountText = it }, 1..999)
+				} else {
+					HorizontalNumberWheel(stringResource(R.string.schedule_take_days), state.takeDays, { state.takeDays = it }, 1..365)
+				}
 				HorizontalNumberWheel(stringResource(R.string.schedule_pause_days), state.pauseDays, { state.pauseDays = it }, 1..365)
 			}
 		}

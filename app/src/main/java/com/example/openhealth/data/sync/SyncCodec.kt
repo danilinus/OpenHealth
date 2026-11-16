@@ -80,7 +80,7 @@ object SyncCodec {
 		val id: String, val medicationId: String, val dosage: String, val dosageUnit: String, val times: List<String>,
 		val periodType: String, val periodN: Int?, val weekdayMask: Int?, val takeDays: Int?, val pauseDays: Int?,
 		val startDate: Long, val endDate: Long?, val remindersEnabled: Boolean, val timingNote: String, val note: String,
-		val rotation: List<List<String>>, val createdAt: Long, val updatedAt: Long,
+		val rotation: List<List<String>>, val createdAt: Long, val updatedAt: Long, val takeAmount: String? = null,
 	)
 
 	@Serializable
@@ -199,7 +199,7 @@ object SyncCodec {
 	private fun scheduleDoc(s: Schedule) = ScheduleDoc(
 		s.id, s.medicationId, s.dosage.toPlainString(), s.dosageUnit.name, s.times.map { it.toString() }, s.periodType.name, s.periodN,
 		s.weekdayMask, s.takeDays, s.pauseDays, s.startDate.toEpochDay(), s.endDate?.toEpochDay(), s.remindersEnabled, s.timingNote.name, s.note,
-		s.rotation.map { day -> day.map { it.toString() } }, s.createdAt, s.updatedAt,
+		s.rotation.map { day -> day.map { it.toString() } }, s.createdAt, s.updatedAt, s.takeAmount?.toPlainString(),
 	)
 
 	private fun doseEventDoc(e: DoseEvent, zone: ZoneId) = DoseEventDoc(
@@ -253,7 +253,8 @@ object SyncCodec {
 			times = d.times.map(LocalTime::parse), periodType = enumOr(d.periodType, PeriodType.DAILY), periodN = d.periodN,
 			weekdayMask = d.weekdayMask, takeDays = d.takeDays, pauseDays = d.pauseDays, startDate = LocalDate.ofEpochDay(d.startDate),
 			endDate = d.endDate?.let(LocalDate::ofEpochDay), remindersEnabled = d.remindersEnabled, timingNote = enumOr(d.timingNote, TimingNote.BY_TIME),
-			note = d.note, rotation = d.rotation.map { day -> day.map(LocalTime::parse) }, createdAt = d.createdAt, updatedAt = d.updatedAt,
+			note = d.note, rotation = d.rotation.map { day -> day.map(LocalTime::parse) }, takeAmount = d.takeAmount?.let(::BigDecimal),
+			createdAt = d.createdAt, updatedAt = d.updatedAt,
 		)
 	}
 

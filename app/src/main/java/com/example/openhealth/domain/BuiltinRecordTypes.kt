@@ -76,6 +76,47 @@ object BuiltinRecordTypes {
 			BuiltinRecordType.SLEEP, "Сон", "sleep", 10,
 			listOf(field("sleepMin", "Длительность", FieldKind.NUMBER, "мин", 0, 1440, required = true)),
 		),
+		// Состав тела и прочее из Health Connect (умные весы, часы)
+		RecordTemplate(
+			BuiltinRecordType.BODY_FAT, "Процент жира", "body_fat", 11,
+			listOf(field("bodyFat", "Жир", FieldKind.NUMBER, "%", 1, 80, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.BONE_MASS, "Костная масса", "bone_mass", 12,
+			listOf(field("boneMass", "Костная масса", FieldKind.NUMBER, "кг", 0, 30, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.LEAN_MASS, "Мышечная масса", "lean_mass", 13,
+			listOf(field("leanMass", "Масса без жира", FieldKind.NUMBER, "кг", 1, 300, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.BODY_WATER, "Вода в теле", "body_water", 14,
+			listOf(field("bodyWater", "Вода", FieldKind.NUMBER, "кг", 1, 200, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.BASAL_METABOLISM, "Основной обмен", "basal_metabolism", 15,
+			listOf(field("bmr", "Основной обмен", FieldKind.NUMBER, "ккал/сут", 100, 10000, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.HEIGHT, "Рост", "height", 16,
+			listOf(field("height", "Рост", FieldKind.NUMBER, "см", 30, 260, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.RESPIRATORY_RATE, "Частота дыхания", "respiratory_rate", 17,
+			listOf(field("respiratoryRate", "Дыхание", FieldKind.NUMBER, "в мин", 1, 100, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.VO2_MAX, "VO₂ max", "vo2_max", 18,
+			listOf(field("vo2Max", "VO₂ max", FieldKind.NUMBER, "мл/кг/мин", 5, 100, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.ACTIVE_CALORIES, "Активные калории", "active_calories", 19,
+			listOf(field("activeKcal", "Активные калории", FieldKind.NUMBER, "ккал", 0, 20000, required = true)),
+		),
+		RecordTemplate(
+			BuiltinRecordType.DISTANCE, "Дистанция", "distance", 20,
+			listOf(field("distanceKm", "Дистанция", FieldKind.NUMBER, "км", 0, 500, required = true)),
+		),
 	)
 
 	/** Виды, которые включены в новом профиле сразу. */

@@ -108,7 +108,6 @@ import com.example.openhealth.ui.labs.LabsScreen
 import com.example.openhealth.ui.summary.SummaryScreen
 import com.example.openhealth.ui.common.ProfileAvatar
 import com.example.openhealth.ui.common.TooltipIconButton
-import com.example.openhealth.ui.profiles.ProfileEditSheet
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.domain.RecordEntry
@@ -139,9 +138,12 @@ private sealed interface Sheet {
 	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
 	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
 	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null, val slot: MeasurementSlot? = null) : Sheet
-	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null) : Sheet
+	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null, val medicationId: String? = null) : Sheet
 	/** Выбор измерения для добавления: шаблон или своё. */
 	data object MeasurementPicker : Sheet
+	/** Окно выбора вида записи / препарата перед вводом из «+». */
+	data object RecordPick : Sheet
+	data object DosePick : Sheet
 	/** Правка измерения (вида записи) и его графика; [isNew] — вид ещё не сохранён (включается по шаблону или создаётся). */
 	data class MeasurementEdit(val type: RecordType?, val isNew: Boolean) : Sheet
 	/** График измерения; [typeIsNew] — вид ещё не сохранён и сохранится вместе с графиком. */
@@ -157,7 +159,6 @@ private sealed interface Sheet {
 	/** Подтверждение нескольких приёмов сразу (объединённая карточка или уведомление). */
 	data class DoseGroup(val doses: List<PlannedDose>) : Sheet
 	data object TabsEdit : Sheet
-	data object ProfileEdit : Sheet
 }
 
 /**
@@ -168,6 +169,7 @@ private sealed interface Sheet {
 fun ProfileScreen(
 	profileId: String,
 	onBack: () -> Unit,
+	onEditProfile: (String) -> Unit = {},
 	onSchedulesChanged: () -> Unit = {},
 	onMedicationChanged: (medicationId: String) -> Unit = {},
 	/** Переход из уведомления в этот профиль; `null` — обычное открытие. */
@@ -179,7 +181,7 @@ fun ProfileScreen(
 	val colors by app.registry.profile(profileId).collectAsState(initial = null)
 	val settings by app.settings.settings.collectAsState(initial = AppSettings())
 	com.example.openhealth.ui.theme.OpenHealthTheme(settings, colors?.let { com.example.openhealth.ui.theme.ProfileColors(it.colorMode, it.colorSeed) }) {
-		ProfileScreenContent(profileId, onBack, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled)
+		ProfileScreenContent(profileId, onBack, onEditProfile, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled)
 	}
 }
 
@@ -187,18 +189,20 @@ fun ProfileScreen(
 private fun ProfileScreenContent(
 	profileId: String,
 	onBack: () -> Unit,
+	onEditProfile: (String) -> Unit,
 	onSchedulesChanged: () -> Unit,
 	onMedicationChanged: (medicationId: String) -> Unit,
 	deepLink: DeepLink?,
 	onDeepLinkHandled: () -> Unit,
 ) {
 	val registry = LocalContext.current.app.registry
+	val appContext = LocalContext.current.app
 	val repository = remember(profileId) { registry.repository(profileId) }
 	val profile by registry.profile(profileId).collectAsState(initial = null)
 	val vm: ProfileViewModel = viewModel(
 		key = profileId,
 		factory = viewModelFactory {
-			initializer { ProfileViewModel(registry.repository(profileId), onSchedulesChanged, onMedicationChanged) }
+			initializer { ProfileViewModel(repository, onSchedulesChanged, onMedicationChanged) }
 		},
 	)
 	val medicationsOrNull by vm.medications.collectAsState()
@@ -218,6 +222,10 @@ private fun ProfileScreenContent(
 	// Данные из Health Connect (умные весы, часы) подтягиваются при каждом открытии профиля
 	val hcScope = androidx.compose.runtime.rememberCoroutineScope()
 	val hcContext = androidx.compose.ui.platform.LocalContext.current
+	// Свои записи уходят в Health Connect, когда пользователь покидает экран (например, чтобы открыть само приложение)
+	androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+		hcScope.launch { runCatching { hcContext.app.healthConnect.exportIfEnabled(profileId) } }
+	}
 	androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
 		hcScope.launch { runCatching { hcContext.app.healthConnect.syncIfEnabled(profileId) } }
 	}
@@ -396,7 +404,7 @@ private fun ProfileScreenContent(
 								Modifier
 									.padding(end = 8.dp)
 									.clip(CircleShape)
-									.clickable { sheet = Sheet.ProfileEdit }
+									.clickable { onEditProfile(profileId) }
 									.semantics { contentDescription = editLabel },
 							) {
 								ProfileAvatar(profile?.name.orEmpty(), profile?.avatarPath, 36.dp)
@@ -524,8 +532,8 @@ private fun ProfileScreenContent(
 			onExpandedChange = { fabExpanded = it },
 			onMedication = { fabExpanded = false; sheet = Sheet.MedicationEdit(null) },
 			onMeasurement = { fabExpanded = false; sheet = Sheet.MeasurementPicker },
-			onRecord = { fabExpanded = false; openRecord(null) },
-			onDose = { fabExpanded = false; sheet = Sheet.DoseEdit(null, newEntryMoment()) },
+			onRecord = { fabExpanded = false; if (activeTypesOrNull?.isEmpty() == true) vm.activateDefaultTypes(); sheet = Sheet.RecordPick },
+			onDose = { fabExpanded = false; sheet = if (medications.isEmpty()) Sheet.DoseEdit(null, newEntryMoment()) else Sheet.DosePick },
 			onSymptom = { fabExpanded = false; sheet = Sheet.Symptoms() },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
 			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
@@ -539,6 +547,7 @@ private fun ProfileScreenContent(
 			doses = doses,
 			measurements = emptyList(),
 			snoozeMinutes = appSettings.snoozeMinutes,
+			nightThreshold = nightThresholdOrNull ?: com.example.openhealth.domain.DoseAttribution.DEFAULT_THRESHOLD,
 			onDismiss = { sheet = null },
 			onConfirm = { outcome ->
 				outcome.doses.forEach { (dose, amount) -> vm.takeDose(dose, outcome.takenAt, amount, outcome.note ?: dose.event?.note.orEmpty()) }
@@ -597,6 +606,7 @@ private fun ProfileScreenContent(
 					doses = emptyList(),
 					measurements = listOf(MeasurementItem(type, open.slot, open.entry)),
 					snoozeMinutes = appSettings.snoozeMinutes,
+					nightThreshold = nightThresholdOrNull ?: com.example.openhealth.domain.DoseAttribution.DEFAULT_THRESHOLD,
 					onDismiss = { sheet = null },
 					onConfirm = { outcome ->
 						// Запись по пропущенному измерению снимает пропуск: иначе она не закрыла бы своё измерение
@@ -621,9 +631,22 @@ private fun ProfileScreenContent(
 				)
 			}
 		}
+		Sheet.RecordPick -> TypePickerDialog(
+			types = activeTypes,
+			selectedId = null,
+			onPick = { id -> openRecord(activeTypes.firstOrNull { it.id == id }) },
+			onManage = { sheet = Sheet.RecordTypeList },
+			onDismiss = { sheet = null },
+		)
+		Sheet.DosePick -> MedicationPickerDialog(
+			medications = medications,
+			onPick = { id -> sheet = Sheet.DoseEdit(null, newEntryMoment(), id) },
+			onDismiss = { sheet = null },
+		)
 		is Sheet.DoseEdit -> DoseSheet(
 			existing = open.event,
 			initialAt = open.at,
+			initialMedicationId = open.medicationId,
 			medications = medications,
 			dosageHints = dosageHints,
 			onDismiss = { sheet = null },
@@ -701,20 +724,6 @@ private fun ProfileScreenContent(
 			onDismiss = { sheet = null },
 			onSave = { vm.saveVisibleTabs(it); sheet = null },
 		)
-		Sheet.ProfileEdit -> profile?.let { current ->
-			ProfileEditSheet(
-				profile = current,
-				registry = registry,
-				context = context,
-				nightThreshold = nightThresholdOrNull,
-				onNightThreshold = { vm.saveNightThreshold(it) },
-				onRename = { name ->
-					scope.launch { registry.rename(profileId, name) }
-					sheet = null
-				},
-				onDismiss = { sheet = null },
-			)
-		}
 	}
 }
 

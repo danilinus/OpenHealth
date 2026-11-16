@@ -38,7 +38,8 @@ internal fun periodText(schedule: Schedule): String = when (schedule.periodType)
 		val days = names.filterIndexed { i, _ -> (schedule.weekdayMask ?: 0) and (1 shl i) != 0 }
 		stringResource(R.string.period_weekdays_summary, days.joinToString(", "))
 	}
-	PeriodType.CYCLE -> stringResource(R.string.period_cycle_summary, schedule.takeDays ?: 0, schedule.pauseDays ?: 0)
+	PeriodType.CYCLE -> schedule.takeAmount?.let { stringResource(R.string.period_cycle_amount_summary, it.stripTrailingZeros().toPlainString(), stringResource(doseUnitRes(schedule.dosageUnit)), schedule.pauseDays ?: 0) }
+		?: stringResource(R.string.period_cycle_summary, schedule.takeDays ?: 0, schedule.pauseDays ?: 0)
 	PeriodType.ROTATION -> stringResource(R.string.period_rotation_summary, schedule.rotation.joinToString(" → ") { it.distinct().size.toString() })
 }
 

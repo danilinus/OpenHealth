@@ -9,7 +9,7 @@ class BuiltinRecordTypesTest {
 	@Test
 	fun templatesCoverAllBuiltinKindsInOrder() {
 		assertEquals(BuiltinRecordType.entries, BuiltinRecordTypes.templates.map { it.key })
-		assertEquals(listOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10), BuiltinRecordTypes.templates.map { it.sortOrder })
+		assertEquals(BuiltinRecordType.entries.indices.toList(), BuiltinRecordTypes.templates.map { it.sortOrder })
 	}
 
 	@Test

@@ -49,13 +49,15 @@ fun DoseSheet(
 	existing: DoseEvent?,
 	/** Момент новой отметки (день, выбранный в Дневнике); `null` — сейчас. */
 	initialAt: LocalDateTime? = null,
+	/** Препарат, выбранный в окне перед вводом. */
+	initialMedicationId: String? = null,
 	medications: List<Medication>,
 	dosageHints: Map<String, BigDecimal>,
 	onDismiss: () -> Unit,
 	onSave: (DoseEvent) -> Unit,
 ) {
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
-	var medicationId by remember { mutableStateOf(existing?.medicationId ?: medications.firstOrNull()?.id) }
+	var medicationId by remember { mutableStateOf(existing?.medicationId ?: initialMedicationId ?: medications.firstOrNull()?.id) }
 	val start = existing?.takenAt?.toLocalDateTime() ?: initialAt ?: LocalDateTime.now()
 	var date by remember { mutableStateOf(start.toLocalDate()) }
 	var time by remember { mutableStateOf<LocalTime>(start.toLocalTime()) }

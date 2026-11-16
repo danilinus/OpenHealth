@@ -330,7 +330,7 @@ class Reminders(private val app: App) {
 			?: return dropRecordNotice(alarm)
 		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return dropRecordNotice(alarm)
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
-		if (isMeasurementDone(repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return dropRecordNotice(alarm)
+		if (isMeasurementDone(alarm.profileId, repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return dropRecordNotice(alarm)
 		// Отсрочка отработала: дальше повторы идут как обычно
 		synchronized(prefs) { saveRepeats(loadRepeats() - (RECORD_SNOOZE_PREFIX + alarm.key)) }
 		notifications.showRecord(alarm, type, snoozeMinutes(), alert = repeat, look = lookFor(alarm.profileId))
@@ -372,15 +372,16 @@ class Reminders(private val app: App) {
 		val repo = app.registry.repository(alarm.profileId)
 		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId } ?: return@withLock
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
-		if (isMeasurementDone(repo, schedule.typeId, moment)) return@withLock
+		if (isMeasurementDone(alarm.profileId, repo, schedule.typeId, moment)) return@withLock
 		armRecordRepeat(alarm, force = true, repo = repo)
 	}
 
 	/** Измерение на [moment] уже внесено: записей этого вида за день не меньше, чем плановых измерений до него включительно. */
-	private suspend fun isMeasurementDone(repo: HealthRepository, typeId: String, moment: LocalDateTime): Boolean {
+	// Записи из Health Connect, скрытые в профиле, не считаются: как и на экране, плановое измерение остаётся открытым
+	private suspend fun isMeasurementDone(profileId: String, repo: HealthRepository, typeId: String, moment: LocalDateTime): Boolean {
 		val day = moment.toLocalDate()
 		val schedules = repo.observeMeasurementSchedules(typeId).first()
-		val records = repo.observeRecords(typeId, day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()).first().size
+		val records = app.registry.repository(profileId).observeRecords(typeId, day.atStartOfDay(zone).toInstant().toEpochMilli(), day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()).first().size
 		val skipped = repo.observeSkippedMeasurements().first()
 		return MeasurementPlan.slots(day, schedules, mapOf(typeId to records), skipped).firstOrNull { it.moment == moment }?.closed == true
 	}
@@ -431,7 +432,7 @@ class Reminders(private val app: App) {
 					// Отложенное измерение молчит до своего срока: его вернёт повтор-будильник
 					val snoozed = (loadRepeats()[RECORD_SNOOZE_PREFIX + alarm.key] ?: 0L) > System.currentTimeMillis()
 					val pending = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) && !snoozed &&
-						!isMeasurementDone(repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
+						!isMeasurementDone(profile.id, repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
 					if (pending && type != null) {
 						notifications.showRecord(alarm, type, snoozeMinutes(), look = lookFor(profile.id))
 						armRecordRepeat(alarm, force = false, repo = repo)

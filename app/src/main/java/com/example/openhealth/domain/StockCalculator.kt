@@ -55,12 +55,12 @@ object StockCalculator {
 	/**
 	 * На сколько дней хватит [stock], если принимать по [schedules] с момента [now]: приёмы идут по реальному графику,
 	 * а не по среднему расходу (при курсе «30 дней приём, 60 пауза» среднее занизило бы расход втрое). Считаются дни
+	 * (с сегодняшнего, и в паузе тоже: при нулевом остатке это дни до первого приёма курса)
 	 * до первого приёма, на который остатка уже не хватает. `null` — расхода нет или остатка хватает дольше [HORIZON_DAYS].
 	 */
 	fun daysLeft(stock: BigDecimal, schedules: Collection<Schedule>, stockUnit: DoseUnit?, now: java.time.LocalDateTime): Int? {
 		val counted = schedules.filter { !it.deleted && (stockUnit == null || DoseUnitOptions.countsAgainstStock(it.dosageUnit, stockUnit)) }
 		if (counted.isEmpty()) return null
-		if (stock.signum() <= 0) return 0
 		val today = now.toLocalDate()
 		val moments = counted.flatMap { schedule ->
 			ScheduleCalculator.plannedMoments(schedule, today, today.plusDays(HORIZON_DAYS)).filter { it.isAfter(now) }.map { it to schedule.dosage }
@@ -71,6 +71,19 @@ object StockCalculator {
 			left = left.subtract(dosage)
 		}
 		return null
+	}
+
+	/**
+	 * Через сколько дней начнётся приём, если сейчас пауза (сегодня приёмов нет): 1 — завтра, 2 — послезавтра. `null` — сегодня
+	 * приём есть или он больше не предвидится.
+	 */
+	fun daysUntilResume(schedules: Collection<Schedule>, stockUnit: DoseUnit?, now: java.time.LocalDateTime): Int? {
+		val counted = schedules.filter { !it.deleted && (stockUnit == null || DoseUnitOptions.countsAgainstStock(it.dosageUnit, stockUnit)) }
+		if (counted.isEmpty()) return null
+		val today = now.toLocalDate()
+		if (counted.any { ScheduleCalculator.occursOn(it, today) }) return null
+		val next = counted.flatMap { ScheduleCalculator.plannedMoments(it, today.plusDays(1), today.plusDays(HORIZON_DAYS)) }.minOrNull() ?: return null
+		return java.time.temporal.ChronoUnit.DAYS.between(today, next.toLocalDate()).toInt()
 	}
 
 	private const val HORIZON_DAYS = 400L

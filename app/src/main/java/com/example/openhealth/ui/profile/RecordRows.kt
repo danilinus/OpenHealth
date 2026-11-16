@@ -20,6 +20,12 @@ import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Accessibility
+import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -120,7 +126,10 @@ internal fun formatRecordValues(fields: List<RecordField>, values: Map<String, S
 	}.joinToString(" · ")
 
 /** Значок вида: встроенные — свой, пользовательские — общий. */
-internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey) {
+internal fun recordIcon(type: RecordType?): ImageVector = recordIconFor(type?.builtinKey)
+
+/** Значок по ключу встроенного вида; `null` — пользовательский вид. */
+internal fun recordIconFor(key: BuiltinRecordType?): ImageVector = when (key) {
 	BuiltinRecordType.WEIGHT -> RecordIcons.floorScale
 	BuiltinRecordType.BLOOD_PRESSURE -> Icons.Default.Bloodtype
 	BuiltinRecordType.PULSE -> Icons.Default.MonitorHeart
@@ -132,6 +141,15 @@ internal fun recordIcon(type: RecordType?): ImageVector = when (type?.builtinKey
 	BuiltinRecordType.SATURATION -> Icons.Default.Air
 	BuiltinRecordType.STEPS -> Icons.Default.DirectionsWalk
 	BuiltinRecordType.SLEEP -> Icons.Default.Bedtime
+	BuiltinRecordType.BODY_FAT -> Icons.Default.Percent
+	BuiltinRecordType.BONE_MASS -> Icons.Default.Accessibility
+	BuiltinRecordType.LEAN_MASS -> Icons.Default.FitnessCenter
+	BuiltinRecordType.BODY_WATER -> Icons.Default.WaterDrop
+	BuiltinRecordType.BASAL_METABOLISM, BuiltinRecordType.ACTIVE_CALORIES -> Icons.Default.LocalFireDepartment
+	BuiltinRecordType.HEIGHT -> Icons.Default.Height
+	BuiltinRecordType.RESPIRATORY_RATE -> Icons.Default.Air
+	BuiltinRecordType.VO2_MAX -> Icons.Default.Speed
+	BuiltinRecordType.DISTANCE -> Icons.Default.Straighten
 	null -> Icons.Default.EditNote
 }
 

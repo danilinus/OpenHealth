@@ -80,13 +80,12 @@ class ProfilesViewModel(private val registry: ProfileRegistry) : ViewModel() {
 
 /** Список профилей: касание открывает профиль, удержание — меню «Переименовать» и «Удалить». */
 @Composable
-fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: (String) -> Unit = onOpen) {
+fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onEditProfile: (String) -> Unit = {}, onCreated: (String) -> Unit = onOpen) {
 	val registry = LocalContext.current.app.registry
 	val vm: ProfilesViewModel = viewModel(factory = viewModelFactory { initializer { ProfilesViewModel(registry) } })
 	val profilesOrNull by vm.profiles.collectAsState()
 	val profiles = profilesOrNull.orEmpty()
 	var creating by remember { mutableStateOf(false) }
-	var renaming by remember { mutableStateOf<Profile?>(null) }
 	var deleting by remember { mutableStateOf<Profile?>(null) }
 	var serverFor by remember { mutableStateOf<Profile?>(null) }
 	var attaching by remember { mutableStateOf(false) }
@@ -143,7 +142,7 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 								index = index,
 								count = profiles.size,
 								onOpen = { onOpen(profile.id) },
-								onRename = { renaming = profile },
+								onRename = { onEditProfile(profile.id) },
 								onDelete = { deleting = profile },
 								onServer = { serverFor = profile },
 								linked = profile.id in linked,
@@ -163,15 +162,6 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onCreated: 
 			saveLabel = stringResource(R.string.create),
 			onDismiss = { creating = false },
 			onSave = { name -> vm.create(name, onCreated); creating = false },
-		)
-	}
-	renaming?.let { profile ->
-		ProfileEditSheet(
-			profile = profile,
-			registry = registry,
-			context = LocalContext.current,
-			onRename = { name -> vm.rename(profile.id, name); renaming = null },
-			onDismiss = { renaming = null },
 		)
 	}
 	serverFor?.let { profile -> ServerSheet(profile = profile, onDismiss = { serverFor = null }) }

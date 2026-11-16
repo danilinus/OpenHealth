@@ -106,8 +106,13 @@ fun ScheduleSheet(
 		periodType = pattern.periodType,
 		periodN = pattern.everyOrNull(),
 		weekdayMask = pattern.weekdaysOrNull(),
-		takeDays = pattern.takeOrNull(),
+		// Курс по количеству: число дней — оценка по плану (сколько дней уйдёт, если принимать по графику)
+		takeDays = pattern.amountOrNull()?.let { amount ->
+			val perDay = dose!!.multiply(java.math.BigDecimal(pattern.effectiveTimes().size.coerceAtLeast(1)))
+			amount.divide(perDay, 0, java.math.RoundingMode.CEILING).toInt().coerceAtLeast(1)
+		} ?: pattern.takeOrNull(),
 		pauseDays = pattern.pauseOrNull(),
+		takeAmount = pattern.amountOrNull(),
 		startDate = pattern.startDate,
 		endDate = pattern.end,
 		remindersEnabled = pattern.reminders,
@@ -193,7 +198,7 @@ fun ScheduleSheet(
 				if (attempted && dose == null) Text(stringResource(R.string.error_dosage), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
 		}
-		SchedulePatternFields(pattern, attempted, allowRotation = true)
+		SchedulePatternFields(pattern, attempted, allowRotation = true, amountCourse = true)
 	}
 }
 

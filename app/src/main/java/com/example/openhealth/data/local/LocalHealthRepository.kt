@@ -19,6 +19,7 @@ import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.ScheduleCalculator
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
@@ -51,7 +52,24 @@ class LocalHealthRepository(
 	override suspend fun deleteMedication(id: String) = dao.deleteMedicationWithSchedules(id, now())
 
 	override fun observeSchedules(medicationId: String?): Flow<List<Schedule>> =
-		dao.observeSchedules(medicationId).map { list -> list.map { it.toDomain() } }
+		combine(dao.observeSchedules(medicationId), dao.observeAmountCourseEvents()) { list, events -> resolveCourses(list.map { it.toDomain() }, events) }
+
+	/** Графикам с курсом по количеству добавляет фактические отрезки приёма: по принятому, а не по календарю. */
+	private fun resolveCourses(schedules: List<Schedule>, events: List<DoseEventEntity>): List<Schedule> {
+		if (schedules.none { it.takeAmount != null }) return schedules
+		val today = LocalDate.now()
+		val byId = events.groupBy { it.scheduleId }
+		return schedules.map { schedule ->
+			if (schedule.takeAmount == null) schedule else {
+				val taken = byId[schedule.id].orEmpty().groupBy { courseDay(it) }
+					.mapValues { (_, list) -> list.fold(BigDecimal.ZERO) { sum, event -> sum.add(event.dosage ?: schedule.dosage) } }
+				ScheduleCalculator.resolveCourse(schedule, taken, today)
+			}
+		}
+	}
+
+	private fun courseDay(event: DoseEventEntity): LocalDate =
+		event.plannedLocal?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneOffset.UTC).toLocalDate() } ?: fromMillis(event.takenAt).toLocalDate()
 
 	override suspend fun saveSchedule(schedule: Schedule) = dao.upsertSchedule(schedule.toEntity())
 
@@ -104,7 +122,7 @@ class LocalHealthRepository(
 	override suspend fun plannedDoses(from: LocalDate, to: LocalDate): List<PlannedDose> {
 		val events = dao.plannedDosesBetween(localKey(from.atStartOfDay()), localKey(to.plusDays(1).atStartOfDay()))
 			.associateBy { it.scheduleId to it.plannedLocal }
-		return dao.observeSchedules(null).first().map { it.toDomain() }.flatMap { schedule ->
+		return resolveCourses(dao.observeSchedules(null).first().map { it.toDomain() }, dao.observeAmountCourseEvents().first()).flatMap { schedule ->
 			ScheduleCalculator.plannedMoments(schedule, from, to).map { moment ->
 				PlannedDose(schedule.id, schedule.medicationId, moment, events[schedule.id to localKey(moment)]?.status)
 			}
@@ -120,7 +138,7 @@ class LocalHealthRepository(
 		val events = dao.plannedDosesBetween(localKey(from.atStartOfDay()), localKey(to.plusDays(1).atStartOfDay()))
 			.associateBy { it.scheduleId to it.plannedLocal }
 		var changed = 0
-		for (schedule in dao.observeSchedules(null).first().map { it.toDomain() }) {
+		for (schedule in resolveCourses(dao.observeSchedules(null).first().map { it.toDomain() }, dao.observeAmountCourseEvents().first())) {
 			val planned = ScheduleCalculator.plannedMoments(schedule, from, to)
 			val statusOf = { moment: LocalDateTime -> events[schedule.id to localKey(moment)]?.status }
 			for (moment in DoseAttribution.overdue(planned, statusOf, nowLocal, threshold)) {

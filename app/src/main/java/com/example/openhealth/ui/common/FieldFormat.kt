@@ -34,4 +34,4 @@ fun formatFieldValue(field: RecordField, raw: String): String {
 fun formatFieldValue(field: RecordField, value: BigDecimal): String = formatFieldValue(field, value.toPlainString())
 
 /** Поля, у которых значения за день складываются и рисуются столбцами, а не линией. */
-fun RecordField.isDailyTotal(): Boolean = key == SLEEP_FIELD || key == STEPS_FIELD
+fun RecordField.isDailyTotal(): Boolean = key == SLEEP_FIELD || key == STEPS_FIELD || key == "activeKcal" || key == "distanceKm"

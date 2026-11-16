@@ -40,7 +40,8 @@ enum class DoseStatus { TAKEN, SKIPPED, MISSED, PLANNED, SNOOZED }
 enum class FieldKind { NUMBER, TEXT, BOOLEAN, SCALE }
 
 /** Встроенные виды записей (шаблоны); у пользовательских видов `builtinKey` равен null. */
-enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE, TEMPERATURE, GLUCOSE, SATURATION, STEPS, SLEEP }
+enum class BuiltinRecordType { WEIGHT, BLOOD_PRESSURE, PULSE, MOOD, EXERCISE, MEDICATION_INTAKE, TEMPERATURE, GLUCOSE, SATURATION, STEPS, SLEEP,
+	BODY_FAT, BONE_MASS, LEAN_MASS, BODY_WATER, BASAL_METABOLISM, HEIGHT, RESPIRATORY_RATE, VO2_MAX, ACTIVE_CALORIES, DISTANCE }
 
 /** Вкладки профиля, которые можно показывать внизу. Порядок задаёт пользователь. */
 enum class ProfileTab { TODAY, MEDICATIONS, SCHEDULES, RECORDS, LABS, SUMMARY }
@@ -104,11 +105,19 @@ data class Schedule(
 	 * объединение всех времён.
 	 */
 	val rotation: List<List<LocalTime>> = emptyList(),
+	/**
+	 * Для [PeriodType.CYCLE]: приём длится, пока не принято столько (в единицах дозировки), а не [takeDays] дней; [takeDays]
+	 * тогда лишь оценка по плану. Две таблетки в один день сокращают курс на день.
+	 */
+	val takeAmount: BigDecimal? = null,
+	/** Не хранится, а считается при чтении: фактические отрезки приёма курса по количеству ([ScheduleCalculator.resolveCourse]). */
+	val takePhases: List<ClosedRange<LocalDate>>? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
 ) {
 	init {
+		require(takeAmount == null || takeAmount.signum() > 0) { "Количество приёмов курса должно быть больше нуля" }
 		require(endDate == null || !endDate.isBefore(startDate)) { "Конец графика раньше его начала" }
 		when (periodType) {
 			PeriodType.DAILY -> Unit

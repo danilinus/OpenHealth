@@ -337,7 +337,7 @@ private fun DoseGroupCard(
 					val dose = item.dose
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						MedicationIcon(dose.medication, size = 40.dp)
-						Column {
+						Column(Modifier.weight(1f)) {
 							Text(dose.medication.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
 							Text(
 								formatTime(dose.plannedAt.toLocalDateTime().toLocalTime()) + " · " + formatAmount(dose.schedule.dosage) + " " + stringResource(doseUnitRes(dose.schedule.dosageUnit)),
@@ -347,11 +347,11 @@ private fun DoseGroupCard(
 								overflow = TextOverflow.Ellipsis,
 							)
 						}
+						if (canMark) DoseCheckbox(status = null, onClick = { onMark(dose, DoseStatus.TAKEN) })
 					}
 				}
 				if (stateText != null) Text(stateText, style = MaterialTheme.typography.labelLarge, color = if (state == DoseState.DUE) colors.error else colors.onSurfaceVariant)
 			}
-			if (canMark) DoseCheckbox(status = null, onClick = { group.forEach { onMark(it.dose, DoseStatus.TAKEN) } })
 		}
 	}
 }
