@@ -2,6 +2,7 @@ package com.example.openhealth.domain
 
 import java.math.BigDecimal
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** Форма препарата: от неё зависит базовая иконка, если картинка не задана. На расчёты не влияет. */
@@ -112,10 +113,18 @@ data class Schedule(
 	val takeAmount: BigDecimal? = null,
 	/** Не хранится, а считается при чтении: фактические отрезки приёма курса по количеству ([ScheduleCalculator.resolveCourse]). */
 	val takePhases: List<ClosedRange<LocalDate>>? = null,
+	/**
+	 * Момент «Завершить» (локальное время); `null` — график действует. Завершённый график лежит в архиве: приёмов с этого
+	 * момента нет, а прошлые приёмы и отметки остаются в истории.
+	 */
+	val finishedAt: LocalDateTime? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
 ) {
+	/** График завершён и лежит в архиве. */
+	val finished: Boolean get() = finishedAt != null
+
 	init {
 		require(takeAmount == null || takeAmount.signum() > 0) { "Количество приёмов курса должно быть больше нуля" }
 		require(endDate == null || !endDate.isBefore(startDate)) { "Конец графика раньше его начала" }

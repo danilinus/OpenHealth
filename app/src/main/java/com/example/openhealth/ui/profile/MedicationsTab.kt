@@ -4,6 +4,7 @@ package com.example.openhealth.ui.profile
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Medication
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Science
@@ -91,6 +94,8 @@ fun MedicationsTab(
 	onAddSchedule: (Medication?) -> Unit = {},
 	onEditSchedule: (Schedule) -> Unit = {},
 	onDeleteSchedule: (Schedule) -> Unit = {},
+	onFinishSchedule: (Schedule) -> Unit = {},
+	onResumeSchedule: (Schedule) -> Unit = {},
 	/** Активные виды записей; в «Измерениях» показываются только те, у которых есть график. `null` — ещё читаются. */
 	measurements: List<RecordType>? = null,
 	measurementSchedules: List<MeasurementSchedule>? = null,
@@ -132,6 +137,8 @@ fun MedicationsTab(
 						onEditSchedule = onEditSchedule,
 						takenCounts = takenCounts,
 						onDeleteSchedule = onDeleteSchedule,
+						onFinishSchedule = onFinishSchedule,
+						onResumeSchedule = onResumeSchedule,
 						modifier = Modifier.animateItem(),
 					)
 				}
@@ -175,12 +182,16 @@ private fun MedicationCard(
 	onAddSchedule: () -> Unit,
 	onEditSchedule: (Schedule) -> Unit,
 	onDeleteSchedule: (Schedule) -> Unit,
+	onFinishSchedule: (Schedule) -> Unit,
+	onResumeSchedule: (Schedule) -> Unit,
 	takenCounts: Map<String, Int>,
 	modifier: Modifier,
 ) {
 	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
+	var archiveOpen by remember { mutableStateOf(false) }
+	val (archived, active) = remember(schedules) { schedules.partition { it.finished } }
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
 	val resume = if (stock != null) StockCalculator.daysUntilResume(schedules, medication.stockUnit, java.time.LocalDateTime.now()) else null
@@ -257,13 +268,14 @@ private fun MedicationCard(
 				}
 			}
 			HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
-			schedules.forEach { schedule ->
+			active.forEach { schedule ->
 				ScheduleLine(
-	schedule = schedule,
-	onEdit = { onEditSchedule(schedule) },
-	onDelete = { onDeleteSchedule(schedule) },
-	progress = courseProgress(schedule, takenCounts[schedule.id] ?: 0),
-)
+					schedule = schedule,
+					onEdit = { onEditSchedule(schedule) },
+					onDelete = { onDeleteSchedule(schedule) },
+					onFinish = { onFinishSchedule(schedule) },
+					progress = courseProgress(schedule, takenCounts[schedule.id] ?: 0),
+				)
 			}
 			TextButton(
 				onClick = onAddSchedule,
@@ -272,7 +284,34 @@ private fun MedicationCard(
 			) {
 				Icon(ActionIcons.add, contentDescription = null, modifier = Modifier.size(18.dp))
 				Spacer(Modifier.width(8.dp))
-				Text(stringResource(if (schedules.isEmpty()) R.string.schedule_add_first else R.string.schedule_add))
+				Text(stringResource(if (active.isEmpty()) R.string.schedule_add_first else R.string.schedule_add))
+			}
+			// Завершённые графики — свёрнутым архивом внизу карточки: когда начаты и когда завершены
+			if (archived.isNotEmpty()) {
+				HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+				Row(
+					Modifier
+						.fillMaxWidth()
+						.clickable { archiveOpen = !archiveOpen }
+						.padding(horizontal = 16.dp, vertical = 12.dp),
+					verticalAlignment = Alignment.CenterVertically,
+					horizontalArrangement = Arrangement.spacedBy(12.dp),
+				) {
+					Icon(ActionIcons.archive, contentDescription = null, tint = colors.onSurfaceVariant)
+					Text(
+						stringResource(R.string.schedules_archive, archived.size),
+						style = MaterialTheme.typography.titleSmall,
+						color = colors.onSurfaceVariant,
+						modifier = Modifier.weight(1f),
+					)
+					Icon(if (archiveOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = colors.onSurfaceVariant)
+				}
+				if (archiveOpen) {
+					archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
+						ArchivedScheduleLine(schedule, onResume = { onResumeSchedule(schedule) }, onDelete = { onDeleteSchedule(schedule) })
+					}
+					Spacer(Modifier.size(6.dp))
+				}
 			}
 		}
 	}
@@ -296,7 +335,15 @@ private fun Badge(text: String, warn: Boolean, icon: ImageVector) {
 /** Строка графика внутри карточки препарата: время крупно, ниже доза и период. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -> Unit, showDose: Boolean = true, progress: String? = null) {
+internal fun ScheduleLine(
+	schedule: Schedule,
+	onEdit: () -> Unit,
+	onDelete: () -> Unit,
+	showDose: Boolean = true,
+	progress: String? = null,
+	/** «Завершить» в меню удержания: график уходит в архив. `null` — пункта нет (графики измерений). */
+	onFinish: (() -> Unit)? = null,
+) {
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val colors = MaterialTheme.colorScheme
@@ -338,7 +385,55 @@ internal fun ScheduleLine(schedule: Schedule, onEdit: () -> Unit, onDelete: () -
 			expanded = menu,
 			onDismiss = { menu = false },
 			groups = listOf(
-				listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
+				listOfNotNull(
+					MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit),
+					onFinish?.let { MenuAction(stringResource(R.string.schedule_finish), ActionIcons.archive, onClick = it) },
+				),
+				listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
+			),
+		)
+	}
+}
+
+/** Завершённый график в архиве: времена, когда начат и когда завершён, доза и период. Касание или удержание — меню. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDelete: () -> Unit) {
+	val haptics = rememberHaptics()
+	var menu by remember { mutableStateOf(false) }
+	val colors = MaterialTheme.colorScheme
+	val finishedAt = schedule.finishedAt ?: return
+	Box {
+		Row(
+			Modifier
+				.fillMaxWidth()
+				.padding(horizontal = 8.dp, vertical = 2.dp)
+				.clip(MaterialTheme.shapes.large)
+				.combinedClickable(
+					onClick = { menu = true },
+					onLongClick = { haptics.longPress(); menu = true },
+					onLongClickLabel = stringResource(R.string.actions),
+				)
+				.padding(horizontal = 8.dp, vertical = 10.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(12.dp),
+		) {
+			Icon(ActionIcons.schedule, contentDescription = null, tint = colors.onSurfaceVariant)
+			Column(Modifier.weight(1f)) {
+				Text(scheduleTimesText(schedule), style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+				Text(
+					stringResource(R.string.schedule_archived_period, formatDate(schedule.startDate), formatDate(finishedAt.toLocalDate())),
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.onSurfaceVariant,
+				)
+				Text(scheduleDetails(schedule, true), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+			}
+		}
+		ActionMenu(
+			expanded = menu,
+			onDismiss = { menu = false },
+			groups = listOf(
+				listOf(MenuAction(stringResource(R.string.schedule_resume), ActionIcons.unarchive, onClick = onResume)),
 				listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
 			),
 		)

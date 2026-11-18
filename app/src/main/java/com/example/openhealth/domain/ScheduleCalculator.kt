@@ -19,6 +19,7 @@ object ScheduleCalculator {
 	fun occursOn(schedule: Schedule, date: LocalDate): Boolean {
 		if (schedule.deleted || date.isBefore(schedule.startDate)) return false
 		if (schedule.endDate?.let { date.isAfter(it) } == true) return false
+		if (schedule.finishedAt?.let { date.isAfter(it.toLocalDate()) } == true) return false
 		val offset = ChronoUnit.DAYS.between(schedule.startDate, date)
 		return when (schedule.periodType) {
 			PeriodType.DAILY -> true
@@ -67,7 +68,7 @@ object ScheduleCalculator {
 
 	private const val COURSE_HORIZON_DAYS = 730L
 
-	/** Времена приёма в [date] по возрастанию; пусто, если в этот день приёмов нет. */
+	/** Времена приёма в [date] по возрастанию; пусто, если в этот день приёмов нет. У завершённого графика — только до момента завершения. */
 	fun timesOn(schedule: Schedule, date: LocalDate): List<LocalTime> {
 		if (!occursOn(schedule, date)) return emptyList()
 		val times = if (schedule.periodType == PeriodType.ROTATION) {
@@ -75,7 +76,8 @@ object ScheduleCalculator {
 		} else {
 			schedule.times
 		}
-		return times.distinct().sorted()
+		val finishedAt = schedule.finishedAt
+		return times.distinct().sorted().filter { finishedAt == null || date.atTime(it).isBefore(finishedAt) }
 	}
 
 	/** Все плановые моменты графика в диапазоне [from]..[to], по возрастанию. */

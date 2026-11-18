@@ -72,6 +72,8 @@ data class ScheduleEntity(
 	@ColumnInfo(defaultValue = "'BY_TIME'") val timingNote: TimingNote,
 	@ColumnInfo(defaultValue = "'[]'") val rotation: List<List<LocalTime>> = emptyList(),
 	val takeAmount: BigDecimal? = null,
+	/** Момент завершения графика: локальное время как UTC epoch millis (как [DoseEventEntity.plannedLocal]). */
+	val finishedAt: Long? = null,
 )
 
 @Entity(tableName = "dose_events", indices = [Index("medicationId"), Index("takenAt"), Index("deleted")])
@@ -181,14 +183,16 @@ fun ScheduleEntity.toDomain() = Schedule(
 	id = id, medicationId = medicationId, dosage = dosage, dosageUnit = dosageUnit, times = times, periodType = periodType,
 	periodN = periodN, weekdayMask = weekdayMask, takeDays = takeDays, pauseDays = pauseDays,
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
-	rotation = rotation, takeAmount = takeAmount, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.let { LocalDateTime.ofEpochSecond(Math.floorDiv(it, 1000L), 0, ZoneOffset.UTC) },
+	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 fun Schedule.toEntity() = ScheduleEntity(
 	id = id, medicationId = medicationId, dosage = dosage, dosageUnit = dosageUnit, times = times, periodType = periodType,
 	periodN = periodN, weekdayMask = weekdayMask, takeDays = takeDays, pauseDays = pauseDays,
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
-	rotation = rotation, takeAmount = takeAmount, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.toInstant(ZoneOffset.UTC)?.toEpochMilli(),
+	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
 /** [zone] — текущий пояс: плановый момент берётся из [DoseEventEntity.plannedLocal] и переводится в него, а не читается как записан. */

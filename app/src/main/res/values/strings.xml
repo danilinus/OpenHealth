@@ -442,6 +442,11 @@
 	<string name="schedule_from">с %1$s</string>
 	<string name="schedule_until">по %1$s</string>
 	<string name="schedule_deleted">График удалён</string>
+	<string name="schedule_finish">Завершить</string>
+	<string name="schedule_finished">График завершён и перенесён в архив</string>
+	<string name="schedule_resume">Вернуть в работу</string>
+	<string name="schedules_archive">Архив графиков (%1$d)</string>
+	<string name="schedule_archived_period">Начат %1$s · завершён %2$s</string>
 	<string-array name="weekdays_short">
 		<item>Пн</item>
 		<item>Вт</item>

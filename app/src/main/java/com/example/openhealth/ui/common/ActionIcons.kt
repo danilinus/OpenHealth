@@ -2,6 +2,7 @@ package com.example.openhealth.ui.common
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Check
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Undo
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -65,4 +67,6 @@ object ActionIcons {
 	val notifications: ImageVector = Icons.Rounded.Notifications
 	val history: ImageVector = Icons.Rounded.History
 	val undo: ImageVector = Icons.Rounded.Undo
+	val archive: ImageVector = Icons.Rounded.Archive
+	val unarchive: ImageVector = Icons.Rounded.Unarchive
 }

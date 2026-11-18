@@ -119,4 +119,15 @@ class ScheduleCalculatorTest {
 		assertFailsWith<IllegalArgumentException> { schedule(PeriodType.CYCLE, takeDays = 1, pauseDays = -1) }
 		assertFailsWith<IllegalArgumentException> { schedule(end = friday.minusDays(1)) }
 	}
+
+	@Test
+	fun finishedScheduleStopsAtFinishMomentAndHasNoReminders() {
+		val finished = schedule(times = listOf(morning, evening)).copy(finishedAt = friday.plusDays(1).atTime(12, 0))
+
+		assertEquals(
+			listOf(friday.atTime(morning), friday.atTime(evening), friday.plusDays(1).atTime(morning)),
+			ScheduleCalculator.plannedMoments(finished, friday, friday.plusDays(5)),
+		)
+		assertEquals(null, NextReminder.after(finished, friday.plusDays(1).atTime(9, 0)))
+	}
 }

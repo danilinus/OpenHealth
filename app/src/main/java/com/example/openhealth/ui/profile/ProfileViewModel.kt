@@ -316,6 +316,18 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
+	/** «Завершить»: график уходит в архив, приёмов с этой минуты нет; прошлые приёмы и отметки остаются. */
+	fun finishSchedule(schedule: Schedule) = viewModelScope.launch {
+		repo.saveSchedule(schedule.copy(finishedAt = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES), updatedAt = now()))
+		onSchedulesChanged()
+	}
+
+	/** Возвращает завершённый график из архива (и отменяет «Завершить»). */
+	fun resumeSchedule(schedule: Schedule) = viewModelScope.launch {
+		repo.saveSchedule(schedule.copy(finishedAt = null, updatedAt = now()))
+		onSchedulesChanged()
+	}
+
 	/** Отметка планового приёма из чекбокса: [status] = `null` снимает отметку. Фактическое время — сейчас. */
 	fun setDoseStatus(dose: PlannedDose, status: DoseStatus?) = viewModelScope.launch {
 		val previous = dose.event

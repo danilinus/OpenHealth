@@ -327,6 +327,7 @@ private fun ProfileScreenContent(
 	val undoLabel = stringResource(R.string.undo)
 	val editLabel = stringResource(R.string.profile_edit_title)
 	val scheduleDeleted = stringResource(R.string.schedule_deleted)
+	val scheduleFinished = stringResource(R.string.schedule_finished)
 	val recordDeleted = stringResource(R.string.record_deleted)
 	val doseDeleted = stringResource(R.string.dose_deleted)
 
@@ -344,6 +345,11 @@ private fun ProfileScreenContent(
 	fun deleteSchedule(schedule: Schedule) {
 		vm.deleteSchedule(schedule)
 		offerUndo(scheduleDeleted) { vm.restoreSchedule(schedule) }
+	}
+
+	fun finishSchedule(schedule: Schedule) {
+		vm.finishSchedule(schedule)
+		offerUndo(scheduleFinished) { vm.resumeSchedule(schedule) }
 	}
 
 	fun deleteRecord(record: RecordEntry) {
@@ -477,6 +483,8 @@ private fun ProfileScreenContent(
 							onAddSchedule = { sheet = Sheet.ScheduleEdit(null, it?.id) },
 							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
 							onDeleteSchedule = { deleteSchedule(it) },
+							onFinishSchedule = { finishSchedule(it) },
+							onResumeSchedule = { vm.resumeSchedule(it) },
 							onDelete = { vm.deleteMedication(it.id) },
 							measurements = activeTypesOrNull?.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE },
 							onEditMeasurement = { sheet = Sheet.MeasurementEdit(it, isNew = false) },
