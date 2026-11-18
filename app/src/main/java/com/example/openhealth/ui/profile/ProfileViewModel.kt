@@ -118,10 +118,10 @@ class ProfileViewModel(
 		}
 		.stateIn(viewModelScope, started, null)
 
-	/** Ручные отметки «выпил» за выбранный день: без графика. */
-	val manualDoses: StateFlow<List<DoseEvent>?> = dayEvents
-		.map { events -> events?.filter { it.scheduleId == null && it.status == DoseStatus.TAKEN } }
-		.stateIn(viewModelScope, started, null)
+	/** Ручные отметки «выпил» за выбранный день и приёмы по удалённым графикам. */
+	val manualDoses: StateFlow<List<DoseEvent>?> = combine(dayEvents, schedules) { events, scheds ->
+		if (events == null || scheds == null) null else DoseActions.unscheduledTaken(events, scheds.map { it.id }.toSet())
+	}.stateIn(viewModelScope, started, null)
 
 	/** Записи (вес, давление…) за выбранный день, новые сверху. */
 	@OptIn(ExperimentalCoroutinesApi::class)

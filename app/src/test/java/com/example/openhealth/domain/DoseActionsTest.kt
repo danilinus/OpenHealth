@@ -113,4 +113,17 @@ class DoseActionsTest {
 			DoseAttribution.overdue(listOf(plannedLocal), { DoseStatus.SNOOZED }, nowRef, LocalTime.of(5, 0)),
 		)
 	}
+
+	@Test
+	fun takenDosesOfDeletedScheduleStayAsUnscheduled() {
+		val events = listOf(
+			DoseEvent(id = "live", medicationId = "m1", scheduleId = "s1", plannedAt = planned, takenAt = planned),
+			DoseEvent(id = "gone", medicationId = "m1", scheduleId = "s2", plannedAt = planned, takenAt = planned),
+			DoseEvent(id = "goneSkipped", medicationId = "m1", scheduleId = "s2", plannedAt = planned, takenAt = planned, status = DoseStatus.SKIPPED),
+			DoseEvent(id = "manual", medicationId = "m1", takenAt = planned),
+			DoseEvent(id = "removed", medicationId = "m1", takenAt = planned, deleted = true),
+		)
+
+		assertEquals(listOf("gone", "manual"), DoseActions.unscheduledTaken(events, setOf("s1")).map { it.id })
+	}
 }

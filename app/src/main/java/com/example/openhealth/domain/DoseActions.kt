@@ -64,6 +64,13 @@ object DoseActions {
 		DoseStatus.TAKEN, DoseStatus.SKIPPED, DoseStatus.MISSED -> null
 	}
 
+	/**
+	 * Принятые приёмы вне действующих графиков: ручные «выпил» и приёмы по удалённым графикам ([scheduleIds] — id живых графиков).
+	 * Удаление графика не стирает его отметки: принятое остаётся в истории как приём без графика.
+	 */
+	fun unscheduledTaken(events: List<DoseEvent>, scheduleIds: Set<String>): List<DoseEvent> =
+		events.filter { it.status == DoseStatus.TAKEN && !it.deleted && (it.scheduleId == null || it.scheduleId !in scheduleIds) }
+
 	private fun base(existing: DoseEvent?, key: DoseKey, newId: String, nowMillis: Long): DoseEvent =
 		existing?.copy(updatedAt = nowMillis) ?: DoseEvent(
 			id = newId, medicationId = key.medicationId, scheduleId = key.scheduleId, plannedAt = key.plannedAt,

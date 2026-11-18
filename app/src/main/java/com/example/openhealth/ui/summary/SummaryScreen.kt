@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.FieldSeries
 import com.example.openhealth.domain.Medication
@@ -199,16 +200,15 @@ private fun SummaryOverview(
 			repository.observeSchedules(),
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
-		) { _, events, records -> events to records }
-		base.combine(changes) { b, (events, records) -> Triple(b, events, records) }
-			.mapLatest { (b, events, records) ->
+		) { schedules, events, records -> Triple(schedules.map { it.id }.toSet(), events, records) }
+		base.combine(changes) { b, (scheduleIds, events, records) -> Triple(b, DoseActions.unscheduledTaken(events, scheduleIds), records) }
+			.mapLatest { (b, unscheduled, records) ->
 				val now = LocalDateTime.now()
 				val end = LocalDate.now()
 				val doses = repository.plannedDoses(end.minusDays(MAX_DAYS - 1L), end)
 				val byId = b.medications.associateBy { it.id }
-				// Разовые приёмы вне графика: тоже входят в сводку препарата
-				val manual = events.filter { it.scheduleId == null && it.status == com.example.openhealth.domain.DoseStatus.TAKEN && !it.deleted }
-					.groupBy({ it.medicationId }, { java.time.Instant.ofEpochMilli(it.takenAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() })
+				// Разовые приёмы вне графика и приёмы по удалённым графикам: тоже входят в сводку препарата
+				val manual = unscheduled.groupBy({ it.medicationId }, { java.time.Instant.ofEpochMilli(it.takenAt).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime() })
 				val medications = byId.values.mapNotNull { medication ->
 					val length = b.periods[medication.id] ?: DEFAULT_MEDICATION_DAYS
 					val (from, to) = PeriodOverview.range(end, length)

@@ -10,7 +10,7 @@ import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
-import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.PeriodOverview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -35,7 +35,8 @@ class ReportPdf(private val context: Context) {
 		val threshold = repository.observeNightThreshold().first()
 		val doses = repository.plannedDoses(from, to)
 		val events = repository.observeDoseEvents(fromMs, toMs).first()
-		val manual = events.filter { it.scheduleId == null && it.status == DoseStatus.TAKEN && !it.deleted }
+		val scheduleIds = repository.observeSchedules().first().map { it.id }.toSet()
+		val manual = DoseActions.unscheduledTaken(events, scheduleIds)
 			.groupBy({ it.medicationId }, { Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDateTime() })
 		val now = LocalDateTime.now()
 		val medications = repository.observeMedications().first().mapNotNull { med ->

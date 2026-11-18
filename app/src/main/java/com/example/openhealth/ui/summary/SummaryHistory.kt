@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.Medication
@@ -59,7 +60,8 @@ private const val HISTORY_MAX_DAYS = 365
 private class HistorySource(
 	val medications: List<Medication>,
 	val types: List<RecordType>,
-	val events: List<DoseEvent>,
+	/** Принятые приёмы вне действующих графиков ([DoseActions.unscheduledTaken]). */
+	val unscheduled: List<DoseEvent>,
 	val records: List<RecordEntry>,
 )
 
@@ -88,7 +90,7 @@ fun SummaryHistory(repository: HealthRepository, padding: PaddingValues, state: 
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
 			repository.observeSchedules(),
-		) { meds, types, events, records, _ -> HistorySource(meds, types, events, records) }
+		) { meds, types, events, records, schedules -> HistorySource(meds, types, DoseActions.unscheduledTaken(events, schedules.map { it.id }.toSet()), records) }
 			.mapLatest { source ->
 				val byMed = source.medications.associateBy { it.id }
 				val byType = source.types.associateBy { it.id }
@@ -101,8 +103,7 @@ fun SummaryHistory(repository: HealthRepository, padding: PaddingValues, state: 
 					val label = when (status) { DoseStatus.TAKEN -> taken; DoseStatus.SKIPPED -> skipped; else -> missed }
 					result += TimelineEntry(dose.moment, med.name, label, status, medication = med)
 				}
-				source.events
-					.filter { it.scheduleId == null && it.status == DoseStatus.TAKEN && !it.deleted }
+				source.unscheduled
 					.forEach { event ->
 						val med = byMed[event.medicationId] ?: return@forEach
 						result += TimelineEntry(event.takenAt.toLocalDateTime(), med.name, manual, DoseStatus.TAKEN, medication = med)

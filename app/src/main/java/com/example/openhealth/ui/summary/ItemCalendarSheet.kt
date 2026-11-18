@@ -94,6 +94,7 @@ import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DayCount
 import com.example.openhealth.domain.DayMark
+import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.ui.common.TimeDialog
@@ -156,13 +157,13 @@ private fun monthFlow(repository: HealthRepository, target: CalendarTarget, mont
 	return when (target) {
 		is CalendarTarget.OfMedication -> combine(
 			repository.observeDoseEvents(fromMillis, toMillis),
-			repository.observeSchedules(id),
+			repository.observeSchedules(),
 			repository.observeNightThreshold(),
-		) { events, _, threshold -> events to threshold }.mapLatest { (events, threshold) ->
+		) { events, schedules, threshold -> DoseActions.unscheduledTaken(events, schedules.map { it.id }.toSet()) to threshold }.mapLatest { (unscheduled, threshold) ->
 			val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
 			val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
 				?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
-			val manual = events.filter { it.scheduleId == null && it.medicationId == id && it.status == DoseStatus.TAKEN && !it.deleted }
+			val manual = unscheduled.filter { it.medicationId == id }
 			val overview = PeriodOverview.withManual(planOverview, id, from, to, manual.map { it.takenAt.toLocalDateTime() })!!
 			MonthData(overview, doses, emptyList(), manual)
 		}
