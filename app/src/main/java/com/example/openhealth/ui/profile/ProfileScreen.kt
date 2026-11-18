@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -434,7 +435,11 @@ private fun ProfileScreenContent(
 					}
 				}
 			},
-			snackbarHost = { SnackbarHost(snackbar) },
+			snackbarHost = {
+				// Кнопка «+» рисуется поверх Scaffold, и он о ней не знает: снэкбар поднимается над кнопкой, пока она видна
+				val overFab by animateDpAsState(if (fab.visible && current != ProfileSection.SUMMARY) FAB_SPACE else 0.dp, label = "snackbar over fab")
+				SnackbarHost(snackbar, Modifier.padding(bottom = overFab))
+			},
 			containerColor = MaterialTheme.colorScheme.background,
 		) { padding ->
 			SideEffect { fabBottom = padding.calculateBottomPadding() }
@@ -735,6 +740,9 @@ private fun ProfileScreenContent(
 	}
 }
 
+
+/** Высота кнопки «+» с её отступом (56 + 16 dp): над ней показывается снэкбар. */
+private val FAB_SPACE = 72.dp
 
 /**
  * Кнопка «+». В «Дневнике» — меню: отметка приёма вне графика и запись. На «Препаратах» и «Анализах» —
