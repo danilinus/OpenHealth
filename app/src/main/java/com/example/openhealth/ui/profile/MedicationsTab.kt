@@ -273,7 +273,8 @@ private fun MedicationCard(
 					schedule = schedule,
 					onEdit = { onEditSchedule(schedule) },
 					onDelete = { onDeleteSchedule(schedule) },
-					onFinish = { onFinishSchedule(schedule) },
+					// По графику уже принимали — его завершают (история остаётся), а не удаляют
+					onFinish = if ((takenCounts[schedule.id] ?: 0) > 0) ({ onFinishSchedule(schedule) }) else null,
 					progress = courseProgress(schedule, takenCounts[schedule.id] ?: 0),
 				)
 			}
@@ -308,7 +309,11 @@ private fun MedicationCard(
 				}
 				if (archiveOpen) {
 					archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
-						ArchivedScheduleLine(schedule, onResume = { onResumeSchedule(schedule) }, onDelete = { onDeleteSchedule(schedule) })
+						ArchivedScheduleLine(
+							schedule,
+							onResume = { onResumeSchedule(schedule) },
+							onDelete = if ((takenCounts[schedule.id] ?: 0) == 0) ({ onDeleteSchedule(schedule) }) else null,
+						)
 					}
 					Spacer(Modifier.size(6.dp))
 				}
@@ -341,7 +346,7 @@ internal fun ScheduleLine(
 	onDelete: () -> Unit,
 	showDose: Boolean = true,
 	progress: String? = null,
-	/** «Завершить» в меню удержания: график уходит в архив. `null` — пункта нет (графики измерений). */
+	/** «Завершить» в меню удержания вместо «Удалить»: график уходит в архив. `null` — вместо него «Удалить». */
 	onFinish: (() -> Unit)? = null,
 ) {
 	val haptics = rememberHaptics()
@@ -385,11 +390,14 @@ internal fun ScheduleLine(
 			expanded = menu,
 			onDismiss = { menu = false },
 			groups = listOf(
-				listOfNotNull(
-					MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit),
-					onFinish?.let { MenuAction(stringResource(R.string.schedule_finish), ActionIcons.archive, onClick = it) },
+				listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit)),
+				listOf(
+					if (onFinish != null) {
+						MenuAction(stringResource(R.string.schedule_finish), ActionIcons.archive, onClick = onFinish)
+					} else {
+						MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)
+					},
 				),
-				listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
 			),
 		)
 	}
@@ -398,7 +406,7 @@ internal fun ScheduleLine(
 /** Завершённый график в архиве: времена, когда начат и когда завершён, доза и период. Касание или удержание — меню. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDelete: () -> Unit) {
+private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDelete: (() -> Unit)?) {
 	val haptics = rememberHaptics()
 	var menu by remember { mutableStateOf(false) }
 	val colors = MaterialTheme.colorScheme
@@ -432,9 +440,10 @@ private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDel
 		ActionMenu(
 			expanded = menu,
 			onDismiss = { menu = false },
-			groups = listOf(
+			// Удалить можно только график без принятых приёмов: иначе пропала бы история
+			groups = listOfNotNull(
 				listOf(MenuAction(stringResource(R.string.schedule_resume), ActionIcons.unarchive, onClick = onResume)),
-				listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
+				onDelete?.let { listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = it)) },
 			),
 		)
 	}
