@@ -39,6 +39,21 @@ class PeriodOverviewTest {
 	}
 
 	@Test
+	fun dayWithOnlyDeliberatelySkippedDosesIsSkippedNotUnknown() {
+		val later = day.plusDays(2).atTime(12, 0)
+		fun mark(vararg statuses: DoseStatus?) =
+			PeriodOverview.medications(statuses.mapIndexed { i, st -> dose(day, 8 + i * 4, st) }, day, day, later, cutoff).single().days.single().second
+
+		// пользователь сам нажал «Пропустить» — приёма точно не было
+		assertEquals(DayMark.SKIPPED, mark(DoseStatus.SKIPPED))
+		assertEquals(DayMark.SKIPPED, mark(DoseStatus.SKIPPED, DoseStatus.SKIPPED))
+		// ничего не нажато (или система сама пометила пропущенным) — неизвестно, принято ли
+		assertEquals(DayMark.MISSED, mark(null))
+		assertEquals(DayMark.MISSED, mark(DoseStatus.MISSED))
+		assertEquals(DayMark.MISSED, mark(DoseStatus.SKIPPED, null))
+	}
+
+	@Test
 	fun unmarkedDoseWaitsUntilNightCutoff() {
 		val doses = listOf(dose(day, 20, null))
 		val beforeCutoff = PeriodOverview.medications(doses, day, day, day.plusDays(1).atTime(4, 0), cutoff).single()
@@ -51,7 +66,7 @@ class PeriodOverviewTest {
 	fun separatesMedications() {
 		val doses = listOf(dose(day, 8, DoseStatus.TAKEN, "a"), dose(day, 8, DoseStatus.SKIPPED, "b"))
 		val result = PeriodOverview.medications(doses, day, day, day.atTime(12, 0), cutoff)
-		assertEquals(listOf("a" to DayMark.TAKEN, "b" to DayMark.MISSED), result.map { it.medicationId to it.days.single().second })
+		assertEquals(listOf("a" to DayMark.TAKEN, "b" to DayMark.SKIPPED), result.map { it.medicationId to it.days.single().second })
 	}
 
 	@Test

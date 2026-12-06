@@ -159,13 +159,13 @@ private fun TimelineRow(entry: TimelineEntry, first: Boolean, last: Boolean) {
 	}
 }
 
-/** Узел ленты: принято — круг с галочкой, пропущено — с чёрточкой, не принято — с крестиком, измерение — со значком вида. */
+/** Узел ленты: принято — круг с галочкой, пропущено самим пользователем — с крестиком, не отмечено — с вопросом, измерение — со значком вида. */
 @Composable
 private fun Node(entry: TimelineEntry) {
 	val colors = MaterialTheme.colorScheme
 	val (container, content, icon) = when (entry.status) {
 		DoseStatus.TAKEN -> Triple(colors.primaryContainer, colors.onPrimaryContainer, Icons.Default.Check)
-		DoseStatus.SKIPPED -> Triple(colors.surfaceContainerHighest, colors.onSurfaceVariant, Icons.Default.Remove)
+		DoseStatus.SKIPPED -> Triple(colors.surfaceContainerHighest, colors.onSurfaceVariant, Icons.Default.Close)
 		DoseStatus.MISSED -> Triple(colors.surfaceContainerHighest, colors.onSurfaceVariant, null)
 		else -> Triple(colors.secondaryContainer, colors.onSecondaryContainer, entry.icon ?: Icons.Default.Check)
 	}

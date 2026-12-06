@@ -14,10 +14,11 @@ data class PlannedDose(
 )
 
 /**
- * Отметка дня в сводке препарата. NONE — по графику в этот день приёмов нет; TAKEN — всё принято; MISSED — ничего
- * не принято, а срок прошёл; PARTIAL — принята часть; PENDING — день ещё идёт (или впереди), пропусков пока нет.
+ * Отметка дня в сводке препарата. NONE — по графику в этот день приёмов нет; TAKEN — всё принято; SKIPPED — пользователь
+ * сам пропустил все приёмы дня (приёма точно не было); MISSED — ничего не принято и не пропущено нажатием, а срок прошёл
+ * (был приём или нет — неизвестно); PARTIAL — принята часть; PENDING — день ещё идёт (или впереди), пропусков пока нет.
  */
-enum class DayMark { NONE, TAKEN, PARTIAL, MISSED, PENDING }
+enum class DayMark { NONE, TAKEN, PARTIAL, MISSED, SKIPPED, PENDING }
 
 /** Сводка препарата за период: отметка на каждый день [days] (по порядку дат) и счётчики приёмов. */
 data class MedicationOverview(
@@ -70,10 +71,11 @@ object PeriodOverview {
 				val day = byDay[date].orEmpty()
 				val t = day.count { it.status == DoseStatus.TAKEN }
 				val f = day.count { isFailed(it, now, cutoff) }
+				val s = day.count { it.status == DoseStatus.SKIPPED }
 				taken += t
 				failed += f
 				counts[date] = DayCount(day.size, t)
-				date to mark(day.size, t, f)
+				date to mark(day.size, t, f, s)
 			}
 			MedicationOverview(medicationId, days, planned = list.size, taken = taken, failed = failed, counts = counts)
 		}
@@ -101,14 +103,16 @@ object PeriodOverview {
 			val records = perDay[date].orEmpty().size
 			val slots = MeasurementPlan.slots(date, schedules, mapOf(typeId to records)).filter { it.typeId == typeId }
 			val done = slots.count { it.done }
-			val missed = slots.count { !it.done && !now.isBefore(DoseAttribution.deadline(it.moment, cutoff)) }
+			// Пропущенное нажатием — несостоявшееся сразу, не дожидаясь срока
+			val missed = slots.count { !it.done && (it.skipped || !now.isBefore(DoseAttribution.deadline(it.moment, cutoff))) }
+			val skipped = slots.count { it.skipped }
 			planned += slots.size
 			taken += done
 			failed += missed
 			counts[date] = DayCount(maxOf(slots.size, records), maxOf(done, records))
 			date to when {
 				slots.isEmpty() -> if (records > 0) DayMark.TAKEN else DayMark.NONE
-				else -> mark(slots.size, done, missed)
+				else -> mark(slots.size, done, missed, skipped)
 			}
 		}.toList()
 		return MedicationOverview(typeId, days, planned = planned, taken = taken, failed = failed, counts = counts)
@@ -152,17 +156,21 @@ object PeriodOverview {
 			when (mark) {
 				DayMark.TAKEN -> count++
 				DayMark.NONE, DayMark.PENDING -> Unit
-				DayMark.PARTIAL, DayMark.MISSED -> return count
+				DayMark.PARTIAL, DayMark.MISSED, DayMark.SKIPPED -> return count
 			}
 		}
 		return count
 	}
 
-	/** Отметка дня по числу приёмов: всего [planned], принято [taken], не состоялось [failed], остальные ждут. */
-	fun mark(planned: Int, taken: Int, failed: Int): DayMark = when {
+	/**
+	 * Отметка дня по числу приёмов: всего [planned], принято [taken], не состоялось [failed] (в том числе [skipped] — пропущено
+	 * самим пользователем), остальные ждут. Если пропущены нажатием все приёмы дня, это SKIPPED; если хоть про один ничего
+	 * не известно, MISSED.
+	 */
+	fun mark(planned: Int, taken: Int, failed: Int, skipped: Int = 0): DayMark = when {
 		planned == 0 -> DayMark.NONE
 		taken == planned -> DayMark.TAKEN
-		failed == planned -> DayMark.MISSED
+		failed == planned -> if (skipped == planned) DayMark.SKIPPED else DayMark.MISSED
 		failed == 0 -> DayMark.PENDING
 		else -> DayMark.PARTIAL
 	}

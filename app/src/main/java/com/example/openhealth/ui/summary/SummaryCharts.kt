@@ -161,7 +161,7 @@ private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<Loca
 			val (fraction, color) = when (mark) {
 				DayMark.TAKEN -> 1f to colors.primary
 				DayMark.PARTIAL -> ((count?.done ?: 1).toFloat() / (count?.planned ?: 2).coerceAtLeast(1)).coerceIn(0.2f, 0.9f) to colors.tertiary
-				DayMark.MISSED -> 0.22f to colors.outline
+				DayMark.MISSED, DayMark.SKIPPED -> 0.22f to colors.outline
 				DayMark.PENDING -> 0.1f to colors.outline
 				DayMark.NONE -> 0f to Color.Transparent
 			}
@@ -196,6 +196,9 @@ private fun DayCell(mark: DayMark, size: Dp, count: DayCount? = null) {
 			}
 			DayMark.MISSED -> Box(Modifier.size(size).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
 				MarkWithCount(null, colors.onSurfaceVariant, count, size, iconSize)
+			}
+			DayMark.SKIPPED -> Box(Modifier.size(size).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+				MarkWithCount(Icons.Default.Close, colors.onSurfaceVariant, count, size, iconSize)
 			}
 			DayMark.PARTIAL -> Canvas(Modifier.size(size)) {
 				drawCircle(colors.errorContainer)
