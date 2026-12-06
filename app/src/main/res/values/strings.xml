@@ -338,6 +338,7 @@
 	<string name="dose_deleted">Отметка удалена</string>
 	<string name="dose_new">Отметить приём</string>
 	<string name="dose_edit">Отметка приёма</string>
+	<string name="dose_medication_change">Нажмите, чтобы сменить препарат</string>
 	<string name="dose_medication">Препарат</string>
 	<string name="dose_amount">Доза</string>
 	<string name="medication_deleted">Препарат удалён</string>

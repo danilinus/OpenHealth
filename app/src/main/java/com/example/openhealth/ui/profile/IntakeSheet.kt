@@ -129,8 +129,8 @@ private val PendingStatuses = setOf(DoseStatus.PLANNED, DoseStatus.SNOOZED)
 /** Единицы, у которых шаг дозы дробный: жидкости и массы. */
 internal val FractionalUnits = setOf(DoseUnit.ML, DoseUnit.MG, DoseUnit.G, DoseUnit.MCG, DoseUnit.ML_SOLUTION)
 
-private val ButtonHeight = 56.dp
-private val TakeHeight = 64.dp
+internal val ButtonHeight = 56.dp
+internal val TakeHeight = 64.dp
 
 /** Стрелка составной кнопки: значок 28 dp и отступы слева 2 dp, справа 6 dp; ширина по содержимому. */
 private val ArrowIconSize = 28.dp
@@ -632,7 +632,7 @@ private fun ActionLabel(text: String) {
 }
 
 @Composable
-private fun TimeText(text: String, error: Boolean) {
+internal fun TimeText(text: String, error: Boolean) {
 	Text(
 		text,
 		style = MaterialTheme.typography.displaySmall,
@@ -773,7 +773,7 @@ private fun EntryCard(
 
 /** Плитка окна: подпись сверху, значение крупно; кликабельна, если передан [onClick]. [centered] — подпись и значение по центру. */
 @Composable
-private fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = null, centered: Boolean = false, content: @Composable () -> Unit) {
+internal fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = null, centered: Boolean = false, content: @Composable () -> Unit) {
 	Surface(
 		shape = MaterialTheme.shapes.extraLarge,
 		color = MaterialTheme.colorScheme.surfaceContainerHigh,
