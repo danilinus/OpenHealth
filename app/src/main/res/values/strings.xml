@@ -791,6 +791,8 @@
 	<string name="notify_group_title">Пора принять: %1$d</string>
 	<string name="notify_action_taken_all">Принять все</string>
 	<string name="notify_action_skipped_all">Пропустить все</string>
+	<string name="dose_snooze_tomorrow">На завтра</string>
+	<string name="dose_snooze_tomorrow_hint">Сегодняшнее измерение закроется, следующее — по графику</string>
 	<string name="dose_group_title">Приём лекарств</string>
 	<string name="intake_group_title">Приём и измерения</string>
 	<string name="measurement_group_title">Измерения</string>

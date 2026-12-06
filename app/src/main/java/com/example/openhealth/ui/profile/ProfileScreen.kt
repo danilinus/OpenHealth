@@ -636,6 +636,8 @@ private fun ProfileScreenContent(
 						slots.forEach { slot -> scope.launch { context.app.reminders.snoozeRecordUntil(recordAlarm(profileId, slot), atMillis) } }
 						sheet = null
 					},
+					// «На завтра»: сегодняшнее плановое измерение закрывается без записи и без напоминаний, дальше — по графику
+					onPostponeToTomorrow = { slots -> vm.skipMeasurements(slots); sheet = null },
 					initialAt = open.at,
 					// Вид выбирается только у новой записи вне графика; у планового измерения и правки он задан
 					typeChoices = if (open.entry == null && open.slot == null) activeTypes else null,

@@ -207,6 +207,8 @@ fun IntakeSheet(
 	onSkip: (doses: List<PlannedDose>, slots: List<MeasurementSlot>, note: String?) -> Unit,
 	onSnooze: (doses: List<PlannedDose>, slots: List<MeasurementSlot>, minutes: Int) -> Unit,
 	onSnoozeAt: (doses: List<PlannedDose>, slots: List<MeasurementSlot>, atMillis: Long) -> Unit,
+	/** «На завтра» для плановых измерений: сегодняшнее закрывается без записи, следующее придёт по графику. `null` — пункта нет. */
+	onPostponeToTomorrow: ((slots: List<MeasurementSlot>) -> Unit)? = null,
 	onReset: (() -> Unit)? = null,
 	initialAt: LocalDateTime? = null,
 	typeChoices: List<RecordType>? = null,
@@ -560,6 +562,7 @@ fun IntakeSheet(
 		onDismiss = { snoozeMenu = false },
 		onPick = { snoozeMenu = false; onSnooze(chosenDoses, chosenSlots, it) },
 		onCustom = { snoozeMenu = false; customTime = true },
+		onTomorrow = onPostponeToTomorrow?.takeIf { chosenDoses.isEmpty() && chosenSlots.isNotEmpty() }?.let { postpone -> { snoozeMenu = false; postpone(chosenSlots) } },
 	)
 	if (editingTime) {
 		TimeDialog(
@@ -912,7 +915,7 @@ internal fun MedicationPickerDialog(medications: List<Medication>, onPick: (Stri
 
 /** Всплывающее окно «Отложить». Срок по умолчанию из настроек выделен цветом и подписан. */
 @Composable
-private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit, onCustom: () -> Unit) {
+private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit, onCustom: () -> Unit, onTomorrow: (() -> Unit)? = null) {
 	if (!expanded) return
 	val colors = MaterialTheme.colorScheme
 	// Диалог вместо выпадающего меню: окно затемняет экран позади, а варианты остаются в фокусе
@@ -935,6 +938,9 @@ private fun SnoozeMenu(expanded: Boolean, defaultMinutes: Int, onDismiss: () -> 
 					)
 				}
 				ChoiceRow(icon = ActionIcons.schedule, text = stringResource(R.string.dose_snooze_custom), supporting = null, highlighted = false, onClick = onCustom)
+				if (onTomorrow != null) {
+					ChoiceRow(icon = ActionIcons.calendar, text = stringResource(R.string.dose_snooze_tomorrow), supporting = stringResource(R.string.dose_snooze_tomorrow_hint), highlighted = false, onClick = onTomorrow)
+				}
 			}
 		}
 	}
