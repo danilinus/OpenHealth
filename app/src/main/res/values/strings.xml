@@ -446,6 +446,7 @@
 	<string name="schedule_finished">График завершён и перенесён в архив</string>
 	<string name="schedule_resume">Вернуть в работу</string>
 	<string name="schedules_archive">Архив графиков (%1$d)</string>
+	<string name="schedules_archive_hide">Скрыть архив графиков</string>
 	<string name="schedule_archived_period">Начат %1$s · завершён %2$s</string>
 	<string-array name="weekdays_short">
 		<item>Пн</item>

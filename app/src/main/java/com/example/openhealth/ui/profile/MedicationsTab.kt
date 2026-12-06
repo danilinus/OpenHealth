@@ -192,6 +192,7 @@ private fun MedicationCard(
 	var menu by remember { mutableStateOf(false) }
 	var archiveOpen by remember { mutableStateOf(false) }
 	val (archived, active) = remember(schedules) { schedules.partition { it.finished } }
+	val archiveLabel = if (archiveOpen) stringResource(R.string.schedules_archive_hide) else stringResource(R.string.schedules_archive, archived.size)
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
 	val resume = if (stock != null) StockCalculator.daysUntilResume(schedules, medication.stockUnit, java.time.LocalDateTime.now()) else null
@@ -229,6 +230,13 @@ private fun MedicationCard(
 						listOf(
 							MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit),
 							MenuAction(stringResource(R.string.schedule_add), ActionIcons.schedule, onClick = onAddSchedule),
+						) + listOfNotNull(
+							// Архив завершённых графиков спрятан в меню карточки: раскрывается и сворачивается отсюда
+							if (archived.isEmpty()) null else MenuAction(
+								archiveLabel,
+								ActionIcons.archive,
+								onClick = { archiveOpen = !archiveOpen },
+							),
 						),
 						listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
 					),
@@ -287,36 +295,25 @@ private fun MedicationCard(
 				Spacer(Modifier.width(8.dp))
 				Text(stringResource(if (active.isEmpty()) R.string.schedule_add_first else R.string.schedule_add))
 			}
-			// Завершённые графики — свёрнутым архивом внизу карточки: когда начаты и когда завершены
-			if (archived.isNotEmpty()) {
+			// Завершённые графики: когда начаты и когда завершены. Показываются, когда архив раскрыт пунктом меню карточки
+			if (archived.isNotEmpty() && archiveOpen) {
 				HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
 				Row(
-					Modifier
-						.fillMaxWidth()
-						.clickable { archiveOpen = !archiveOpen }
-						.padding(horizontal = 16.dp, vertical = 12.dp),
+					Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
 					verticalAlignment = Alignment.CenterVertically,
 					horizontalArrangement = Arrangement.spacedBy(12.dp),
 				) {
 					Icon(ActionIcons.archive, contentDescription = null, tint = colors.onSurfaceVariant)
-					Text(
-						stringResource(R.string.schedules_archive, archived.size),
-						style = MaterialTheme.typography.titleSmall,
-						color = colors.onSurfaceVariant,
-						modifier = Modifier.weight(1f),
+					Text(stringResource(R.string.schedules_archive, archived.size), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+				}
+				archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
+					ArchivedScheduleLine(
+						schedule,
+						onResume = { onResumeSchedule(schedule) },
+						onDelete = if ((takenCounts[schedule.id] ?: 0) == 0) ({ onDeleteSchedule(schedule) }) else null,
 					)
-					Icon(if (archiveOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = colors.onSurfaceVariant)
 				}
-				if (archiveOpen) {
-					archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
-						ArchivedScheduleLine(
-							schedule,
-							onResume = { onResumeSchedule(schedule) },
-							onDelete = if ((takenCounts[schedule.id] ?: 0) == 0) ({ onDeleteSchedule(schedule) }) else null,
-						)
-					}
-					Spacer(Modifier.size(6.dp))
-				}
+				Spacer(Modifier.size(6.dp))
 			}
 		}
 	}
