@@ -120,7 +120,7 @@ class ProfileViewModel(
 
 	/** Ручные отметки «выпил» за выбранный день и приёмы по удалённым графикам. */
 	val manualDoses: StateFlow<List<DoseEvent>?> = combine(dayEvents, schedules) { events, scheds ->
-		if (events == null || scheds == null) null else DoseActions.unscheduledTaken(events, scheds.map { it.id }.toSet())
+		if (events == null || scheds == null) null else DoseActions.unscheduledTaken(events, scheds, zone)
 	}.stateIn(viewModelScope, started, null)
 
 	/** Записи (вес, давление…) за выбранный день, новые сверху. */

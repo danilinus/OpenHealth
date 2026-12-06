@@ -65,11 +65,22 @@ object DoseActions {
 	}
 
 	/**
-	 * Принятые приёмы вне действующих графиков: ручные «выпил» и приёмы по удалённым графикам ([scheduleIds] — id живых графиков).
-	 * Удаление графика не стирает его отметки: принятое остаётся в истории как приём без графика.
+	 * Принятые приёмы, которых нет в плане [schedules]: ручные «выпил», приёмы по удалённым графикам и приёмы, чей плановый
+	 * момент график больше не даёт (его время, период или даты изменили уже после приёма). Принятое не пропадает ни при
+	 * удалении, ни при правке графика: оно остаётся в истории как приём без графика. [schedules] — живые графики
+	 * (в том числе завершённые).
 	 */
-	fun unscheduledTaken(events: List<DoseEvent>, scheduleIds: Set<String>): List<DoseEvent> =
-		events.filter { it.status == DoseStatus.TAKEN && !it.deleted && (it.scheduleId == null || it.scheduleId !in scheduleIds) }
+	fun unscheduledTaken(events: List<DoseEvent>, schedules: Collection<Schedule>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): List<DoseEvent> {
+		val byId = schedules.associateBy { it.id }
+		val timesCache = HashMap<Pair<String, java.time.LocalDate>, Set<java.time.LocalTime>>()
+		return events.filter { event ->
+			if (event.status != DoseStatus.TAKEN || event.deleted) return@filter false
+			val schedule = event.scheduleId?.let { byId[it] } ?: return@filter true
+			val planned = event.plannedAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() } ?: return@filter true
+			val times = timesCache.getOrPut(schedule.id to planned.toLocalDate()) { ScheduleCalculator.timesOn(schedule, planned.toLocalDate()).toSet() }
+			planned.toLocalTime() !in times
+		}
+	}
 
 	private fun base(existing: DoseEvent?, key: DoseKey, newId: String, nowMillis: Long): DoseEvent =
 		existing?.copy(updatedAt = nowMillis) ?: DoseEvent(

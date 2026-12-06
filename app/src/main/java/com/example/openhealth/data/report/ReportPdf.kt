@@ -35,8 +35,7 @@ class ReportPdf(private val context: Context) {
 		val threshold = repository.observeNightThreshold().first()
 		val doses = repository.plannedDoses(from, to)
 		val events = repository.observeDoseEvents(fromMs, toMs).first()
-		val scheduleIds = repository.observeSchedules().first().map { it.id }.toSet()
-		val manual = DoseActions.unscheduledTaken(events, scheduleIds)
+		val manual = DoseActions.unscheduledTaken(events, repository.observeSchedules().first(), zone)
 			.groupBy({ it.medicationId }, { Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDateTime() })
 		val now = LocalDateTime.now()
 		val medications = repository.observeMedications().first().mapNotNull { med ->

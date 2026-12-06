@@ -159,7 +159,7 @@ private fun monthFlow(repository: HealthRepository, target: CalendarTarget, mont
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeSchedules(),
 			repository.observeNightThreshold(),
-		) { events, schedules, threshold -> DoseActions.unscheduledTaken(events, schedules.map { it.id }.toSet()) to threshold }.mapLatest { (unscheduled, threshold) ->
+		) { events, schedules, threshold -> DoseActions.unscheduledTaken(events, schedules) to threshold }.mapLatest { (unscheduled, threshold) ->
 			val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
 			val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
 				?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)

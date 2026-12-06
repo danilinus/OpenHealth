@@ -114,6 +114,10 @@ class DoseActionsTest {
 		)
 	}
 
+	private fun dailyAt(id: String, vararg hours: Int) = Schedule(
+		id = id, medicationId = "m1", dosage = BigDecimal.ONE, times = hours.map { LocalTime.of(it, 0) }, periodType = PeriodType.DAILY, startDate = day.minusDays(5),
+	)
+
 	@Test
 	fun takenDosesOfDeletedScheduleStayAsUnscheduled() {
 		val events = listOf(
@@ -124,6 +128,16 @@ class DoseActionsTest {
 			DoseEvent(id = "removed", medicationId = "m1", takenAt = planned, deleted = true),
 		)
 
-		assertEquals(listOf("gone", "manual"), DoseActions.unscheduledTaken(events, setOf("s1")).map { it.id })
+		assertEquals(listOf("gone", "manual"), DoseActions.unscheduledTaken(events, listOf(dailyAt("s1", 18)), ZoneOffset.UTC).map { it.id })
+	}
+
+	@Test
+	fun takenDoseStaysWhenScheduleTimeIsEditedAfterIt() {
+		val events = listOf(DoseEvent(id = "was18", medicationId = "m1", scheduleId = "s1", plannedAt = planned, takenAt = planned))
+
+		// Время приёма поменяли с 18:00 на 20:00 — принятое в 18:00 не должно пропасть
+		assertEquals(listOf("was18"), DoseActions.unscheduledTaken(events, listOf(dailyAt("s1", 20)), ZoneOffset.UTC).map { it.id })
+		// Время не менялось — это обычный плановый приём, отдельно показывать не нужно
+		assertEquals(emptyList(), DoseActions.unscheduledTaken(events, listOf(dailyAt("s1", 18)), ZoneOffset.UTC).map { it.id })
 	}
 }

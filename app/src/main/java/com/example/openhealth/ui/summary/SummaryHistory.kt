@@ -90,7 +90,7 @@ fun SummaryHistory(repository: HealthRepository, padding: PaddingValues, state: 
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
 			repository.observeSchedules(),
-		) { meds, types, events, records, schedules -> HistorySource(meds, types, DoseActions.unscheduledTaken(events, schedules.map { it.id }.toSet()), records) }
+		) { meds, types, events, records, schedules -> HistorySource(meds, types, DoseActions.unscheduledTaken(events, schedules), records) }
 			.mapLatest { source ->
 				val byMed = source.medications.associateBy { it.id }
 				val byType = source.types.associateBy { it.id }

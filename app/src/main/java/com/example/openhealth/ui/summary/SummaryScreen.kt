@@ -200,8 +200,8 @@ private fun SummaryOverview(
 			repository.observeSchedules(),
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
-		) { schedules, events, records -> Triple(schedules.map { it.id }.toSet(), events, records) }
-		base.combine(changes) { b, (scheduleIds, events, records) -> Triple(b, DoseActions.unscheduledTaken(events, scheduleIds), records) }
+		) { schedules, events, records -> Triple(schedules, events, records) }
+		base.combine(changes) { b, (schedules, events, records) -> Triple(b, DoseActions.unscheduledTaken(events, schedules), records) }
 			.mapLatest { (b, unscheduled, records) ->
 				val now = LocalDateTime.now()
 				val end = LocalDate.now()
