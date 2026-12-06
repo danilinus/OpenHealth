@@ -16,6 +16,7 @@ import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordField
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.SchedulePause
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.TimingNote
@@ -85,6 +86,8 @@ object SyncCodec {
 		val finishedAt: String? = null,
 		/** Момент начала графика, созданного взамен завершённого, локальное время ISO; `null` — с даты начала. */
 		val startFrom: String? = null,
+		/** Паузы графика ([SchedulePause.toText]); пусто — пауз не было. */
+		val pauses: List<String> = emptyList(),
 	)
 
 	@Serializable
@@ -204,7 +207,7 @@ object SyncCodec {
 		s.id, s.medicationId, s.dosage.toPlainString(), s.dosageUnit.name, s.times.map { it.toString() }, s.periodType.name, s.periodN,
 		s.weekdayMask, s.takeDays, s.pauseDays, s.startDate.toEpochDay(), s.endDate?.toEpochDay(), s.remindersEnabled, s.timingNote.name, s.note,
 		s.rotation.map { day -> day.map { it.toString() } }, s.createdAt, s.updatedAt, s.takeAmount?.toPlainString(),
-		s.finishedAt?.toString(), s.startFrom?.toString(),
+		s.finishedAt?.toString(), s.startFrom?.toString(), s.pauses.map { it.toText() },
 	)
 
 	private fun doseEventDoc(e: DoseEvent, zone: ZoneId) = DoseEventDoc(
@@ -260,6 +263,7 @@ object SyncCodec {
 			endDate = d.endDate?.let(LocalDate::ofEpochDay), remindersEnabled = d.remindersEnabled, timingNote = enumOr(d.timingNote, TimingNote.BY_TIME),
 			note = d.note, rotation = d.rotation.map { day -> day.map(LocalTime::parse) }, takeAmount = d.takeAmount?.let(::BigDecimal),
 			finishedAt = d.finishedAt?.let(LocalDateTime::parse), startFrom = d.startFrom?.let(LocalDateTime::parse),
+			pauses = d.pauses.mapNotNull(SchedulePause::parse),
 			createdAt = d.createdAt, updatedAt = d.updatedAt,
 		)
 	}

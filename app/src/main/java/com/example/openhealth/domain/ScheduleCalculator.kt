@@ -69,7 +69,7 @@ object ScheduleCalculator {
 
 	private const val COURSE_HORIZON_DAYS = 730L
 
-	/** Времена приёма в [date] по возрастанию; пусто, если в этот день приёмов нет. Только в пределах [Schedule.startFrom]..[Schedule.finishedAt]. */
+	/** Времена приёма в [date] по возрастанию; пусто, если в этот день приёмов нет. Только в пределах [Schedule.startFrom]..[Schedule.finishedAt] и вне [Schedule.pauses]. */
 	fun timesOn(schedule: Schedule, date: LocalDate): List<LocalTime> {
 		if (!occursOn(schedule, date)) return emptyList()
 		val times = if (schedule.periodType == PeriodType.ROTATION) {
@@ -81,7 +81,8 @@ object ScheduleCalculator {
 		val startFrom = schedule.startFrom
 		return times.distinct().sorted().filter { time ->
 			val moment = date.atTime(time)
-			(finishedAt == null || moment.isBefore(finishedAt)) && (startFrom == null || !moment.isBefore(startFrom))
+			(finishedAt == null || moment.isBefore(finishedAt)) && (startFrom == null || !moment.isBefore(startFrom)) &&
+				schedule.pauses.none { moment in it }
 		}
 	}
 

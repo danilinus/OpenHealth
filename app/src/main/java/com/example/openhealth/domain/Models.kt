@@ -124,12 +124,26 @@ data class Schedule(
 	 * Период (чередование, цикл) по-прежнему считается от [startDate].
 	 */
 	val startFrom: LocalDateTime? = null,
+	/**
+	 * Периоды, когда график был в архиве и вернулся в работу: приёмов в них нет и не должно быть ([from] включительно,
+	 * [SchedulePause.until] нет). В сводке эти дни пусты, как дни вне графика, а не «?».
+	 */
+	val pauses: List<SchedulePause> = emptyList(),
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
 ) {
 	/** График завершён и лежит в архиве. */
 	val finished: Boolean get() = finishedAt != null
+
+	/**
+	 * График, возвращённый из архива в момент [at]: завершение снято, а время в архиве записано паузой — приёмов в нём нет.
+	 * Возврат в ту же минуту (отмена «Завершить») паузы не оставляет.
+	 */
+	fun resumedAt(at: LocalDateTime): Schedule {
+		val from = finishedAt
+		return copy(finishedAt = null, pauses = if (from != null && at.isAfter(from)) pauses + SchedulePause(from, at) else pauses)
+	}
 
 	/** День, с которого график реально действует: [startFrom], если он позже [startDate]. */
 	val effectiveStart: LocalDate get() = startFrom?.toLocalDate()?.takeIf { it.isAfter(startDate) } ?: startDate
@@ -157,6 +171,25 @@ data class Schedule(
 			}
 			PeriodType.ROTATION -> require(rotation.any { it.isNotEmpty() }) { "Для ROTATION нужен хотя бы один день с приёмом" }
 		}
+	}
+}
+
+/** Период, когда график не действовал: с [from] (включительно) до [until] (не включая), локальное время. */
+data class SchedulePause(val from: LocalDateTime, val until: LocalDateTime) {
+	/** Попадает ли плановый [moment] в паузу. */
+	operator fun contains(moment: LocalDateTime): Boolean = !moment.isBefore(from) && moment.isBefore(until)
+
+	/** Строка вида `2026-03-01T10:00/2026-03-05T09:30` для хранения и синхронизации. */
+	fun toText(): String = "$from/$until"
+
+	companion object {
+		fun parse(text: String): SchedulePause? = text.split('/').takeIf { it.size == 2 }
+			?.let { (a, b) -> runCatching { SchedulePause(LocalDateTime.parse(a), LocalDateTime.parse(b)) }.getOrNull() }
+
+		/** Список паузами из строки, где они записаны через запятую; нечитаемые части пропускаются. */
+		fun parseAll(text: String): List<SchedulePause> = text.split(',').mapNotNull { if (it.isBlank()) null else parse(it.trim()) }
+
+		fun joinAll(pauses: List<SchedulePause>): String = pauses.joinToString(",") { it.toText() }
 	}
 }
 

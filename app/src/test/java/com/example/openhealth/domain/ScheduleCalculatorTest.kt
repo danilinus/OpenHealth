@@ -156,4 +156,34 @@ class ScheduleCalculatorTest {
 		assertFalse(a.sameSettings(a.copy(times = listOf(evening))))
 		assertFalse(a.sameSettings(a.copy(dosage = BigDecimal("2"))))
 	}
+
+	@Test
+	fun daysSpentInArchiveGiveNoDosesAfterScheduleIsResumed() {
+		val finishedAt = friday.plusDays(1).atTime(12, 0)
+		val resumedAt = friday.plusDays(4).atTime(9, 30)
+		val resumed = schedule(times = listOf(morning, evening)).copy(finishedAt = finishedAt).resumedAt(resumedAt)
+
+		assertEquals(null, resumed.finishedAt)
+		assertEquals(listOf(SchedulePause(finishedAt, resumedAt)), resumed.pauses)
+		assertEquals(
+			listOf(
+				friday.atTime(morning), friday.atTime(evening), friday.plusDays(1).atTime(morning),
+				friday.plusDays(4).atTime(evening), friday.plusDays(5).atTime(morning),
+			),
+			ScheduleCalculator.plannedMoments(resumed, friday, friday.plusDays(5)).take(5),
+		)
+	}
+
+	@Test
+	fun resumingInTheSameMinuteLeavesNoPause() {
+		val finishedAt = friday.atTime(12, 0)
+		assertEquals(emptyList(), schedule().copy(finishedAt = finishedAt).resumedAt(finishedAt).pauses)
+	}
+
+	@Test
+	fun pausesTextRoundTrips() {
+		val pauses = listOf(SchedulePause(friday.atTime(8, 0), friday.plusDays(2).atTime(9, 30)), SchedulePause(friday.plusDays(9).atTime(0, 0), friday.plusDays(10).atTime(7, 15)))
+		assertEquals(pauses, SchedulePause.parseAll(SchedulePause.joinAll(pauses)))
+		assertEquals(emptyList(), SchedulePause.parseAll(""))
+	}
 }

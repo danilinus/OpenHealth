@@ -118,6 +118,9 @@ fun ScheduleSheet(
 		remindersEnabled = pattern.reminders,
 		timingNote = timing,
 		note = note.trim(),
+		// Скрытые поля существующего графика форма не показывает, но сохранять должна
+		startFrom = existing?.startFrom,
+		pauses = existing?.pauses.orEmpty(),
 		createdAt = existing?.createdAt ?: 0,
 	)
 

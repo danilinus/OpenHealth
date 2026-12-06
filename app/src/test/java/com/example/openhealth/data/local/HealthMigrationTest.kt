@@ -71,8 +71,8 @@ class HealthMigrationTest {
 	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
 	 */
 	@Test
-	fun openingVersion1RunsWholeChainToVersion11() {
-		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+	fun openingVersion1RunsWholeChainToVersion12() {
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,11 +82,11 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(11, version)
+		assertEquals(12, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 11)
+			SchemaTestUtil.createSchema(expected, schemaName, 12)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
@@ -258,6 +258,27 @@ class HealthMigrationTest {
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
 			SchemaTestUtil.createSchema(expected, schemaName, 11)
+			assertEquals(SchemaTestUtil.columns(expected, "schedules"), SchemaTestUtil.columns(conn, "schedules"))
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
+	fun migrate11to12AddsEmptyPauses() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 11)
+		conn.execSQL(
+			"INSERT INTO schedules (id, medicationId, dosage, dosageUnit, times, periodType, periodN, weekdayMask, takeDays, pauseDays, startDate, endDate, remindersEnabled, note, createdAt, updatedAt, deleted, timingNote, rotation, takeAmount, finishedAt, startFrom) " +
+				"VALUES ('s1', 'm1', '1', 'TABLET', '[\"08:00\"]', 'DAILY', NULL, NULL, NULL, NULL, 19000, NULL, 1, '', 1, 1, 0, 'BY_TIME', '[]', NULL, NULL, NULL)",
+		)
+
+		HealthDatabase.MIGRATION_11_12.migrate(conn)
+
+		assertEquals(listOf(listOf("s1", "")), conn.rows("SELECT id, pauses FROM schedules"))
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 12)
 			assertEquals(SchemaTestUtil.columns(expected, "schedules"), SchemaTestUtil.columns(conn, "schedules"))
 		} finally {
 			expected.close()

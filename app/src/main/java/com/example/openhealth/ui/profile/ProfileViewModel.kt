@@ -314,7 +314,7 @@ class ProfileViewModel(
 		val at = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES)
 		val stamp = now()
 		repo.saveSchedule(old.copy(finishedAt = at, updatedAt = stamp))
-		repo.saveSchedule(edited.copy(id = newId(), startFrom = at, finishedAt = null, createdAt = stamp, updatedAt = stamp))
+		repo.saveSchedule(edited.copy(id = newId(), startFrom = at, finishedAt = null, pauses = emptyList(), createdAt = stamp, updatedAt = stamp))
 		onSchedulesChanged()
 	}
 
@@ -334,9 +334,12 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
-	/** Возвращает завершённый график из архива (и отменяет «Завершить»). */
+	/**
+	 * Возвращает завершённый график из архива (и отменяет «Завершить»). Время, что график пролежал в архиве, запоминается
+	 * паузой: в эти дни приёмов не было и не должно быть. Возврат в ту же минуту (отмена «Завершить») паузы не оставляет.
+	 */
 	fun resumeSchedule(schedule: Schedule) = viewModelScope.launch {
-		repo.saveSchedule(schedule.copy(finishedAt = null, updatedAt = now()))
+		repo.saveSchedule(schedule.resumedAt(LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES)).copy(updatedAt = now()))
 		onSchedulesChanged()
 	}
 

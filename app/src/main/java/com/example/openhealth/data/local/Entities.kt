@@ -17,6 +17,7 @@ import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.SymptomEntry
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.SchedulePause
 import com.example.openhealth.domain.TimingNote
 import java.math.BigDecimal
 import java.time.Instant
@@ -76,6 +77,8 @@ data class ScheduleEntity(
 	val finishedAt: Long? = null,
 	/** Момент, с которого действует график (график взамен завершённого): локальное время как UTC epoch millis, как [finishedAt]. */
 	val startFrom: Long? = null,
+	/** Паузы графика (был в архиве и вернулся): [SchedulePause.joinAll]. */
+	@ColumnInfo(defaultValue = "''") val pauses: String = "",
 )
 
 @Entity(tableName = "dose_events", indices = [Index("medicationId"), Index("takenAt"), Index("deleted")])
@@ -187,6 +190,7 @@ fun ScheduleEntity.toDomain() = Schedule(
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
 	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.let { LocalDateTime.ofEpochSecond(Math.floorDiv(it, 1000L), 0, ZoneOffset.UTC) },
 	startFrom = startFrom?.let { LocalDateTime.ofEpochSecond(Math.floorDiv(it, 1000L), 0, ZoneOffset.UTC) },
+	pauses = SchedulePause.parseAll(pauses),
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
@@ -196,6 +200,7 @@ fun Schedule.toEntity() = ScheduleEntity(
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
 	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.toInstant(ZoneOffset.UTC)?.toEpochMilli(),
 	startFrom = startFrom?.toInstant(ZoneOffset.UTC)?.toEpochMilli(),
+	pauses = SchedulePause.joinAll(pauses),
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
