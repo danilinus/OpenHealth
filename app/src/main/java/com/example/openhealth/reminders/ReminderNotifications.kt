@@ -105,7 +105,7 @@ internal class ReminderNotifications(private val context: Context) {
 
 	/**
 	 * Одно уведомление вместо нескольких: лекарства, которые пора принять, списком. Нажатие открывает окно подтверждения
-	 * сразу всех ([DeepLink.Target.DOSE_GROUP]); кнопки — «Принять все» и «Отложить N мин» для всех.
+	 * сразу всех ([DeepLink.Target.DOSE_GROUP]); кнопки — «Принять все», «Отложить N мин» и «Пропустить все».
 	 */
 	fun showDoseGroup(profileId: String, items: List<Pair<Medication, Schedule>>, snoozeMinutes: Int, alert: Boolean = false, look: ProfileLook? = null) {
 		val style = NotificationCompat.InboxStyle()
@@ -131,6 +131,8 @@ internal class ReminderNotifications(private val context: Context) {
 			.setDeleteIntent(groupIntent(ReminderIntents.ACTION_GROUP_DISMISSED, profileId))
 			.addAction(0, context.getString(R.string.notify_action_taken_all), groupIntent(ReminderIntents.ACTION_GROUP_TAKEN, profileId))
 			.addAction(0, context.resources.getQuantityString(R.plurals.notify_action_snooze, snoozeMinutes, snoozeMinutes), groupIntent(ReminderIntents.ACTION_GROUP_SNOOZE, profileId))
+			// Как у одиночного приёма: «Пропустить» есть и в объединённом уведомлении (для всех его приёмов)
+			.addAction(0, context.getString(R.string.notify_action_skipped_all), groupIntent(ReminderIntents.ACTION_GROUP_SKIPPED, profileId))
 			.build()
 		if (alert) NotificationManagerCompat.from(context).cancel(groupId(profileId))
 		post(groupId(profileId), notification)

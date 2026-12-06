@@ -227,7 +227,7 @@ class Reminders(private val app: App) {
 		}
 	}
 
-	/** «Принять все» из объединённого уведомления: отмечает все ожидающие приёмы профиля. */
+	/** «Принять все» и «Пропустить все» из объединённого уведомления: отмечает все ожидающие приёмы профиля. */
 	suspend fun markGroup(profileId: String, status: DoseStatus) {
 		pendingNotices(profileId).forEach { markDose(it.alarm, status) }
 	}

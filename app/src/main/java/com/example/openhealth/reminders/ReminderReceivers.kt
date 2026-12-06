@@ -20,6 +20,7 @@ internal object ReminderIntents {
 	const val ACTION_HEARTBEAT = "com.example.openhealth.reminders.HEARTBEAT"
 	const val ACTION_DISMISSED = "com.example.openhealth.reminders.DISMISSED"
 	const val ACTION_GROUP_TAKEN = "com.example.openhealth.reminders.GROUP_TAKEN"
+	const val ACTION_GROUP_SKIPPED = "com.example.openhealth.reminders.GROUP_SKIPPED"
 	const val ACTION_GROUP_SNOOZE = "com.example.openhealth.reminders.GROUP_SNOOZE"
 	const val ACTION_GROUP_DISMISSED = "com.example.openhealth.reminders.GROUP_DISMISSED"
 	const val ACTION_RECORD_REPEAT = "com.example.openhealth.reminders.RECORD_REPEAT"
@@ -124,11 +125,12 @@ class RecordAlarmReceiver : BroadcastReceiver() {
 class DoseActionReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		// Объединённое уведомление: действие для всех ожидающих приёмов профиля
-		if (intent.action in setOf(ReminderIntents.ACTION_GROUP_TAKEN, ReminderIntents.ACTION_GROUP_SNOOZE, ReminderIntents.ACTION_GROUP_DISMISSED)) {
+		if (intent.action in setOf(ReminderIntents.ACTION_GROUP_TAKEN, ReminderIntents.ACTION_GROUP_SKIPPED, ReminderIntents.ACTION_GROUP_SNOOZE, ReminderIntents.ACTION_GROUP_DISMISSED)) {
 			val profileId = ReminderIntents.profileFrom(intent) ?: return
 			val reminders = context.app.reminders
 			when (intent.action) {
 				ReminderIntents.ACTION_GROUP_TAKEN -> reminders.runAsync(goAsync()) { reminders.markGroup(profileId, DoseStatus.TAKEN) }
+				ReminderIntents.ACTION_GROUP_SKIPPED -> reminders.runAsync(goAsync()) { reminders.markGroup(profileId, DoseStatus.SKIPPED) }
 				ReminderIntents.ACTION_GROUP_SNOOZE -> reminders.runAsync(goAsync()) { reminders.snoozeGroup(profileId) }
 				else -> reminders.runAsync(goAsync()) { reminders.onGroupDismissed(profileId) }
 			}
