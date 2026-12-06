@@ -263,6 +263,8 @@ private fun ProfileScreenContent(
 	var sectionName by rememberSaveable { mutableStateOf(ProfileSection.TODAY.name) }
 	val current = visible.firstOrNull { it.name == sectionName } ?: visible.first()
 	var sheet by remember { mutableStateOf<Sheet?>(null) }
+	// Правка графика, по которому уже принимали: прежний и изменённый график ждут выбора («завершить и создать новый» или «изменить этот»)
+	var scheduleChange by remember { mutableStateOf<Pair<Schedule, Schedule>?>(null) }
 	// Календарь препарата или измерения живёт отдельно от остальных листов: ввод записи открывается поверх него, и после
 	// сохранения календарь остаётся на месте (на том же месяце), а не закрывается
 	var calendar by remember { mutableStateOf<CalendarTarget?>(null) }
@@ -329,6 +331,7 @@ private fun ProfileScreenContent(
 	val editLabel = stringResource(R.string.profile_edit_title)
 	val scheduleDeleted = stringResource(R.string.schedule_deleted)
 	val scheduleFinished = stringResource(R.string.schedule_finished)
+	val scheduleReplaced = stringResource(R.string.schedule_replaced)
 	val recordDeleted = stringResource(R.string.record_deleted)
 	val doseDeleted = stringResource(R.string.dose_deleted)
 
@@ -580,6 +583,18 @@ private fun ProfileScreenContent(
 		)
 	}
 
+	scheduleChange?.let { (old, edited) ->
+		ScheduleChangeDialog(
+			onReplace = {
+				vm.replaceSchedule(old, edited)
+				scheduleChange = null
+				sheet = null
+				scope.launch { snackbar.showSnackbar(scheduleReplaced, withDismissAction = true) }
+			},
+			onEdit = { vm.saveSchedule(edited); scheduleChange = null; sheet = null },
+			onDismiss = { scheduleChange = null },
+		)
+	}
 	calendar?.let { target ->
 		ItemCalendarSheet(
 			repository = repository,
@@ -608,7 +623,15 @@ private fun ProfileScreenContent(
 			presetMedicationId = open.medicationId,
 			medications = medications,
 			onDismiss = { sheet = null },
-			onSave = { vm.saveSchedule(it); sheet = null },
+			onSave = { edited ->
+				val old = open.schedule
+				if (old != null && !old.finished && (takenCounts[old.id] ?: 0) > 0 && !old.sameSettings(edited)) {
+					scheduleChange = old to edited
+				} else {
+					vm.saveSchedule(edited)
+					sheet = null
+				}
+			},
 		)
 		is Sheet.RecordEdit -> {
 			// Правка уже сохранённой записи: виды и выключенные, иначе — только активные

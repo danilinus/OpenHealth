@@ -83,6 +83,8 @@ object SyncCodec {
 		val rotation: List<List<String>>, val createdAt: Long, val updatedAt: Long, val takeAmount: String? = null,
 		/** Момент завершения графика, локальное время ISO; `null` — действует. */
 		val finishedAt: String? = null,
+		/** Момент начала графика, созданного взамен завершённого, локальное время ISO; `null` — с даты начала. */
+		val startFrom: String? = null,
 	)
 
 	@Serializable
@@ -202,7 +204,7 @@ object SyncCodec {
 		s.id, s.medicationId, s.dosage.toPlainString(), s.dosageUnit.name, s.times.map { it.toString() }, s.periodType.name, s.periodN,
 		s.weekdayMask, s.takeDays, s.pauseDays, s.startDate.toEpochDay(), s.endDate?.toEpochDay(), s.remindersEnabled, s.timingNote.name, s.note,
 		s.rotation.map { day -> day.map { it.toString() } }, s.createdAt, s.updatedAt, s.takeAmount?.toPlainString(),
-		s.finishedAt?.toString(),
+		s.finishedAt?.toString(), s.startFrom?.toString(),
 	)
 
 	private fun doseEventDoc(e: DoseEvent, zone: ZoneId) = DoseEventDoc(
@@ -257,7 +259,7 @@ object SyncCodec {
 			weekdayMask = d.weekdayMask, takeDays = d.takeDays, pauseDays = d.pauseDays, startDate = LocalDate.ofEpochDay(d.startDate),
 			endDate = d.endDate?.let(LocalDate::ofEpochDay), remindersEnabled = d.remindersEnabled, timingNote = enumOr(d.timingNote, TimingNote.BY_TIME),
 			note = d.note, rotation = d.rotation.map { day -> day.map(LocalTime::parse) }, takeAmount = d.takeAmount?.let(::BigDecimal),
-			finishedAt = d.finishedAt?.let(LocalDateTime::parse),
+			finishedAt = d.finishedAt?.let(LocalDateTime::parse), startFrom = d.startFrom?.let(LocalDateTime::parse),
 			createdAt = d.createdAt, updatedAt = d.updatedAt,
 		)
 	}

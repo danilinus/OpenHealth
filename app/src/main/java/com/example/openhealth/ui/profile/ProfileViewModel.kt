@@ -306,6 +306,18 @@ class ProfileViewModel(
 		onSchedulesChanged()
 	}
 
+	/**
+	 * Правка графика, по которому уже принимали: прежний график завершается (уходит в архив, его приёмы остаются), а правки
+	 * становятся новым графиком, который действует с этой же минуты.
+	 */
+	fun replaceSchedule(old: Schedule, edited: Schedule) = viewModelScope.launch {
+		val at = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES)
+		val stamp = now()
+		repo.saveSchedule(old.copy(finishedAt = at, updatedAt = stamp))
+		repo.saveSchedule(edited.copy(id = newId(), startFrom = at, finishedAt = null, createdAt = stamp, updatedAt = stamp))
+		onSchedulesChanged()
+	}
+
 	fun deleteSchedule(schedule: Schedule) = viewModelScope.launch {
 		repo.deleteSchedule(schedule.id)
 		onSchedulesChanged()

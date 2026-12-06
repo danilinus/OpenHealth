@@ -130,4 +130,30 @@ class ScheduleCalculatorTest {
 		)
 		assertEquals(null, NextReminder.after(finished, friday.plusDays(1).atTime(9, 0)))
 	}
+
+	@Test
+	fun scheduleCreatedInPlaceOfFinishedOneStartsFromThatMoment() {
+		val cut = friday.plusDays(1).atTime(12, 0)
+		val old = schedule(times = listOf(morning, evening)).copy(finishedAt = cut)
+		val next = schedule(times = listOf(LocalTime.of(9, 0), LocalTime.of(21, 0))).copy(startFrom = cut)
+
+		// Приёмы раньше момента смены остались за прежним графиком, нового графика в них нет
+		assertEquals(
+			listOf(friday.plusDays(1).atTime(21, 0), friday.plusDays(2).atTime(9, 0)),
+			ScheduleCalculator.plannedMoments(next, friday, friday.plusDays(2)).take(2),
+		)
+		assertFalse(ScheduleCalculator.occursOn(next, friday))
+		// Момент смены принадлежит ровно одному из двух графиков
+		val both = (ScheduleCalculator.plannedMoments(old, friday, friday.plusDays(1)) + ScheduleCalculator.plannedMoments(next, friday, friday.plusDays(1)))
+		assertEquals(both.distinct().size, both.size)
+		assertEquals(friday.plusDays(1), next.effectiveStart)
+	}
+
+	@Test
+	fun sameSettingsIgnoresScaleOfAmountsAndServiceFields() {
+		val a = schedule()
+		assertTrue(a.sameSettings(a.copy(dosage = BigDecimal("1.0"), updatedAt = 5, finishedAt = null)))
+		assertFalse(a.sameSettings(a.copy(times = listOf(evening))))
+		assertFalse(a.sameSettings(a.copy(dosage = BigDecimal("2"))))
+	}
 }

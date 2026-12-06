@@ -118,12 +118,32 @@ data class Schedule(
 	 * момента нет, а прошлые приёмы и отметки остаются в истории.
 	 */
 	val finishedAt: LocalDateTime? = null,
+	/**
+	 * Момент, с которого график действует (локальное время); `null` — с [startDate]. У графика, созданного взамен завершённого
+	 * ([finishedAt] прежнего), это момент завершения: приёмов раньше него нет, они остались за прежним графиком.
+	 * Период (чередование, цикл) по-прежнему считается от [startDate].
+	 */
+	val startFrom: LocalDateTime? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
 ) {
 	/** График завершён и лежит в архиве. */
 	val finished: Boolean get() = finishedAt != null
+
+	/** День, с которого график реально действует: [startFrom], если он позже [startDate]. */
+	val effectiveStart: LocalDate get() = startFrom?.toLocalDate()?.takeIf { it.isAfter(startDate) } ?: startDate
+
+	/**
+	 * Совпадают ли настройки двух графиков (препарат, доза, время, период, даты, напоминания, заметки). Количества
+	 * сравниваются по значению (`1.0` и `1` — одно и то же); служебные поля (метки времени, архив, курс) не учитываются.
+	 */
+	fun sameSettings(other: Schedule): Boolean =
+		medicationId == other.medicationId && dosage.compareTo(other.dosage) == 0 && dosageUnit == other.dosageUnit &&
+			times == other.times && periodType == other.periodType && periodN == other.periodN && weekdayMask == other.weekdayMask &&
+			takeDays == other.takeDays && pauseDays == other.pauseDays && startDate == other.startDate && endDate == other.endDate &&
+			remindersEnabled == other.remindersEnabled && timingNote == other.timingNote && note == other.note && rotation == other.rotation &&
+			(takeAmount == null && other.takeAmount == null || takeAmount != null && other.takeAmount != null && takeAmount.compareTo(other.takeAmount) == 0)
 
 	init {
 		require(takeAmount == null || takeAmount.signum() > 0) { "Количество приёмов курса должно быть больше нуля" }

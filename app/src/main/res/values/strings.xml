@@ -447,6 +447,11 @@
 	<string name="schedule_resume">Вернуть в работу</string>
 	<string name="schedules_archive">Архив графиков (%1$d)</string>
 	<string name="schedules_archive_hide">Скрыть архив графиков</string>
+	<string name="schedule_change_title">График уже использовался</string>
+	<string name="schedule_change_text">По этому графику уже были приёмы. Можно завершить его (он уйдёт в архив) и начать новый с текущего момента с вашими изменениями: прошлые приёмы останутся как были.</string>
+	<string name="schedule_change_new">Завершить и создать новый</string>
+	<string name="schedule_change_edit">Изменить этот график</string>
+	<string name="schedule_replaced">График завершён, новый начат с этого момента</string>
 	<string name="schedule_archived_period">Начат %1$s · завершён %2$s</string>
 	<string-array name="weekdays_short">
 		<item>Пн</item>

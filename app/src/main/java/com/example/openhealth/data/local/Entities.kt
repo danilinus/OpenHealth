@@ -74,6 +74,8 @@ data class ScheduleEntity(
 	val takeAmount: BigDecimal? = null,
 	/** Момент завершения графика: локальное время как UTC epoch millis (как [DoseEventEntity.plannedLocal]). */
 	val finishedAt: Long? = null,
+	/** Момент, с которого действует график (график взамен завершённого): локальное время как UTC epoch millis, как [finishedAt]. */
+	val startFrom: Long? = null,
 )
 
 @Entity(tableName = "dose_events", indices = [Index("medicationId"), Index("takenAt"), Index("deleted")])
@@ -184,6 +186,7 @@ fun ScheduleEntity.toDomain() = Schedule(
 	periodN = periodN, weekdayMask = weekdayMask, takeDays = takeDays, pauseDays = pauseDays,
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
 	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.let { LocalDateTime.ofEpochSecond(Math.floorDiv(it, 1000L), 0, ZoneOffset.UTC) },
+	startFrom = startFrom?.let { LocalDateTime.ofEpochSecond(Math.floorDiv(it, 1000L), 0, ZoneOffset.UTC) },
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 
@@ -192,6 +195,7 @@ fun Schedule.toEntity() = ScheduleEntity(
 	periodN = periodN, weekdayMask = weekdayMask, takeDays = takeDays, pauseDays = pauseDays,
 	startDate = startDate, endDate = endDate, remindersEnabled = remindersEnabled, timingNote = timingNote, note = note,
 	rotation = rotation, takeAmount = takeAmount, finishedAt = finishedAt?.toInstant(ZoneOffset.UTC)?.toEpochMilli(),
+	startFrom = startFrom?.toInstant(ZoneOffset.UTC)?.toEpochMilli(),
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 )
 

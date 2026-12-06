@@ -427,7 +427,7 @@ private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDel
 			Column(Modifier.weight(1f)) {
 				Text(scheduleTimesText(schedule), style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
 				Text(
-					stringResource(R.string.schedule_archived_period, formatDate(schedule.startDate), formatDate(finishedAt.toLocalDate())),
+					stringResource(R.string.schedule_archived_period, formatDate(schedule.effectiveStart), formatDate(finishedAt.toLocalDate())),
 					style = MaterialTheme.typography.bodySmall,
 					color = colors.onSurfaceVariant,
 				)
