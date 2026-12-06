@@ -3,6 +3,11 @@
 package com.example.openhealth.ui.profile
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -192,7 +197,6 @@ private fun MedicationCard(
 	var menu by remember { mutableStateOf(false) }
 	var archiveOpen by remember { mutableStateOf(false) }
 	val (archived, active) = remember(schedules) { schedules.partition { it.finished } }
-	val archiveLabel = if (archiveOpen) stringResource(R.string.schedules_archive_hide) else stringResource(R.string.schedules_archive, archived.size)
 	val stock = medication.stockAmount
 	val stockUnit = stringResource(doseUnitRes(medication.stockUnit))
 	val resume = if (stock != null) StockCalculator.daysUntilResume(schedules, medication.stockUnit, java.time.LocalDateTime.now()) else null
@@ -230,13 +234,6 @@ private fun MedicationCard(
 						listOf(
 							MenuAction(stringResource(R.string.edit), Icons.Default.Edit, onClick = onEdit),
 							MenuAction(stringResource(R.string.schedule_add), ActionIcons.schedule, onClick = onAddSchedule),
-						) + listOfNotNull(
-							// Архив завершённых графиков спрятан в меню карточки: раскрывается и сворачивается отсюда
-							if (archived.isEmpty()) null else MenuAction(
-								archiveLabel,
-								ActionIcons.archive,
-								onClick = { archiveOpen = !archiveOpen },
-							),
 						),
 						listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
 					),
@@ -295,25 +292,45 @@ private fun MedicationCard(
 				Spacer(Modifier.width(8.dp))
 				Text(stringResource(if (active.isEmpty()) R.string.schedule_add_first else R.string.schedule_add))
 			}
-			// Завершённые графики: когда начаты и когда завершены. Показываются, когда архив раскрыт пунктом меню карточки
-			if (archived.isNotEmpty() && archiveOpen) {
-				HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+			// Завершённые графики — тихой строкой внизу карточки, не основной контент: раскрывается касанием
+			if (archived.isNotEmpty()) {
+				val muted = colors.onSurfaceVariant
 				Row(
-					Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+					Modifier
+						.padding(start = 12.dp, end = 12.dp, bottom = if (archiveOpen) 4.dp else 10.dp)
+						.clip(MaterialTheme.shapes.large)
+						.clickable { haptics.tick(); archiveOpen = !archiveOpen }
+						.padding(horizontal = 10.dp, vertical = 6.dp),
 					verticalAlignment = Alignment.CenterVertically,
-					horizontalArrangement = Arrangement.spacedBy(12.dp),
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
 				) {
-					Icon(ActionIcons.archive, contentDescription = null, tint = colors.onSurfaceVariant)
-					Text(stringResource(R.string.schedules_archive, archived.size), style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
-				}
-				archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
-					ArchivedScheduleLine(
-						schedule,
-						onResume = { onResumeSchedule(schedule) },
-						onDelete = if ((takenCounts[schedule.id] ?: 0) == 0) ({ onDeleteSchedule(schedule) }) else null,
+					Icon(ActionIcons.archive, contentDescription = null, tint = muted.copy(alpha = 0.8f), modifier = Modifier.size(18.dp))
+					Text(stringResource(R.string.schedules_archive, archived.size), style = MaterialTheme.typography.labelLarge, color = muted.copy(alpha = 0.8f))
+					Icon(
+						if (archiveOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+						contentDescription = null,
+						tint = muted.copy(alpha = 0.8f),
+						modifier = Modifier.size(18.dp),
 					)
 				}
-				Spacer(Modifier.size(6.dp))
+				AnimatedVisibility(visible = archiveOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+					// Архив лежит на своей мягкой подложке: отличается от рабочих графиков и не спорит с ними
+					Surface(
+						shape = MaterialTheme.shapes.large,
+						color = colors.surfaceContainerHighest.copy(alpha = 0.55f),
+						modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+					) {
+						Column(Modifier.padding(vertical = 4.dp)) {
+							archived.sortedByDescending { it.finishedAt }.forEach { schedule ->
+								ArchivedScheduleLine(
+									schedule,
+									onResume = { onResumeSchedule(schedule) },
+									onDelete = if ((takenCounts[schedule.id] ?: 0) == 0) ({ onDeleteSchedule(schedule) }) else null,
+								)
+							}
+						}
+					}
+				}
 			}
 		}
 	}
