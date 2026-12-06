@@ -428,7 +428,7 @@ fun IntakeSheet(
 							last = index == entries.lastIndex,
 						)
 					}
-					Tile(label = stringResource(R.string.dose_group_time), modifier = Modifier.fillMaxWidth().height(80.dp), onClick = { editingTime = true }) {
+					Tile(label = stringResource(R.string.dose_group_time), modifier = Modifier.fillMaxWidth().height(80.dp), onClick = { editingTime = true }, centered = true) {
 						TimeText(formatTime(if (intakeNow) clock else intake.toLocalTime()), future)
 					}
 				}
@@ -771,9 +771,9 @@ private fun EntryCard(
 	}
 }
 
-/** Плитка окна: подпись сверху, значение крупно; кликабельна, если передан [onClick]. */
+/** Плитка окна: подпись сверху, значение крупно; кликабельна, если передан [onClick]. [centered] — подпись и значение по центру. */
 @Composable
-private fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = null, centered: Boolean = false, content: @Composable () -> Unit) {
 	Surface(
 		shape = MaterialTheme.shapes.extraLarge,
 		color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -781,9 +781,15 @@ private fun Tile(label: String, modifier: Modifier, onClick: (() -> Unit)? = nul
 	) {
 		Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
 			Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-				Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+				Text(
+					label,
+					style = MaterialTheme.typography.labelLarge,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+					textAlign = if (centered) TextAlign.Center else null,
+					modifier = Modifier.weight(1f),
+				)
 			}
-			Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) { content() }
+			Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = if (centered) Alignment.Center else Alignment.CenterStart) { content() }
 		}
 	}
 }
