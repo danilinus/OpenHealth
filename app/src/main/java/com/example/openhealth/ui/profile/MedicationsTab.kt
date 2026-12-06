@@ -370,6 +370,7 @@ internal fun ScheduleLine(
 					scheduleTimesText(schedule),
 					style = MaterialTheme.typography.titleMedium,
 				)
+				rotationLines(schedule).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
 				Text(scheduleDetails(schedule, showDose), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 			}
 			// Принято за курс — очень мелко справа: только число (или «принято/всего»)
@@ -426,6 +427,7 @@ private fun ArchivedScheduleLine(schedule: Schedule, onResume: () -> Unit, onDel
 			Icon(ActionIcons.schedule, contentDescription = null, tint = colors.onSurfaceVariant)
 			Column(Modifier.weight(1f)) {
 				Text(scheduleTimesText(schedule), style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+				rotationLines(schedule).forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant) }
 				Text(
 					stringResource(R.string.schedule_archived_period, formatDate(schedule.effectiveStart), formatDate(finishedAt.toLocalDate())),
 					style = MaterialTheme.typography.bodySmall,

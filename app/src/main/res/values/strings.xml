@@ -766,7 +766,16 @@
 	</plurals>
 	<string name="summary_missed_caption">Пропуски</string>
 	<string name="period_rotation">Чередование</string>
-	<string name="period_rotation_summary">Чередование по дням: %1$s</string>
+	<string name="period_rotation_summary">Повторяется по кругу</string>
+	<plurals name="rotation_cycle_title">
+		<item quantity="one">Цикл из %1$d дня</item>
+		<item quantity="few">Цикл из %1$d дней</item>
+		<item quantity="many">Цикл из %1$d дней</item>
+		<item quantity="other">Цикл из %1$d дня</item>
+	</plurals>
+	<string name="rotation_line_day">День %1$d</string>
+	<string name="rotation_line_days">Дни %1$d–%2$d</string>
+	<string name="rotation_line_pause">без приёма</string>
 	<string name="error_rotation">Добавьте приём хотя бы в один день цикла</string>
 	<string name="rotation_hint">Цикл повторяется с даты начала: день 1, день 2 и так далее. День без приёма — пауза.</string>
 	<string name="rotation_day">День %1$d</string>

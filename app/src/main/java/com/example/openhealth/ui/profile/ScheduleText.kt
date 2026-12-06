@@ -1,10 +1,12 @@
 package com.example.openhealth.ui.profile
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.example.openhealth.R
 import com.example.openhealth.domain.PeriodType
+import com.example.openhealth.domain.RotationDays
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.TimingNote
 import com.example.openhealth.ui.common.formatAmount
@@ -40,13 +42,29 @@ internal fun periodText(schedule: Schedule): String = when (schedule.periodType)
 	}
 	PeriodType.CYCLE -> schedule.takeAmount?.let { stringResource(R.string.period_cycle_amount_summary, it.stripTrailingZeros().toPlainString(), stringResource(doseUnitRes(schedule.dosageUnit)), schedule.pauseDays ?: 0) }
 		?: stringResource(R.string.period_cycle_summary, schedule.takeDays ?: 0, schedule.pauseDays ?: 0)
-	PeriodType.ROTATION -> stringResource(R.string.period_rotation_summary, schedule.rotation.joinToString(" → ") { it.distinct().size.toString() })
+	PeriodType.ROTATION -> stringResource(R.string.period_rotation_summary)
 }
 
-/** Времена приёма строкой: у чередования — по дням цикла через « | », пустой день — «—». */
+/**
+ * Главная строка графика: времена приёма; у чередования — длина цикла («Цикл из 3 дней»), а что и когда принимать по дням
+ * показывает [rotationLines].
+ */
+@Composable
 internal fun scheduleTimesText(schedule: Schedule): String =
 	if (schedule.periodType == PeriodType.ROTATION) {
-		schedule.rotation.joinToString(" | ") { day -> day.sorted().joinToString(" ") { com.example.openhealth.ui.common.formatTime(it) }.ifEmpty { "—" } }
+		pluralStringResource(R.plurals.rotation_cycle_title, schedule.rotation.size, schedule.rotation.size)
 	} else {
 		schedule.times.sorted().joinToString("  ") { com.example.openhealth.ui.common.formatTime(it) }
 	}
+
+/** Чередование по дням, по строке на отрезок цикла: «День 1: 10:00», «Дни 2–3: 10:00, 22:00», «День 4: без приёма». Не чередование — пусто. */
+@Composable
+internal fun rotationLines(schedule: Schedule): List<String> {
+	if (schedule.periodType != PeriodType.ROTATION) return emptyList()
+	val skip = stringResource(R.string.rotation_line_pause)
+	return RotationDays.runs(schedule.rotation).map { run ->
+		val days = if (run.single) stringResource(R.string.rotation_line_day, run.first) else stringResource(R.string.rotation_line_days, run.first, run.last)
+		val times = run.times.joinToString(", ") { com.example.openhealth.ui.common.formatTime(it) }.ifEmpty { skip }
+		"$days: $times"
+	}
+}
