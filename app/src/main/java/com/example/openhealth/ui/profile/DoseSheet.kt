@@ -52,7 +52,6 @@ import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.formatDate
 import com.example.openhealth.ui.common.formatTime
-import com.example.openhealth.ui.common.isOptionalAmount
 import com.example.openhealth.ui.common.parseAmount
 import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.toEpochMillis
@@ -65,8 +64,8 @@ import java.util.UUID
 /**
  * Ручная отметка «выпил» — приём вне графика, в том же виде, что окно отметки приёма и измерения ([IntakeSheet]): шапка с
  * препаратом (у новой отметки по касанию его можно заменить), плитки времени и даты, доза со счётчиком, заметка и крупное
- * «Сохранить». [existing] — правка такой же отметки: препарат тогда не меняется, иначе остаток списался бы с другого
- * препарата. [dosageHints] — дозировка графика, подставляется для новой отметки. Дозу можно не указывать.
+ * «Сохранить». Доза обязательна и больше нуля: пока её нет, «Сохранить» неактивна; у новой отметки она по умолчанию дозировка графика или 1. [existing] — правка такой же отметки: препарат тогда не меняется, иначе остаток списался бы с другого
+ * препарата. [dosageHints] — дозировка графика, подставляется для новой отметки.
  */
 @Composable
 fun DoseSheet(
@@ -86,7 +85,7 @@ fun DoseSheet(
 	val start = existing?.takenAt?.toLocalDateTime() ?: initialAt ?: LocalDateTime.now()
 	var date by remember { mutableStateOf(start.toLocalDate()) }
 	var time by remember { mutableStateOf<LocalTime>(start.toLocalTime().withSecond(0).withNano(0)) }
-	var dosage by remember { mutableStateOf(formatAmount(existing?.dosage ?: medicationId?.let { dosageHints[it] })) }
+	var dosage by remember { mutableStateOf(formatAmount(existing?.dosage ?: medicationId?.let { dosageHints[it] ?: BigDecimal.ONE })) }
 	var note by remember { mutableStateOf(existing?.note.orEmpty()) }
 	var attempted by remember { mutableStateOf(false) }
 	var pickingMedication by remember { mutableStateOf(false) }
@@ -96,11 +95,12 @@ fun DoseSheet(
 	val initial = remember { listOf(medicationId, date, time, dosage, note) }
 	val future = LocalDateTime.of(date, time).isAfter(LocalDateTime.now())
 	val amount = parseAmount(dosage) ?: BigDecimal.ZERO
+	val doseValid = amount.signum() > 0
 	val step = if (medication != null && medication.unit in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
 
 	fun save() {
 		val chosen = medicationId
-		if (chosen == null || !isOptionalAmount(dosage) || future) {
+		if (chosen == null || !doseValid || future) {
 			attempted = true
 			return
 		}
@@ -113,7 +113,7 @@ fun DoseSheet(
 				plannedAt = existing?.plannedAt,
 				takenAt = LocalDateTime.of(date, time).toEpochMillis(),
 				status = DoseStatus.TAKEN,
-				dosage = parseAmount(dosage),
+				dosage = amount,
 				note = note.trim(),
 				createdAt = existing?.createdAt ?: 0,
 			),
@@ -162,10 +162,10 @@ fun DoseSheet(
 						onMore = { haptics.tick(); dosage = formatAmount(amount + step) },
 					)
 				}
-				if (attempted && future) {
+				if (!doseValid) {
+					Text(stringResource(R.string.dose_amount_positive), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+				} else if (attempted && future) {
 					Text(stringResource(R.string.dose_intake_future), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-				} else if (attempted && !isOptionalAmount(dosage)) {
-					Text(stringResource(R.string.error_amount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 				}
 				OutlinedTextField(
 					value = note,
@@ -182,7 +182,7 @@ fun DoseSheet(
 			Button(
 				contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
 				onClick = { save() },
-				enabled = medication != null,
+				enabled = medication != null && doseValid,
 				shapes = ButtonDefaults.shapes(),
 				modifier = Modifier.padding(top = 20.dp).fillMaxWidth().height(TakeHeight),
 			) {
@@ -205,7 +205,7 @@ fun DoseSheet(
 			onPick = { picked ->
 				pickingMedication = false
 				medicationId = picked
-				dosage = formatAmount(dosageHints[picked])
+				dosage = formatAmount(dosageHints[picked] ?: BigDecimal.ONE)
 			},
 			onDismiss = { pickingMedication = false },
 		)
