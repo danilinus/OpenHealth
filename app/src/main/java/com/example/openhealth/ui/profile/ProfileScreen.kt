@@ -601,7 +601,7 @@ private fun ProfileScreenContent(
 			target = target,
 			onDismiss = { calendar = null },
 			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
-			onSetSlotTaken = { id, scheduleId, moment, taken -> vm.setSlotTaken(id, scheduleId, moment, taken) },
+			onSetSlotMark = { id, scheduleId, moment, mark -> vm.setSlotMark(id, scheduleId, moment, mark) },
 			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
 			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
 			onDeleteManualDose = { vm.deleteManualDose(it) },

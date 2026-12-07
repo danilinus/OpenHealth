@@ -57,7 +57,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
+import com.example.openhealth.ui.common.DoseMark
+import com.example.openhealth.ui.common.DoseStatusSelector
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -190,7 +191,7 @@ fun ItemCalendarSheet(
 	target: CalendarTarget,
 	onDismiss: () -> Unit,
 	onSetDayTaken: (medicationId: String, day: LocalDate, taken: Boolean) -> Unit,
-	onSetSlotTaken: (medicationId: String, scheduleId: String, moment: LocalDateTime, taken: Boolean) -> Unit,
+	onSetSlotMark: (medicationId: String, scheduleId: String, moment: LocalDateTime, mark: DoseMark) -> Unit,
 	onAddRecord: (type: RecordType, day: LocalDate) -> Unit,
 	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
@@ -282,7 +283,7 @@ fun ItemCalendarSheet(
 							target = target,
 							data = detail,
 							onSetDayTaken = { taken -> onSetDayTaken(id, day, taken) },
-							onSetSlotTaken = { scheduleId, moment, taken -> onSetSlotTaken(id, scheduleId, moment, taken) },
+							onSetSlotMark = { scheduleId, moment, mark -> onSetSlotMark(id, scheduleId, moment, mark) },
 							onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
 							onAddManualDose = { time -> onAddManualDose(id, day, time) },
 							onDeleteManualDose = onDeleteManualDose,
@@ -414,7 +415,7 @@ private fun DayDetails(
 	target: CalendarTarget,
 	data: MonthData?,
 	onSetDayTaken: (Boolean) -> Unit,
-	onSetSlotTaken: (scheduleId: String, moment: LocalDateTime, taken: Boolean) -> Unit,
+	onSetSlotMark: (scheduleId: String, moment: LocalDateTime, mark: DoseMark) -> Unit,
 	onAddRecord: () -> Unit,
 	onAddManualDose: (LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
@@ -433,24 +434,27 @@ private fun DayDetails(
 					Text(stringResource(R.string.calendar_no_doses), color = colors.onSurfaceVariant)
 				} else {
 					doses.forEach { dose ->
-						val taken = dose.status == DoseStatus.TAKEN
-						Row(
-							Modifier.fillMaxWidth().clickable { onSetSlotTaken(dose.scheduleId, dose.moment, !taken) },
-							verticalAlignment = Alignment.CenterVertically,
-						) {
-							Checkbox(checked = taken, onCheckedChange = { onSetSlotTaken(dose.scheduleId, dose.moment, it) })
-							Text(formatTime(dose.moment.toLocalTime()), style = MaterialTheme.typography.titleMedium)
-							Spacer(Modifier.width(12.dp))
-							Text(
-								when (dose.status) {
-									DoseStatus.TAKEN -> stringResource(R.string.calendar_taken)
-									DoseStatus.SKIPPED -> stringResource(R.string.dose_skipped)
-									DoseStatus.MISSED -> stringResource(R.string.dose_missed)
-									else -> ""
-								},
-								style = MaterialTheme.typography.bodyMedium,
-								color = if (taken) SuccessGreen else colors.error,
-							)
+						val mark = DoseMark.of(dose.status)
+						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+							Column(Modifier.weight(1f)) {
+								Text(formatTime(dose.moment.toLocalTime()), style = MaterialTheme.typography.titleMedium)
+								Text(
+									stringResource(
+										when (mark) {
+											DoseMark.TAKEN -> R.string.calendar_taken
+											DoseMark.SKIPPED -> R.string.dose_skipped
+											DoseMark.UNKNOWN -> R.string.calendar_unknown
+										},
+									),
+									style = MaterialTheme.typography.bodyMedium,
+									color = when (mark) {
+										DoseMark.TAKEN -> SuccessGreen
+										DoseMark.SKIPPED -> colors.error
+										DoseMark.UNKNOWN -> colors.onSurfaceVariant
+									},
+								)
+							}
+							DoseStatusSelector(mark = mark, onMarkChange = { onSetSlotMark(dose.scheduleId, dose.moment, it) })
 						}
 					}
 					Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

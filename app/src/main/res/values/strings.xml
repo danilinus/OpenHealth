@@ -744,6 +744,7 @@
 	<string name="calendar_list_more">Показать ещё</string>
 	<string name="calendar_list_empty">За этот период ничего нет</string>
 	<string name="calendar_taken">Принято</string>
+	<string name="calendar_unknown">Неизвестно</string>
 	<string name="calendar_day_all">Отметить день</string>
 	<string name="calendar_day_reset">Снять отметки</string>
 	<string name="calendar_no_records">Записей за день нет</string>

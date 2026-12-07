@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseActions
+import com.example.openhealth.ui.common.DoseMark
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.DoseStatus
@@ -266,10 +267,25 @@ class ProfileViewModel(
 		dosesOf(medicationId, day).forEach { applyTaken(it, taken) }
 	}
 
-	/** То же для одного приёма дня: график [scheduleId] и плановое время [moment]. */
-	fun setSlotTaken(medicationId: String, scheduleId: String, moment: LocalDateTime, taken: Boolean) = viewModelScope.launch {
-		dosesOf(medicationId, moment.toLocalDate()).firstOrNull { it.schedule.id == scheduleId && it.plannedAt.toLocalDateTime(zone) == moment }
-			?.let { applyTaken(it, taken) }
+	/**
+	 * Отметка одного приёма дня (график [scheduleId], плановое время [moment]): принято, пропущено или неизвестно — тогда отметка
+	 * снимается. Остаток пересчитывается так же, как при обычной отметке.
+	 */
+	fun setSlotMark(medicationId: String, scheduleId: String, moment: LocalDateTime, mark: DoseMark) = viewModelScope.launch {
+		val dose = dosesOf(medicationId, moment.toLocalDate()).firstOrNull { it.schedule.id == scheduleId && it.plannedAt.toLocalDateTime(zone) == moment }
+			?: return@launch
+		val previous = dose.event
+		val now = now()
+		val key = doseKey(dose)
+		when (mark) {
+			DoseMark.TAKEN -> if (previous?.status != DoseStatus.TAKEN) {
+				saveDose(previous, DoseActions.take(previous, key, minOf(dose.plannedAt, now), previous?.dosage ?: dose.schedule.dosage, previous?.note.orEmpty(), now, key.eventId()))
+			}
+			DoseMark.SKIPPED -> if (previous?.status != DoseStatus.SKIPPED) {
+				saveDose(previous, DoseActions.skip(previous, key, previous?.note.orEmpty(), minOf(dose.plannedAt, now), key.eventId()))
+			}
+			DoseMark.UNKNOWN -> if (previous != null) deleteDose(previous)
+		}
 	}
 
 	private suspend fun dosesOf(medicationId: String, day: LocalDate): List<PlannedDose> {
