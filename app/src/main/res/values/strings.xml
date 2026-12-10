@@ -706,6 +706,9 @@
 	<string name="symptom_cat_women">Женское здоровье</string>
 	<string name="symptom_unknown">Симптом</string>
 	<!-- Пол -->
+	<string name="profile_kind_label">Чей профиль</string>
+	<string name="profile_kind_human">Человек</string>
+	<string name="profile_kind_animal">Животное</string>
 	<string name="sex_label">Пол</string>
 	<string name="sex_unspecified">Не указан</string>
 	<string name="sex_female">Женский</string>

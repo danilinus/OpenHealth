@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profiles
 
+import com.example.openhealth.domain.ProfileKind
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,6 +125,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 			) {
 				var avatar by remember { mutableStateOf(current.avatarPath) }
 				var sex by remember { mutableStateOf(current.sex) }
+				var kind by remember { mutableStateOf(current.kind) }
 				var colorMode by remember { mutableStateOf(current.colorMode) }
 				var colorSeed by remember { mutableStateOf(current.colorSeed) }
 				val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -167,6 +169,18 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 					onValueChange = { name = it },
 					singleLine = true,
 					label = { Text(stringResource(R.string.name)) },
+					modifier = Modifier.fillMaxWidth(),
+				)
+
+				// Чей профиль: у животного нормы из справочника не берутся
+				SectionHeader(stringResource(R.string.profile_kind_label))
+				ConnectedChoice(
+					options = listOf(
+						ProfileKind.HUMAN to stringResource(R.string.profile_kind_human),
+						ProfileKind.ANIMAL to stringResource(R.string.profile_kind_animal),
+					),
+					selected = kind,
+					onSelect = { kind = it; scope.launch { registry.setKind(profileId, it) } },
 					modifier = Modifier.fillMaxWidth(),
 				)
 

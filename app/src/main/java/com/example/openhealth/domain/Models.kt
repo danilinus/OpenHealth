@@ -263,6 +263,12 @@ enum class ProfileColorMode { APP, MONET, CUSTOM }
 /** Пол профиля: от него зависят доступные симптомы и отслеживание цикла. */
 enum class Sex { UNSPECIFIED, FEMALE, MALE }
 
+/**
+ * Чей профиль: человека (по умолчанию) или животного. Нормы из справочника берутся только для человека — у животных
+ * свои нормы, их пользователь задаёт сам.
+ */
+enum class ProfileKind { HUMAN, ANIMAL }
+
 /** Отметка (симптом, привычка, событие), сделанная на день [day]. [key] — ключ из каталога [Symptoms]; один симптом на день не повторяется. */
 data class SymptomEntry(
 	val id: String,
@@ -329,6 +335,7 @@ data class Profile(
 	val avatarPath: String? = null,
 	val lastOpenedAt: Long? = null,
 	val sex: Sex = Sex.UNSPECIFIED,
+	val kind: ProfileKind = ProfileKind.HUMAN,
 	val colorMode: ProfileColorMode = ProfileColorMode.APP,
 	/** Исходный цвет схемы (ARGB) для [ProfileColorMode.CUSTOM]. */
 	val colorSeed: Int? = null,

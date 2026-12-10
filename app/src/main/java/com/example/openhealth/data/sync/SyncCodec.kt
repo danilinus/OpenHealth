@@ -54,7 +54,7 @@ object SyncCodec {
 
 	/** Имя и пол профиля. */
 	@Serializable
-	data class MetaDoc(val name: String, val sex: String, val colorMode: String = "APP", val colorSeed: Int? = null, val avatar: String? = null)
+	data class MetaDoc(val name: String, val sex: String, val colorMode: String = "APP", val colorSeed: Int? = null, val avatar: String? = null, val kind: String = "HUMAN")
 
 	/** Настройки профиля: ночной порог, вкладки, периоды сводки, избранные отметки. */
 	@Serializable
@@ -134,6 +134,7 @@ object SyncCodec {
 		val name: String,
 		val sex: Sex,
 		val settings: Settings,
+		val kind: com.example.openhealth.domain.ProfileKind = com.example.openhealth.domain.ProfileKind.HUMAN,
 		val colorMode: com.example.openhealth.domain.ProfileColorMode = com.example.openhealth.domain.ProfileColorMode.APP,
 		val colorSeed: Int? = null,
 		/** Имя файла аватара на сервере (см. [ImageSync]); `null` — аватара нет. */
@@ -164,7 +165,7 @@ object SyncCodec {
 	fun symptomId(day: LocalDate, key: String): String = "${day.toEpochDay()}-$key"
 
 	fun toDocs(snapshot: Snapshot, zone: ZoneId = ZoneId.systemDefault()): List<SyncDoc> = buildList {
-		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name, snapshot.colorMode.name, snapshot.colorSeed, snapshot.avatar))))
+		add(SyncDoc(META, "profile", json.encodeToString(MetaDoc.serializer(), MetaDoc(snapshot.name, snapshot.sex.name, snapshot.colorMode.name, snapshot.colorSeed, snapshot.avatar, snapshot.kind.name))))
 		val s = snapshot.settings
 		add(
 			SyncDoc(

@@ -13,7 +13,8 @@
 | `serverUrl` | текст, nullable | Ссылка на сервер для REMOTE |
 | `avatarPath` | текст, nullable | Фото в filesDir; без него — инициалы |
 | `lastOpenedAt` | epoch millis, nullable | Для «открывать последний профиль» |
-| `sex` | UNSPECIFIED / FEMALE / MALE | Для женского профиля: группы симптомов и цикл |
+| `sex` | UNSPECIFIED / FEMALE / MALE | Для женского профиля: группы симптомов и цикл; нормы справочника — по полу |
+| `kind` | HUMAN / ANIMAL | Чей профиль (registry 5); нормы из справочника — только для человека |
 | `createdAt`, `updatedAt`, `deleted` | | общие поля |
 
 ## Medication — препарат
