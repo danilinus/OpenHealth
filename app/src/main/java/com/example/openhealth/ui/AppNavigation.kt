@@ -41,7 +41,6 @@ private object Routes {
 	const val PROFILE = "profile/{id}"
 	const val HEALTH_CONNECT = "healthconnect/{id}"
 	const val PROFILE_EDIT = "profileedit/{id}"
-	const val REFERENCES = "references"
 	const val PROFILE_REFERENCES = "references/{id}"
 
 	fun profileReferences(id: String) = "references/$id"
@@ -161,12 +160,7 @@ fun AppNavigation(
 			}
 			composable(Routes.SETTINGS) { entry ->
 				NavScreen(motion) {
-					SettingsScreen(onBack = { nav.popFrom(entry) }, onReferences = { nav.navigateFrom(entry, Routes.REFERENCES) })
-				}
-			}
-			composable(Routes.REFERENCES) { entry ->
-				NavScreen(motion) {
-					com.example.openhealth.ui.references.ReferencesScreen(profileId = null, onBack = { nav.popFrom(entry) })
+					SettingsScreen(onBack = { nav.popFrom(entry) })
 				}
 			}
 			composable(Routes.PROFILE_REFERENCES, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->

@@ -2,6 +2,10 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.Zone
+import com.example.openhealth.domain.ReferenceZones
+import com.example.openhealth.domain.ReferenceBook
+import com.example.openhealth.domain.LabZones
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
-import com.example.openhealth.app
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.LabFlag
 import com.example.openhealth.domain.LabPanel
@@ -89,14 +92,11 @@ private class LabActions(
 	val onTrend: (String) -> Unit,
 )
 
-/** Значение с нормой из справочника [book], если своей нормы из бланка у него нет. */
-private fun LabValue.withReference(book: com.example.openhealth.domain.ReferenceBook): LabValue {
-	if (refMin != null || refMax != null) return this
-	val range = book.lab(parameterName)?.range ?: return this
-	return copy(refMin = range.min, refMax = range.max)
-}
+/** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля. */
+private fun LabValue.zones(book: ReferenceBook): ReferenceZones? = LabZones.of(this, book.lab(parameterName))
 
-private fun LabValue.outside(): Boolean = LabTrends.flag(value, refMin, refMax).let { it == LabFlag.ABOVE || it == LabFlag.BELOW }
+/** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
+private fun LabValue.outside(book: ReferenceBook): Boolean = zones(book)?.zone(value).let { it != null && it != Zone.GREEN }
 
 /**
  * Раздел «Анализы» (вкладка профиля): наборы анализов (дата, лаборатория, параметры) и тренд выбранного параметра.
@@ -115,10 +115,9 @@ fun LabsScreen(
 	val valuesFlow = remember(repository) { repository.observeLabValues() }
 	val panelsOrNull by panelsFlow.collectAsState(initial = null)
 	val valuesOrNull by valuesFlow.collectAsState(initial = null)
-	// Нормы профиля (свои поверх настроек приложения): ими дополняются значения без нормы из бланка
-	val settings = androidx.compose.ui.platform.LocalContext.current.app.settings
-	val referencesFlow = remember(repository) { com.example.openhealth.data.profileReferences(settings, repository) }
-	val references by referencesFlow.collectAsState(initial = com.example.openhealth.domain.ReferenceBook())
+	// Нормы профиля: дают зоны значениям без нормы из бланка и жёлтую и оранжевую зоны остальным
+	val referencesFlow = remember(repository) { repository.observeReferences() }
+	val references by referencesFlow.collectAsState(initial = ReferenceBook())
 	val scope = rememberCoroutineScope()
 
 	var trendParam by rememberSaveable { mutableStateOf<String?>(null) }
@@ -130,14 +129,14 @@ fun LabsScreen(
 	val shownPanel = if (creatingPanel) PanelEdit(null) else editPanel
 
 	val panels = panelsOrNull
-	// Для показа: норма из бланка главнее, без неё — из справочника. В базу дополненные значения не попадают
-	val values = remember(valuesOrNull, references) { valuesOrNull?.map { it.withReference(references) } }
+	val values = valuesOrNull
 	if (panels == null || values == null) {
 		LoadingPane(padding)
 	} else {
 		LabsList(
 			panels = panels,
 			values = values,
+			references = references,
 			padding = padding,
 			trendParam = trendParam,
 			expandedPanel = expandedPanel,
@@ -146,7 +145,7 @@ fun LabsScreen(
 				onEditPanel = { editPanel = PanelEdit(it) },
 				onDeletePanel = { deletePanel = it },
 				onAddValue = { editValue = ValueEdit(it.id, null) },
-				onEditValue = { shown -> editValue = ValueEdit(shown.panelId, valuesOrNull?.firstOrNull { it.id == shown.id } ?: shown) },
+				onEditValue = { editValue = ValueEdit(it.panelId, it) },
 				onDeleteValue = { deleteValue = it },
 				onTrend = { trendParam = it },
 			),
@@ -217,6 +216,7 @@ fun LabsScreen(
 private fun LabsList(
 	panels: List<LabPanel>,
 	values: List<LabValue>,
+	references: ReferenceBook,
 	padding: PaddingValues,
 	trendParam: String?,
 	expandedPanel: String?,
@@ -226,7 +226,7 @@ private fun LabsList(
 ) {
 	val names = remember(values) { LabTrends.parameterNames(values) }
 	val chosen = names.firstOrNull { it == trendParam } ?: names.firstOrNull()
-	val points = remember(panels, values, chosen) { chosen?.let { LabTrends.series(panels, values, it) }.orEmpty() }
+	val points = remember(panels, values, chosen, references) { chosen?.let { LabTrends.series(panels, values, it, references.lab(it)) }.orEmpty() }
 	val valuesByPanel = remember(values) { values.groupBy { it.panelId } }
 	val sorted = remember(panels) { panels.sortedWith(compareByDescending<LabPanel> { it.date }.thenBy { it.name }) }
 
@@ -255,6 +255,7 @@ private fun LabsList(
 					PanelRow(
 						panel = panel,
 						values = valuesByPanel[panel.id].orEmpty().sortedBy { it.parameterName.lowercase() },
+						references = references,
 						index = index,
 						count = sorted.size,
 						open = expandedPanel == panel.id,
@@ -303,10 +304,10 @@ private fun TrendCard(names: List<String>, chosen: String, points: List<LabPoint
 					Text(
 						listOf(formatAmount(point.value), point.unit).filter { it.isNotBlank() }.joinToString(" "),
 						style = MaterialTheme.typography.titleSmall,
-						color = flagColor(point.flag),
+						color = zoneColor(point.zone),
 					)
 					Spacer(Modifier.width(12.dp))
-					Text(flagText(point.flag), style = MaterialTheme.typography.labelMedium, color = flagColor(point.flag))
+					Text(flagText(point.flag), style = MaterialTheme.typography.labelMedium, color = zoneColor(point.zone))
 				}
 			}
 		}
@@ -318,6 +319,7 @@ private fun TrendCard(names: List<String>, chosen: String, points: List<LabPoint
 private fun PanelRow(
 	panel: LabPanel,
 	values: List<LabValue>,
+	references: ReferenceBook,
 	index: Int,
 	count: Int,
 	open: Boolean,
@@ -327,7 +329,7 @@ private fun PanelRow(
 ) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
-	val outside = values.count { it.outside() }
+	val outside = values.count { it.outside(references) }
 	Column(modifier) {
 		Box {
 			SegmentedListItem(
@@ -401,6 +403,7 @@ private fun PanelRow(
 				values.forEach { value ->
 					ValueRow(
 						value = value,
+						zones = value.zones(references),
 						onEdit = { actions.onEditValue(value) },
 						onDelete = { actions.onDeleteValue(value) },
 						onTrend = { actions.onTrend(value.parameterName) },
@@ -418,10 +421,11 @@ private fun PanelRow(
 
 /** Значение параметра: название, норма, результат с подсветкой; касание — править, удержание — меню, значок — тренд. */
 @Composable
-private fun ValueRow(value: LabValue, onEdit: () -> Unit, onDelete: () -> Unit, onTrend: () -> Unit) {
+private fun ValueRow(value: LabValue, zones: ReferenceZones?, onEdit: () -> Unit, onDelete: () -> Unit, onTrend: () -> Unit) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
-	val flag = LabTrends.flag(value.value, value.refMin, value.refMax)
+	val flag = LabTrends.flag(value.value, zones?.green?.min, zones?.green?.max)
+	val zone = zones?.zone(value.value)
 	val colors = MaterialTheme.colorScheme
 	Box {
 		Surface(
@@ -431,12 +435,13 @@ private fun ValueRow(value: LabValue, onEdit: () -> Unit, onDelete: () -> Unit, 
 				onLongClickLabel = stringResource(R.string.actions),
 			),
 			shape = MaterialTheme.shapes.large,
-			color = if (value.outside()) colors.errorContainer else colors.surfaceContainerHigh,
+			// Красная зона — фоном ошибки, остальные — цветом числа
+			color = if (zone == Zone.RED) colors.errorContainer else colors.surfaceContainerHigh,
 		) {
 			Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 				Column(Modifier.weight(1f)) {
 					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					referenceText(value.refMin, value.refMax)?.let {
+					referenceText(zones?.green?.min, zones?.green?.max)?.let {
 						Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
@@ -444,10 +449,10 @@ private fun ValueRow(value: LabValue, onEdit: () -> Unit, onDelete: () -> Unit, 
 					Text(
 						listOf(formatAmount(value.value), value.unit).filter { it.isNotBlank() }.joinToString(" "),
 						style = MaterialTheme.typography.titleMediumEmphasized,
-						color = flagColor(flag),
+						color = zoneColor(zone),
 					)
 					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW) {
-						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = flagColor(flag))
+						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
 					}
 				}
 				TooltipIconButton(stringResource(R.string.labs_show_trend), ActionIcons.trend, onTrend)

@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.drawZones
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -76,16 +77,16 @@ internal fun DailyBarChart(
 	from: LocalDate,
 	to: LocalDate,
 	modifier: Modifier = Modifier,
-	/** Дневная норма (цель): зелёная зона за столбиками, например «от 8000 шагов». */
-	range: com.example.openhealth.domain.ReferenceRange? = null,
+	/** Зоны дневной нормы (цели) за столбиками, например «от 8000 шагов». */
+	zones: com.example.openhealth.domain.ReferenceZones? = null,
 ) {
 	val zone = remember { ZoneId.systemDefault() }
 	val bars = remember(series, from, to) { dailyBars(series, from, to, zone) }
 	val colors = MaterialTheme.colorScheme
 	var selected by remember(series) { mutableStateOf<Int?>(null) }
-	val normColor = com.example.openhealth.ui.theme.SuccessGreen
-	// Граница нормы входит в масштаб, чтобы зона была видна и при малых значениях
-	val top = (bars.map { it.value } + listOfNotNull(range?.min, range?.max)).maxOrNull()?.takeIf { it.signum() > 0 } ?: BigDecimal.ONE
+	val palette = com.example.openhealth.ui.common.zonePalette()
+	// Границы зон входят в масштаб, чтобы зона была видна и при малых значениях
+	val top = (bars.map { it.value } + zones?.bounds.orEmpty()).maxOrNull()?.takeIf { it.signum() > 0 } ?: BigDecimal.ONE
 
 	Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
 		Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
@@ -121,12 +122,8 @@ internal fun DailyBarChart(
 			val gap = (slot * 0.28f).coerceAtMost(6.dp.toPx())
 			val barWidth = (slot - gap).coerceAtLeast(1f)
 			val radius = CornerRadius(minOf(barWidth / 2f, 6.dp.toPx()))
-			if (range != null && !range.isEmpty) {
-				fun y(v: BigDecimal) = size.height * (1f - (v.toFloat() / top.toFloat()).coerceIn(0f, 1f))
-				val upper = range.max?.let(::y) ?: 0f
-				val lower = range.min?.let(::y) ?: size.height
-				if (lower > upper) drawRect(normColor.copy(alpha = 0.14f), Offset(0f, upper), Size(size.width, lower - upper))
-				listOfNotNull(range.min, range.max).forEach { drawLine(normColor.copy(alpha = 0.55f), Offset(0f, y(it)), Offset(size.width, y(it)), strokeWidth = 1.dp.toPx()) }
+			if (zones != null) {
+				drawZones(zones, palette, { v -> size.height * (1f - (v / top.toFloat()).coerceIn(0f, 1f)) }, 0f, size.width, 0f, size.height, all = true)
 			}
 			bars.forEachIndexed { i, bar ->
 				val share = (bar.value.toFloat() / top.toFloat()).coerceIn(0f, 1f)

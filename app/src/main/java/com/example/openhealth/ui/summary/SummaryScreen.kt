@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import com.example.openhealth.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -187,9 +186,8 @@ private fun SummaryOverview(
 ) {
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
-	// Нормы и цели профиля (свои поверх настроек приложения): по ним на графиках рисуется зелёная зона
-	val settings = androidx.compose.ui.platform.LocalContext.current.app.settings
-	val referencesFlow = remember(repository) { com.example.openhealth.data.profileReferences(settings, repository) }
+	// Нормы и цели профиля: по ним на графиках рисуются зоны
+	val referencesFlow = remember(repository) { repository.observeReferences() }
 	val references by referencesFlow.collectAsState(initial = com.example.openhealth.domain.ReferenceBook())
 	val flow = remember(repository, today) {
 		val fromMillis = today.minusDays(MAX_DAYS - 1L).startOfDayMillis()
@@ -352,8 +350,8 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 	val series = item.series
 	val fromDay = LocalDate.now().minusDays(item.length - 1L)
 	val last = records.maxByOrNull { it.recordedAt }
-	// Диапазон нормы (цели) каждой линии графика; `null` — не задан
-	val ranges = series.map { references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, it.field.key)) }
+	// Зоны нормы (цели) каждой линии графика; `null` — не заданы
+	val zones = series.map { references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, it.field.key)) }
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
@@ -411,7 +409,7 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 			}
 			if (bars) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					DailyBarChart(series.first(), fromDay, LocalDate.now(), range = ranges.firstOrNull())
+					DailyBarChart(series.first(), fromDay, LocalDate.now(), zones = zones.firstOrNull())
 					Row(Modifier.fillMaxWidth()) {
 						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -422,7 +420,7 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 				}
 			} else if (series.isNotEmpty()) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-					RecordChart(series, item.fromMillis, item.toMillis, ranges = ranges)
+					RecordChart(series, item.fromMillis, item.toMillis, zones = zones)
 					Row(Modifier.fillMaxWidth()) {
 						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)

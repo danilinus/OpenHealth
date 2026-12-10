@@ -24,6 +24,13 @@ import com.example.openhealth.domain.ProfileColorMode
 /** Смысловой цвет «принято»: не зависит от Monet, чтобы выполненное всегда читалось зелёным. Единственное исключение из токенов темы. */
 val SuccessGreen = Color(0xFF2E9E6B)
 
+/**
+ * Смысловые цвета зон референса (вместе с [SuccessGreen] — норма и `colorScheme.error` — красная зона): жёлтая и
+ * оранжевая. Как и «принято», не зависят от Monet, чтобы светофор читался одинаково в любой теме.
+ */
+val ZoneYellow = Color(0xFFE0B100)
+val ZoneOrange = Color(0xFFF07A1A)
+
 private val LightFallback = lightColorScheme(
 	primary = Color(0xFF006C4C),
 	onPrimary = Color(0xFFFFFFFF),

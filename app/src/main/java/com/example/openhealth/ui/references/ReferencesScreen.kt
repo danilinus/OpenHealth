@@ -1,21 +1,28 @@
 package com.example.openhealth.ui.references
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Science
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -28,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -36,7 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,15 +56,16 @@ import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.app
 import com.example.openhealth.domain.BuiltinRecordType
-import com.example.openhealth.domain.BuiltinRecordTypes
-import com.example.openhealth.domain.BuiltinReferences
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.LabReference
 import com.example.openhealth.domain.LabTrends
+import com.example.openhealth.domain.MeasurementReference
 import com.example.openhealth.domain.ReferenceBook
 import com.example.openhealth.domain.ReferenceKeys
 import com.example.openhealth.domain.ReferenceRange
 import com.example.openhealth.domain.ReferenceRules
+import com.example.openhealth.domain.ReferenceZones
+import com.example.openhealth.domain.Zone
 import com.example.openhealth.ui.common.BackButton
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.EditSheet
@@ -62,15 +74,15 @@ import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.normalizeAmount
 import com.example.openhealth.ui.common.rememberDirty
 import com.example.openhealth.ui.common.rowColors
+import com.example.openhealth.ui.common.zonePalette
 import com.example.openhealth.ui.profile.recordIconFor
 import com.example.openhealth.ui.profiles.IconBadge
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
 /** Поле измерения, для которого задаётся референс: ключ ([ReferenceKeys.measurement]), подписи и вид. */
 private data class MeasureField(val key: String, val typeName: String, val label: String, val unit: String?, val kind: BuiltinRecordType?) {
-	/** Подпись строки: у вида из одного поля — название вида, иначе «Давление · Систолическое». */
+	/** Подпись строки: у вида из одного поля — название вида, иначе название поля. */
 	fun title(single: Boolean): String = if (single) typeName else label
 }
 
@@ -81,54 +93,41 @@ private sealed interface Editing {
 }
 
 /**
- * Референсные значения: нормы и целевые диапазоны измерений и анализов. По ним на графиках сводки и в анализах рисуется
- * зелёная зона. [profileId] = `null` — уровень приложения (Настройки): правки поверх встроенных значений для всех
- * профилей. С профилем — свои границы профиля; незаданные берутся из настроек приложения.
+ * Референсные значения профиля: нормы и цели измерений и анализов с необязательными жёлтой и оранжевой зонами.
+ * По ним окрашиваются значения, а на графиках сводки и в анализах рисуются зоны. По умолчанию пусто.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReferencesScreen(profileId: String?, onBack: () -> Unit) {
+fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 	val app = LocalContext.current.app
 	val scope = rememberCoroutineScope()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-	val repository = remember(profileId) { profileId?.let { app.registry.repository(it) } }
+	val repository = remember(profileId) { app.registry.repository(profileId) }
 
-	val appOverrides by app.settings.references.collectAsState(initial = ReferenceBook())
-	val ownFlow = remember(repository) { repository?.observeReferences() ?: flowOf(ReferenceBook()) }
-	val own by ownFlow.collectAsState(initial = ReferenceBook())
-	val typesFlow = remember(repository) { repository?.observeRecordTypes(activeOnly = true) ?: flowOf(emptyList()) }
+	val bookFlow = remember(repository) { repository.observeReferences() }
+	val book by bookFlow.collectAsState(initial = ReferenceBook())
+	val typesFlow = remember(repository) { repository.observeRecordTypes(activeOnly = true) }
 	val types by typesFlow.collectAsState(initial = emptyList())
-	val labValuesFlow = remember(repository) { repository?.observeLabValues() ?: flowOf(emptyList()) }
+	val labValuesFlow = remember(repository) { repository.observeLabValues() }
 	val labValues by labValuesFlow.collectAsState(initial = emptyList())
 
-	val appBook = remember(appOverrides) { ReferenceRules.app(BuiltinReferences.book, appOverrides) }
-	val book = if (profileId == null) appBook else remember(appBook, own) { ReferenceRules.profile(appBook, own) }
-
-	// Поля измерений: в настройках — все встроенные виды, в профиле — его включённые виды (и свои тоже)
-	val groups: List<List<MeasureField>> = if (profileId == null) {
-		BuiltinRecordTypes.templates.filter { it.key != BuiltinRecordType.MEDICATION_INTAKE }.map { template ->
-			template.fields.filter { it.kind == FieldKind.NUMBER }.map { MeasureField(ReferenceKeys.builtin(template.key, it.key), template.name, it.label, it.unit, template.key) }
-		}
-	} else {
-		types.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE }.map { type ->
-			type.fields.filter { it.kind == FieldKind.NUMBER }.map { MeasureField(ReferenceKeys.measurement(type, it.key), type.name, it.label, it.unit, type.builtinKey) }
-		}
+	// Поля измерений — включённые виды профиля (и свои тоже)
+	val groups: List<List<MeasureField>> = types.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE }.map { type ->
+		type.fields.filter { it.kind == FieldKind.NUMBER }.map { MeasureField(ReferenceKeys.measurement(type, it.key), type.name, it.label, it.unit, type.builtinKey) }
 	}.filter { it.isNotEmpty() }
 
-	// Параметры анализов: из справочника, а в профиле ещё и те, что уже встречались в его анализах
+	// Параметры анализов: заданные в референсах и те, что уже встречались в анализах профиля
 	val labs: List<LabReference> = remember(book, labValues) {
-		val known = book.labs
-		val seen = LabTrends.parameterNames(labValues).filter { name -> known.none { ReferenceKeys.sameLab(it.name, name) } }
+		val seen = LabTrends.parameterNames(labValues).filter { book.lab(it) == null }
 			.map { name -> LabReference(name, labValues.lastOrNull { ReferenceKeys.sameLab(it.parameterName, name) }?.unit.orEmpty()) }
-		(known + seen).sortedBy { it.name.lowercase() }
+		(book.labs + seen).sortedBy { it.name.lowercase() }
 	}
 
 	var editing by remember { mutableStateOf<Editing?>(null) }
-
-	fun saveOwn(next: ReferenceBook) {
-		scope.launch { if (repository != null) repository.saveReferences(next) else app.settings.setReferences(next) }
+	fun save(next: ReferenceBook) {
+		scope.launch { repository.saveReferences(next) }
+		editing = null
 	}
-	val ownBook = if (profileId == null) appOverrides else own
 
 	Scaffold(
 		modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -161,16 +160,16 @@ fun ReferencesScreen(profileId: String?, onBack: () -> Unit) {
 					) {
 						item {
 							Text(
-								stringResource(if (profileId == null) R.string.references_hint_app else R.string.references_hint_profile),
+								stringResource(R.string.references_hint),
 								style = MaterialTheme.typography.bodySmall,
 								color = MaterialTheme.colorScheme.onSurfaceVariant,
 								modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
 							)
 						}
 						if (page == 0) {
-							measurementItems(groups, book, appBook, ownBook, profileId != null) { editing = Editing.Measure(it) }
+							measurementItems(groups, book) { editing = Editing.Measure(it) }
 						} else {
-							labItems(labs, appBook, ownBook, profileId != null, onAdd = { editing = Editing.Lab(null) }) { editing = Editing.Lab(it) }
+							labItems(labs, onAdd = { editing = Editing.Lab(null) }) { editing = Editing.Lab(it) }
 						}
 					}
 				}
@@ -182,41 +181,37 @@ fun ReferencesScreen(profileId: String?, onBack: () -> Unit) {
 		null -> Unit
 		is Editing.Measure -> {
 			val field = open.field
-			val stored = ownBook.measurements[field.key]
-			RangeSheet(
+			val stored = book.measurements[field.key]
+			ZonesSheet(
 				title = if (field.label == field.typeName) field.typeName else "${field.typeName} · ${field.label}",
+				name = null,
 				unit = field.unit,
-				initial = stored ?: if (profileId == null) appBook.measurements[field.key] else null,
-				// Чем закончится «пусто»: в профиле — значениями приложения, в настройках — встроенными
-				fallback = if (profileId == null) BuiltinReferences.book.measurement(field.key) else appBook.measurement(field.key),
-				fallbackLabel = if (profileId == null) R.string.references_builtin else R.string.references_from_app,
-				canReset = stored != null,
-				onReset = { saveOwn(ReferenceRules.withMeasurement(ownBook, field.key, null)); editing = null },
+				unitEditable = false,
+				initial = stored?.zones,
+				canDelete = stored != null,
+				onDelete = { save(ReferenceRules.withMeasurement(book, field.key, null)) },
 				onDismiss = { editing = null },
-				onSave = { range ->
-					// В профиле пустые границы ничего не перекрывают; в настройках пустое значение стирает встроенное
-					val value = if (profileId != null && range.isEmpty) null else range
-					saveOwn(ReferenceRules.withMeasurement(ownBook, field.key, value))
-					editing = null
+				onSave = { _, _, zones ->
+					// Пустая норма — убрать запись: поле снова «Не задано»
+					save(ReferenceRules.withMeasurement(book, field.key, zones.takeUnless { it.isEmpty }?.let { MeasurementReference(it, custom = true) }))
 				},
 			)
 		}
 		is Editing.Lab -> {
 			val lab = open.lab
-			val stored = lab?.let { ownBook.lab(it.name) }
-			val base = lab?.let { (if (profileId == null) BuiltinReferences.book else appBook).lab(it.name) }
-			LabSheet(
-				initial = if (profileId == null) lab else stored ?: lab?.copy(range = ReferenceRange()),
-				fallback = base?.range,
-				fallbackLabel = if (profileId == null) R.string.references_builtin else R.string.references_from_app,
-				canReset = stored != null,
-				resetIsDelete = stored != null && base == null,
-				onReset = { saveOwn(ReferenceRules.withLab(ownBook, lab!!.name, null)); editing = null },
+			val stored = lab?.let { book.lab(it.name) }
+			ZonesSheet(
+				title = lab?.name ?: stringResource(R.string.references_lab_new),
+				name = if (lab == null) "" else null,
+				unit = lab?.unit.orEmpty(),
+				unitEditable = true,
+				initial = stored?.zones,
+				canDelete = stored != null,
+				onDelete = { save(ReferenceRules.withLab(book, lab!!.name, null)) },
 				onDismiss = { editing = null },
-				onSave = { item ->
-					val cleared = profileId != null && item.range.isEmpty && item.unit.isBlank() && base != null
-					saveOwn(ReferenceRules.withLab(ownBook, lab?.name ?: item.name, item.takeUnless { cleared }))
-					editing = null
+				onSave = { name, unit, zones ->
+					val itemName = name ?: lab!!.name
+					save(ReferenceRules.withLab(book, itemName, LabReference(itemName, unit.orEmpty(), zones, stored?.code, custom = true)))
 				},
 			)
 		}
@@ -225,16 +220,16 @@ fun ReferencesScreen(profileId: String?, onBack: () -> Unit) {
 
 /** Вкладка «Измерения»: секция на вид, строка на числовое поле. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun LazyListScope.measurementItems(
-	groups: List<List<MeasureField>>,
-	book: ReferenceBook,
-	appBook: ReferenceBook,
-	ownBook: ReferenceBook,
-	inProfile: Boolean,
-	onEdit: (MeasureField) -> Unit,
-) {
+private fun LazyListScope.measurementItems(groups: List<List<MeasureField>>, book: ReferenceBook, onEdit: (MeasureField) -> Unit) {
 	if (groups.isEmpty()) {
-		item { EmptyNote(R.string.references_empty_measurements) }
+		item {
+			Text(
+				stringResource(R.string.references_empty_measurements),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+				modifier = Modifier.padding(16.dp),
+			)
+		}
 		return
 	}
 	groups.forEach { fields ->
@@ -242,38 +237,21 @@ private fun LazyListScope.measurementItems(
 		item(key = "h-" + fields.first().key) { SectionHeader(fields.first().typeName) }
 		fields.forEachIndexed { index, field ->
 			item(key = field.key) {
-				val range = book.measurement(field.key)
-				// В профиле видно, откуда граница: своя или из настроек приложения
-				val inherited = inProfile && ownBook.measurements[field.key] == null && appBook.measurement(field.key) != null
 				SegmentedListItem(
 					onClick = { onEdit(field) },
 					shapes = ListItemDefaults.segmentedShapes(index, fields.size),
 					colors = rowColors(),
 					leadingContent = { IconBadge(recordIconFor(field.kind)) },
-					supportingContent = {
-						Text(
-							listOfNotNull(
-								rangeText(range, field.unit),
-								stringResource(R.string.references_inherited).takeIf { inherited },
-							).joinToString(" · "),
-						)
-					},
+					supportingContent = { ZonesSummary(book.measurement(field.key), field.unit) },
 				) { Text(field.title(single), style = MaterialTheme.typography.titleMedium) }
 			}
 		}
 	}
 }
 
-/** Вкладка «Анализы»: параметры по алфавиту и кнопка добавления своего параметра. */
+/** Вкладка «Анализы»: кнопка добавления и параметры по алфавиту. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private fun LazyListScope.labItems(
-	labs: List<LabReference>,
-	appBook: ReferenceBook,
-	ownBook: ReferenceBook,
-	inProfile: Boolean,
-	onAdd: () -> Unit,
-	onEdit: (LabReference) -> Unit,
-) {
+private fun LazyListScope.labItems(labs: List<LabReference>, onAdd: () -> Unit, onEdit: (LabReference) -> Unit) {
 	item(key = "add") {
 		SegmentedListItem(
 			onClick = onAdd,
@@ -282,31 +260,37 @@ private fun LazyListScope.labItems(
 			leadingContent = { IconBadge(Icons.Default.Add) },
 		) { Text(stringResource(R.string.references_add_lab), style = MaterialTheme.typography.titleMedium) }
 	}
+	if (labs.isEmpty()) return
 	item(key = "labs-h") { SectionHeader(stringResource(R.string.references_tab_labs)) }
 	labs.forEachIndexed { index, lab ->
 		item(key = "lab-" + lab.name.lowercase()) {
-			val inherited = inProfile && ownBook.lab(lab.name) == null && appBook.lab(lab.name)?.range?.isEmpty == false
 			SegmentedListItem(
 				onClick = { onEdit(lab) },
 				shapes = ListItemDefaults.segmentedShapes(index, labs.size),
 				colors = rowColors(),
 				leadingContent = { IconBadge(Icons.Default.Science) },
-				supportingContent = {
-					Text(listOfNotNull(rangeText(lab.range.takeUnless { it.isEmpty }, lab.unit.ifBlank { null }), stringResource(R.string.references_inherited).takeIf { inherited }).joinToString(" · "))
-				},
+				supportingContent = { ZonesSummary(lab.zones.takeUnless { it.isEmpty }, lab.unit.ifBlank { null }) },
 			) { Text(lab.name, style = MaterialTheme.typography.titleMedium) }
 		}
 	}
 }
 
+/** Подпись строки: норма с единицей, ниже — жёлтая и оранжевая зоны, если заданы. */
 @Composable
-private fun EmptyNote(text: Int) {
-	Text(
-		stringResource(text),
-		style = MaterialTheme.typography.bodyMedium,
-		color = MaterialTheme.colorScheme.onSurfaceVariant,
-		modifier = Modifier.padding(16.dp),
-	)
+private fun ZonesSummary(zones: ReferenceZones?, unit: String?) {
+	Column {
+		Text(rangeText(zones?.green, unit))
+		if (zones != null && zones.hasOuterZones) {
+			Text(
+				listOfNotNull(
+					stringResource(R.string.references_zone_yellow_short, rangeText(zones.outerYellow, null)).takeIf { !zones.yellow.isEmpty },
+					stringResource(R.string.references_zone_orange_short, rangeText(zones.outerOrange, null)).takeIf { !zones.orange.isEmpty },
+				).joinToString(" · "),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
+	}
 }
 
 /** «60 – 100 уд/мин», «от 8000 шагов», «до 5,2 ммоль/л» или «Не задано». */
@@ -323,132 +307,127 @@ internal fun rangeText(range: ReferenceRange?, unit: String?): String {
 	return listOfNotNull(text, unit).joinToString(" ")
 }
 
-/** Две границы: «от» и «до». Пустое поле — граница не задана. */
-@Composable
-private fun RangeFields(min: String, max: String, onMin: (String) -> Unit, onMax: (String) -> Unit, orderOk: Boolean, minOk: Boolean, maxOk: Boolean) {
-	Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-		OutlinedTextField(
-			value = min,
-			onValueChange = onMin,
-			singleLine = true,
-			isError = !minOk || !orderOk,
-			keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-			label = { Text(stringResource(R.string.references_min)) },
-			modifier = Modifier.weight(1f),
-		)
-		OutlinedTextField(
-			value = max,
-			onValueChange = onMax,
-			singleLine = true,
-			isError = !maxOk || !orderOk,
-			supportingText = if (!orderOk) ({ Text(stringResource(R.string.labs_ref_error)) }) else null,
-			keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-			label = { Text(stringResource(R.string.references_max)) },
-			modifier = Modifier.weight(1f),
-		)
-	}
-}
-
 private fun String.toAmount(): BigDecimal? = normalizeAmount(this).toBigDecimalOrNull()
 
-/** Подсказка, что будет при пустых полях: значения уровня ниже. */
-@Composable
-private fun FallbackNote(fallback: ReferenceRange?, unit: String?, label: Int) {
-	if (fallback == null || fallback.isEmpty) return
-	Text(
-		stringResource(label, rangeText(fallback, unit)),
-		style = MaterialTheme.typography.bodySmall,
-		color = MaterialTheme.colorScheme.onSurfaceVariant,
-	)
+/** Поля одной зоны: «от» и «до». */
+private class RangeInput(range: ReferenceRange?) {
+	var min by mutableStateOf(formatAmount(range?.min))
+	var max by mutableStateOf(formatAmount(range?.max))
+	val minOk get() = min.isBlank() || min.toAmount() != null
+	val maxOk get() = max.isBlank() || max.toAmount() != null
+	val range get() = ReferenceRange(min.toAmount(), max.toAmount())
+	val ok get() = minOk && maxOk && range.isValid
 }
 
-/** Окно правки диапазона поля измерения. «Сбросить» убирает свою правку: снова действует уровень ниже. */
+/**
+ * Окно референса: у нового параметра анализа — название ([name] не `null`), у анализа — единица ([unit] не `null` и
+ * правится, у измерения — только подпись), норма и по желанию жёлтая и оранжевая зоны.
+ */
 @Composable
-private fun RangeSheet(
+private fun ZonesSheet(
 	title: String,
+	name: String?,
 	unit: String?,
-	initial: ReferenceRange?,
-	fallback: ReferenceRange?,
-	fallbackLabel: Int,
-	canReset: Boolean,
-	onReset: () -> Unit,
+	/** Единицу анализа можно править; у измерения она задана видом записи и только показывается. */
+	unitEditable: Boolean,
+	initial: ReferenceZones?,
+	canDelete: Boolean,
+	onDelete: () -> Unit,
 	onDismiss: () -> Unit,
-	onSave: (ReferenceRange) -> Unit,
+	onSave: (name: String?, unit: String?, zones: ReferenceZones) -> Unit,
 ) {
-	var min by remember { mutableStateOf(formatAmount(initial?.min)) }
-	var max by remember { mutableStateOf(formatAmount(initial?.max)) }
-	val parsedMin = min.toAmount()
-	val parsedMax = max.toAmount()
-	val minOk = min.isBlank() || parsedMin != null
-	val maxOk = max.isBlank() || parsedMax != null
-	val orderOk = parsedMin == null || parsedMax == null || parsedMin <= parsedMax
+	var nameText by remember { mutableStateOf(name.orEmpty()) }
+	var unitText by remember { mutableStateOf(unit.orEmpty()) }
+	val green = remember { RangeInput(initial?.green) }
+	val yellow = remember { RangeInput(initial?.yellow) }
+	val orange = remember { RangeInput(initial?.orange) }
+	var extra by remember { mutableStateOf(initial?.hasOuterZones == true) }
+	val zones = ReferenceZones(green.range, if (extra) yellow.range else ReferenceRange(), if (extra) orange.range else ReferenceRange())
+	val fieldsOk = green.ok && (!extra || (yellow.ok && orange.ok))
+	val nested = !fieldsOk || zones.isValid
 	EditSheet(
 		title = title,
 		saveLabel = stringResource(R.string.save),
-		saveEnabled = minOk && maxOk && orderOk,
+		saveEnabled = fieldsOk && nested && (name == null || nameText.isNotBlank()),
 		onDismiss = onDismiss,
-		onSave = { onSave(ReferenceRange(parsedMin, parsedMax)) },
-		dirty = rememberDirty(min, max),
-		extraAction = if (canReset) stringResource(R.string.references_reset) to onReset else null,
+		onSave = { onSave(name?.let { nameText.trim() }, unitText.trim(), zones) },
+		dirty = rememberDirty(nameText, unitText, green.min, green.max, yellow.min, yellow.max, orange.min, orange.max, extra),
+		extraAction = if (canDelete) stringResource(R.string.references_delete) to onDelete else null,
 	) {
-		unit?.let { Text(stringResource(R.string.references_unit, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-		RangeFields(min, max, { min = it }, { max = it }, orderOk, minOk, maxOk)
-		FallbackNote(fallback, unit, fallbackLabel)
-	}
-}
-
-/** Окно параметра анализа: название (у нового), единица и границы. Свой параметр без встроенного можно удалить. */
-@Composable
-private fun LabSheet(
-	initial: LabReference?,
-	fallback: ReferenceRange?,
-	fallbackLabel: Int,
-	canReset: Boolean,
-	resetIsDelete: Boolean,
-	onReset: () -> Unit,
-	onDismiss: () -> Unit,
-	onSave: (LabReference) -> Unit,
-) {
-	var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
-	var min by remember { mutableStateOf(formatAmount(initial?.range?.min)) }
-	var max by remember { mutableStateOf(formatAmount(initial?.range?.max)) }
-	val parsedMin = min.toAmount()
-	val parsedMax = max.toAmount()
-	val minOk = min.isBlank() || parsedMin != null
-	val maxOk = max.isBlank() || parsedMax != null
-	val orderOk = parsedMin == null || parsedMax == null || parsedMin <= parsedMax
-	EditSheet(
-		title = initial?.name ?: stringResource(R.string.references_lab_new),
-		saveLabel = stringResource(R.string.save),
-		saveEnabled = name.isNotBlank() && minOk && maxOk && orderOk,
-		onDismiss = onDismiss,
-		onSave = { onSave(LabReference(name.trim(), unit.trim(), ReferenceRange(parsedMin, parsedMax))) },
-		dirty = rememberDirty(name, unit, min, max),
-		extraAction = if (canReset) stringResource(if (resetIsDelete) R.string.references_delete else R.string.references_reset) to onReset else null,
-	) {
-		if (initial == null) {
+		if (name != null) {
 			OutlinedTextField(
-				value = name,
-				onValueChange = { name = it },
+				value = nameText,
+				onValueChange = { nameText = it },
 				singleLine = true,
 				label = { Text(stringResource(R.string.labs_param)) },
 				modifier = Modifier.fillMaxWidth(),
 			)
 		}
-		OutlinedTextField(
-			value = unit,
-			onValueChange = { unit = it },
-			singleLine = true,
-			label = { Text(stringResource(R.string.labs_unit)) },
-			modifier = Modifier.fillMaxWidth(),
-		)
-		RangeFields(min, max, { min = it }, { max = it }, orderOk, minOk, maxOk)
-		FallbackNote(fallback, unit.ifBlank { null }, fallbackLabel)
+		if (!unitEditable) {
+			unit?.let { Text(stringResource(R.string.references_unit, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+		} else {
+			OutlinedTextField(
+				value = unitText,
+				onValueChange = { unitText = it },
+				singleLine = true,
+				label = { Text(stringResource(R.string.labs_unit)) },
+				modifier = Modifier.fillMaxWidth(),
+			)
+		}
+		val palette = zonePalette()
+		ZoneFields(stringResource(R.string.references_green), palette.green, green)
+		if (extra) {
+			ZoneFields(stringResource(R.string.references_yellow), palette.yellow, yellow)
+			ZoneFields(stringResource(R.string.references_orange), palette.orange, orange)
+			Text(
+				stringResource(if (nested) R.string.references_zones_hint else R.string.references_zones_error),
+				style = MaterialTheme.typography.bodySmall,
+				color = if (nested) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+			)
+		} else {
+			TextButton(onClick = { extra = true }, shapes = ButtonDefaults.shapes()) {
+				Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+				Spacer(Modifier.width(8.dp))
+				Text(stringResource(R.string.references_more_zones))
+			}
+		}
 	}
 }
 
-/** Строка «Референсные значения» в настройках и в профиле: ведёт на [ReferencesScreen]. */
+/** Подпись зоны с цветной точкой и два поля: «от» и «до». */
+@Composable
+private fun ZoneFields(label: String, color: Color, input: RangeInput) {
+	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+			Spacer(Modifier.width(8.dp))
+			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			OutlinedTextField(
+				value = input.min,
+				onValueChange = { input.min = it },
+				singleLine = true,
+				isError = !input.minOk || !input.range.isValid,
+				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+				label = { Text(stringResource(R.string.references_min)) },
+				modifier = Modifier.weight(1f),
+			)
+			OutlinedTextField(
+				value = input.max,
+				onValueChange = { input.max = it },
+				singleLine = true,
+				isError = !input.maxOk || !input.range.isValid,
+				supportingText = if (!input.range.isValid) ({ Text(stringResource(R.string.labs_ref_error)) }) else null,
+				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+				label = { Text(stringResource(R.string.references_max)) },
+				modifier = Modifier.weight(1f),
+			)
+		}
+	}
+}
+
+/** Строка «Референсные значения» в настройках профиля: ведёт на [ReferencesScreen]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReferencesRow(index: Int, count: Int, onClick: () -> Unit) {

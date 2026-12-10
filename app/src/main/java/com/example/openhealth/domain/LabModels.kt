@@ -47,7 +47,29 @@ data class LabPoint(
 	val refMin: BigDecimal?,
 	val refMax: BigDecimal?,
 	val flag: LabFlag,
-)
+	/** Зоны референса значения ([LabZones.of]); `null` — нормы нет. */
+	val zones: ReferenceZones? = null,
+) {
+	/** Зона значения; `null` — нормы нет. */
+	val zone: Zone? get() = zones?.zone(value)
+}
+
+object LabZones {
+	/**
+	 * Зоны значения [value]. Норма из бланка (`refMin`/`refMax`) главнее: она — зелёная зона, а жёлтая и оранжевая берутся из
+	 * референса профиля [reference], если они охватывают эту норму. Без нормы из бланка — зоны референса профиля.
+	 * Референс другой единицы не используется (пустая единица подходит к любой).
+	 */
+	fun of(value: LabValue, reference: LabReference?): ReferenceZones? {
+		val profile = reference?.takeIf { sameUnit(it.unit, value.unit) }?.zones?.takeUnless { it.isEmpty }
+		if (value.refMin == null && value.refMax == null) return profile
+		val own = ReferenceZones(ReferenceRange(value.refMin, value.refMax))
+		val combined = profile?.let { own.copy(yellow = it.yellow, orange = it.orange) }
+		return combined?.takeIf { it.isValid } ?: own
+	}
+
+	fun sameUnit(a: String, b: String): Boolean = a.isBlank() || b.isBlank() || a.trim().equals(b.trim(), ignoreCase = true)
+}
 
 object LabTrends {
 	/** Положение значения: ниже нижней или выше верхней границы референса; без границ — NO_REFERENCE. */
@@ -70,15 +92,16 @@ object LabTrends {
 	 * Серия значений параметра [parameterName] по датам наборов. Значения удалённых наборов и записей пропускаются;
 	 * сравнение названий без учёта регистра и пробелов по краям. Сортировка: по дате, затем по набору.
 	 */
-	fun series(panels: List<LabPanel>, values: List<LabValue>, parameterName: String): List<LabPoint> {
+	fun series(panels: List<LabPanel>, values: List<LabValue>, parameterName: String, reference: LabReference? = null): List<LabPoint> {
 		val wanted = parameterName.trim()
 		val byId = panels.filter { !it.deleted }.associateBy { it.id }
 		return values
 			.filter { !it.deleted && it.parameterName.trim().equals(wanted, ignoreCase = true) && byId.containsKey(it.panelId) }
 			.map { v ->
+				val zones = LabZones.of(v, reference)
 				LabPoint(
 					date = byId.getValue(v.panelId).date, panelId = v.panelId, value = v.value, unit = v.unit,
-					refMin = v.refMin, refMax = v.refMax, flag = flag(v.value, v.refMin, v.refMax),
+					refMin = zones?.green?.min, refMax = zones?.green?.max, flag = flag(v.value, zones?.green?.min, zones?.green?.max), zones = zones,
 				)
 			}
 			.sortedWith(compareBy({ it.date }, { it.panelId }))

@@ -15,8 +15,11 @@
 
 ## Правило токенов
 В UI только `MaterialTheme.colorScheme.*` и типографика `MaterialTheme.typography.*`. Хардкод-цвета запрещены — иначе Monet и AMOLED не применятся.
+Исключение — смысловые цвета в `ui/theme/Theme.kt`, которые должны читаться одинаково в любой теме: `SuccessGreen` («принято»,
+норма) и цвета зон референса `ZoneYellow`, `ZoneOrange` (красная зона — `colorScheme.error`). Зоны рисует `ui/common/Zones.kt`
+(`zonePalette()`, `drawZones`): у графика с одной линией — все зоны, у нескольких линий — только нормы, точки вне нормы — цветом зоны.
 Состояния приёма: принято — `primary`; пора принять — смесь `surfaceContainer` и `errorContainer` (lerp 0.55), подпись `error`; пропущено и не отмечено — `error`/`errorContainer`;
-предстоящий и отложенный — нейтральные `surfaceContainer`/`onSurfaceVariant`. Вне нормы в анализах — `error` (выше) и `tertiary` (ниже).
+предстоящий и отложенный — нейтральные `surfaceContainer`/`onSurfaceVariant`. Значения анализов окрашиваются цветом своей зоны, красная зона — ещё и фоном `errorContainer`.
 
 ## Экран профиля
 Вкладки (нижняя `ShortNavigationBar`, на широком экране — `WideNavigationRail`):

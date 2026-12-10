@@ -162,8 +162,8 @@ internal fun ValueEditSheet(
 		} else {
 			references.lab(known)?.let { ref ->
 				if (unit.isBlank()) unit = ref.unit
-				if (refMin.isBlank()) refMin = formatAmount(ref.range.min)
-				if (refMax.isBlank()) refMax = formatAmount(ref.range.max)
+				if (refMin.isBlank()) refMin = formatAmount(ref.zones.green.min)
+				if (refMax.isBlank()) refMax = formatAmount(ref.zones.green.max)
 			}
 		}
 	}

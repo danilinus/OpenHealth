@@ -1,5 +1,7 @@
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.ui.common.zonePalette
+import com.example.openhealth.ui.common.drawZones
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -7,28 +9,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.example.openhealth.domain.LabFlag
 import com.example.openhealth.domain.LabPoint
 
 /**
- * Тренд параметра: плавная линия по датам, точки окрашены по положению относительно референса,
- * коридор нормы — плоской заливкой. Значения BigDecimal переводятся во Float только для отрисовки.
+ * Тренд параметра: плавная линия по датам, точки окрашены цветом своей зоны, за линией — зоны последней нормы
+ * (зелёная, жёлтая, оранжевая, красная). Значения BigDecimal переводятся во Float только для отрисовки.
  */
 @Composable
 fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 	val line = MaterialTheme.colorScheme.primary
-	// Коридор нормы — тем же зелёным, что зоны нормы на графиках сводки
-	val corridor = com.example.openhealth.ui.theme.SuccessGreen.copy(alpha = 0.16f)
+	val palette = zonePalette()
 	val background = MaterialTheme.colorScheme.surfaceContainer
-	val high = MaterialTheme.colorScheme.error
-	val low = MaterialTheme.colorScheme.tertiary
 	val normal = MaterialTheme.colorScheme.primary
 	val yRange = remember(points) { trendYRange(points) }
+	// Норма меняется от бланка к бланку; за графиком — зоны последней
+	val zones = remember(points) { points.lastOrNull { it.zones != null }?.zones }
 
 	Canvas(modifier.height(180.dp)) {
 		if (points.isEmpty()) return@Canvas
@@ -43,29 +42,7 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 
 		fun y(value: Float): Float = padY + (hi - value) / (hi - lo) * (size.height - 2 * padY)
 
-		// Коридор нормы: по точкам, где заданы обе границы.
-		val bands = points.mapNotNull { p ->
-			val min = p.refMin ?: return@mapNotNull null
-			val max = p.refMax ?: return@mapNotNull null
-			Triple(p.date.toEpochDay(), min.toFloat(), max.toFloat())
-		}
-		if (bands.size == 1) {
-			val (_, min, max) = bands.single()
-			drawRect(
-				color = corridor,
-				topLeft = Offset(padX, y(max)),
-				size = Size(size.width - 2 * padX, y(min) - y(max)),
-			)
-		} else if (bands.size > 1) {
-			val band = Path().apply {
-				bands.forEachIndexed { i, (day, _, max) ->
-					if (i == 0) moveTo(x(day), y(max)) else lineTo(x(day), y(max))
-				}
-				bands.asReversed().forEach { (day, min, _) -> lineTo(x(day), y(min)) }
-				close()
-			}
-			drawPath(band, corridor)
-		}
+		zones?.let { drawZones(it, palette, ::y, 0f, size.width, 0f, size.height, all = true) }
 
 		val offsets = points.map { Offset(x(it.date.toEpochDay()), y(it.value.toFloat())) }
 		if (offsets.size > 1) {
@@ -73,11 +50,7 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 		}
 		points.forEachIndexed { i, p ->
 			val center = offsets[i]
-			val color = when (p.flag) {
-				LabFlag.ABOVE -> high
-				LabFlag.BELOW -> low
-				LabFlag.NORMAL, LabFlag.NO_REFERENCE -> normal
-			}
+			val color = p.zone?.let(palette::of) ?: normal
 			drawCircle(color = color, radius = 6.dp.toPx(), center = center)
 			drawCircle(color = background, radius = 2.5.dp.toPx(), center = center)
 		}
@@ -86,7 +59,7 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 
 /** Диапазон оси Y: значения и границы норм плюс запас 15 %; почти плоская серия раздвигается на единицу. */
 internal fun trendYRange(points: List<LabPoint>): Pair<Float, Float> {
-	val all = points.flatMap { listOfNotNull(it.value, it.refMin, it.refMax) }.map { it.toFloat() }
+	val all = points.flatMap { listOf(it.value) + it.zones?.bounds.orEmpty() }.map { it.toFloat() }
 	if (all.isEmpty()) return 0f to 1f
 	var lo = all.min()
 	var hi = all.max()

@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.Zone
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -24,14 +25,9 @@ internal fun flagText(flag: LabFlag): String = stringResource(
 	},
 )
 
-/** Цвет значения: вне референса подсвечивается — выше нормы `error`, ниже — `tertiary`. */
+/** Цвет значения по зоне: зелёная, жёлтая, оранжевая, красная; без нормы — основной цвет текста. */
 @Composable
-internal fun flagColor(flag: LabFlag): Color = when (flag) {
-	LabFlag.ABOVE -> MaterialTheme.colorScheme.error
-	LabFlag.BELOW -> MaterialTheme.colorScheme.tertiary
-	LabFlag.NORMAL -> MaterialTheme.colorScheme.primary
-	LabFlag.NO_REFERENCE -> MaterialTheme.colorScheme.onSurfaceVariant
-}
+internal fun zoneColor(zone: Zone?): Color = zone?.let { com.example.openhealth.ui.common.zonePalette().of(it) } ?: MaterialTheme.colorScheme.onSurface
 
 /** Текст референса («Норма: 4 – 5.6», «Норма: от 4»), `null`, если границ нет. */
 @Composable

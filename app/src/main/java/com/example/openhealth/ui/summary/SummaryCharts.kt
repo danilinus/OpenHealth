@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.drawZones
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.res.stringResource
@@ -225,8 +226,11 @@ internal fun RecordChart(
 	fromMillis: Long,
 	toMillis: Long,
 	modifier: Modifier = Modifier,
-	/** Норма (цель) каждой линии по порядку [series]: зелёная зона за графиком. `null` — нормы нет. */
-	ranges: List<com.example.openhealth.domain.ReferenceRange?> = emptyList(),
+	/**
+	 * Зоны референса каждой линии по порядку [series]; `null` — нормы нет. У единственной линии с нормой за графиком все
+	 * зоны (зелёная, жёлтая, оранжевая, красная), у нескольких — только нормы; точки вне нормы окрашены цветом зоны.
+	 */
+	zones: List<com.example.openhealth.domain.ReferenceZones?> = emptyList(),
 ) {
 	val colors = seriesColors()
 	val grid = MaterialTheme.colorScheme.outlineVariant
@@ -236,10 +240,10 @@ internal fun RecordChart(
 	val measurer = rememberTextMeasurer()
 	val zone = remember { java.time.ZoneId.systemDefault() }
 	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
-	val normColor = com.example.openhealth.ui.theme.SuccessGreen
-	val range = remember(series, ranges) {
+	val palette = com.example.openhealth.ui.common.zonePalette()
+	val range = remember(series, zones) {
 		// Границы нормы входят в масштаб: зона видна, даже если значения пока далеко от неё
-		val bounds = ranges.filterNotNull().flatMap { r -> listOfNotNull(r.min, r.max) }.map { it.toFloat() }
+		val bounds = zones.filterNotNull().flatMap { it.bounds }.map { it.toFloat() }
 		val all = series.flatMap { s -> s.points.map { it.value.toFloat() } } + bounds
 		var lo = all.minOrNull() ?: 0f
 		var hi = all.maxOrNull() ?: 1f
@@ -329,16 +333,10 @@ internal fun RecordChart(
 				val xx = (x(at) - text.size.width / 2f).coerceIn(0f, size.width - text.size.width)
 				drawText(text, topLeft = Offset(xx, bottom + 4.dp.toPx()))
 			}
-			// Зона нормы: от нижней границы до верхней (у односторонней — до края графика) и тонкие линии по границам
-			ranges.forEach { r ->
-				if (r == null || r.isEmpty) return@forEach
-				val upper = r.max?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: top
-				val lower = r.min?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: bottom
-				if (lower > upper) drawRect(normColor.copy(alpha = 0.14f), Offset(left, upper), androidx.compose.ui.geometry.Size(right - left, lower - upper))
-				listOfNotNull(r.min, r.max).forEach { bound ->
-					val yy = y(bound.toFloat())
-					if (yy in top..bottom) drawLine(normColor.copy(alpha = 0.55f), Offset(left, yy), Offset(right, yy), strokeWidth = 1.dp.toPx())
-				}
+			// Зоны референса: у одной линии с нормой — все, у нескольких — только нормы, чтобы зоны не перекрывались
+			val withZones = zones.filterNotNull().filter { !it.isEmpty }
+			withZones.forEach { z ->
+				drawZones(z, palette, ::y, left, right, top, bottom, all = withZones.size == 1)
 			}
 			selected?.let { drawLine(cursor, Offset(x(it), top), Offset(x(it), bottom), strokeWidth = 1.5.dp.toPx()) }
 			series.forEachIndexed { i, s ->
@@ -351,9 +349,12 @@ internal fun RecordChart(
 					}
 					drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
 				}
+				val lineZones = zones.getOrNull(i)
 				s.points.forEachIndexed { index, point ->
 					val big = point.at == selected
-					drawCircle(color, radius = if (big) 7.dp.toPx() else 4.5.dp.toPx(), center = pts[index])
+					// Точка вне нормы — цветом своей зоны
+					val dot = lineZones?.zone(point.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }?.let(palette::of) ?: color
+					drawCircle(dot, radius = if (big) 7.dp.toPx() else 4.5.dp.toPx(), center = pts[index])
 					drawCircle(background, radius = if (big) 3.dp.toPx() else 2.dp.toPx(), center = pts[index])
 				}
 			}
