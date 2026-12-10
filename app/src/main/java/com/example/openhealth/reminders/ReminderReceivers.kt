@@ -27,6 +27,7 @@ internal object ReminderIntents {
 	const val ACTION_RECORD_DISMISSED = "com.example.openhealth.reminders.RECORD_DISMISSED"
 	const val ACTION_RECORD_SNOOZE = "com.example.openhealth.reminders.RECORD_SNOOZE"
 	const val ACTION_RECORD_SKIP = "com.example.openhealth.reminders.RECORD_SKIP"
+	const val ACTION_RECORD_POLL = "com.example.openhealth.reminders.RECORD_POLL"
 
 	private const val EXTRA_PROFILE = "profileId"
 	private const val EXTRA_SCHEDULE = "scheduleId"
@@ -43,6 +44,10 @@ internal object ReminderIntents {
 	/** Повтор уведомления измерения. */
 	fun recordRepeatIntent(context: Context, alarm: ReminderAlarm): Intent =
 		Intent(context, RecordAlarmReceiver::class.java).setAction(ACTION_RECORD_REPEAT).putAlarm(alarm)
+
+	/** Проверка Health Connect, пока висит уведомление измерения. */
+	fun recordPollIntent(context: Context, alarm: ReminderAlarm): Intent =
+		Intent(context, RecordAlarmReceiver::class.java).setAction(ACTION_RECORD_POLL).putAlarm(alarm)
 
 	/** Страховочная сверка уведомлений с дневником. */
 	fun heartbeatIntent(context: Context): Intent =
@@ -113,10 +118,10 @@ class RecordAlarmReceiver : BroadcastReceiver() {
 	override fun onReceive(context: Context, intent: Intent) {
 		val alarm = ReminderIntents.alarmFrom(intent) ?: return
 		val reminders = context.app.reminders
-		if (intent.action == ReminderIntents.ACTION_RECORD_REPEAT) {
-			reminders.runAsync(goAsync()) { reminders.onRecordRepeat(alarm) }
-		} else {
-			reminders.runAsync(goAsync()) { reminders.onRecordDue(alarm) }
+		when (intent.action) {
+			ReminderIntents.ACTION_RECORD_REPEAT -> reminders.runAsync(goAsync()) { reminders.onRecordRepeat(alarm) }
+			ReminderIntents.ACTION_RECORD_POLL -> reminders.runAsync(goAsync()) { reminders.onRecordPoll(alarm) }
+			else -> reminders.runAsync(goAsync()) { reminders.onRecordDue(alarm) }
 		}
 	}
 }

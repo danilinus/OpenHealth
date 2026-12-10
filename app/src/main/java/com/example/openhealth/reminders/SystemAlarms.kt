@@ -8,16 +8,19 @@ import android.os.Build
 
 /** Постановка и снятие будильников AlarmManager. Общее для приёмов, отложенных приёмов и записей. */
 internal object SystemAlarms {
-	/** Ставит [intent] на [atMillis]: точно, если разрешено, иначе неточно. Повторная постановка заменяет прежний будильник. */
-	fun set(context: Context, intent: Intent, requestCode: Int, atMillis: Long) {
+	/**
+	 * Ставит [intent] на [atMillis]: точно, если разрешено, иначе неточно. Повторная постановка заменяет прежний будильник.
+	 * [exact] = false — всегда неточно: для фоновых проверок, где минута-другая не важна, а батарея важна.
+	 */
+	fun set(context: Context, intent: Intent, requestCode: Int, atMillis: Long, exact: Boolean = true) {
 		val pending = PendingIntent.getBroadcast(
 			context, requestCode, intent,
 			PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 		)
 		val alarmManager = context.getSystemService(AlarmManager::class.java)
-		val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+		val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 		try {
-			if (exact) {
+			if (exact && canExact) {
 				alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
 			} else {
 				// Точные будильники не разрешены: напоминание придёт с небольшой задержкой, но придёт

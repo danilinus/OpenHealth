@@ -215,6 +215,24 @@ class HealthConnectSync(private val app: App) {
 		}
 	}
 
+	/** Приходит ли вид [kind] профиля из Health Connect в фоне: сверка включена, вид загружается, фоновое чтение разрешено. */
+	suspend fun importsInBackground(profileId: String, kind: BuiltinRecordType?): Boolean =
+		kind != null && enabled(profileId) && importEnabled(profileId, kind) && readers.any { it.kind == kind } &&
+			runCatching { backgroundGranted() }.getOrDefault(false)
+
+	/**
+	 * Сверка профиля ради уведомления об измерении [kind]: если весы или часы уже записали измерение, напоминание не нужно.
+	 * Только когда этот вид приходит в фоне; ограничена по времени, чтобы приёмник будильника успел закончить.
+	 */
+	suspend fun syncForReminder(profileId: String, kind: BuiltinRecordType) {
+		if (!importsInBackground(profileId, kind)) return
+		try {
+			kotlinx.coroutines.withTimeoutOrNull(REMINDER_SYNC_TIMEOUT_MILLIS) { sync(profileId) }
+		} catch (e: Exception) {
+			android.util.Log.w("HealthConnect", "Сверка для напоминания не удалась", e)
+		}
+	}
+
 	/** Сверка включённого профиля: при открытии экрана. Возвращает число новых и обновлённых записей. */
 	suspend fun syncIfEnabled(profileId: String): Int = if (enabled(profileId)) sync(profileId) else 0
 
@@ -456,6 +474,9 @@ class HealthConnectSync(private val app: App) {
 	private companion object {
 		/** Первое чтение вида: «за всё время» — десять лет; сколько отдаст Health Connect, решает разрешение на историю. */
 		const val ALL_TIME_DAYS = 3650L
+
+		/** Сколько ждать сверки перед уведомлением измерения: приёмнику будильника отведено около десяти секунд. */
+		const val REMINDER_SYNC_TIMEOUT_MILLIS = 6_000L
 
 		val LABELS = mapOf(
 			"READ_WEIGHT" to "Вес", "READ_BLOOD_PRESSURE" to "Давление", "READ_RESTING_HEART_RATE" to "Пульс покоя",

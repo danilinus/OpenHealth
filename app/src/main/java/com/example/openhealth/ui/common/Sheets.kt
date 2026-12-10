@@ -109,16 +109,29 @@ fun EditSheet(
  * закрытия. Пока [dirty], смахивание вниз, касание вне листа и «назад» не закрывают его, а спрашивают подтверждение.
  */
 @Composable
-fun DiscardGuardSheet(dirty: Boolean, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+fun DiscardGuardSheet(
+	dirty: Boolean,
+	onDismiss: () -> Unit,
+	/** Закрыть лист самому (с анимацией ухода вниз), например после короткого сообщения. */
+	closeRequested: Boolean = false,
+	content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirtyNow by rememberUpdatedState(dirty)
+	val sheetState = rememberBottomSheetState(
+		initialValue = SheetValue.Hidden,
+		enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+		confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
+	)
+	val dismiss by rememberUpdatedState(onDismiss)
+	LaunchedEffect(closeRequested) {
+		if (!closeRequested) return@LaunchedEffect
+		sheetState.hide()
+		dismiss()
+	}
 	ModalBottomSheet(
 		onDismissRequest = { if (dirtyNow) confirmDiscard = true else onDismiss() },
-		sheetState = rememberBottomSheetState(
-			initialValue = SheetValue.Hidden,
-			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-			confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
-		),
+		sheetState = sheetState,
 		content = content,
 	)
 	if (confirmDiscard) {

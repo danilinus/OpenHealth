@@ -156,6 +156,22 @@ class ProfileViewModel(
 		}
 	}.flowOn(Dispatchers.Default).stateIn(viewModelScope, started, null)
 
+	/**
+	 * Внесено ли плановое измерение [slot] — любым путём, в том числе пришло из Health Connect, пока открыто окно ввода.
+	 * Считается так же, как плановые измерения дня ([MeasurementPlan.slots]).
+	 */
+	fun slotDone(slot: MeasurementSlot): kotlinx.coroutines.flow.Flow<Boolean> {
+		val day = slot.moment.toLocalDate()
+		return combine(
+			repo.observeMeasurementSchedules(slot.typeId),
+			repo.observeRecords(slot.typeId, day.startOfDayMillis(zone), day.plusDays(1).startOfDayMillis(zone)),
+			repo.observeSkippedMeasurements(),
+		) { schedules, records, skipped ->
+			MeasurementPlan.slots(day, schedules, mapOf(slot.typeId to records.size), skipped)
+				.firstOrNull { it.scheduleId == slot.scheduleId && it.moment == slot.moment }?.done == true
+		}.distinctUntilChanged().flowOn(Dispatchers.Default)
+	}
+
 	/** «Пропустить» плановые измерения: они закрываются без записи, напоминания о них снимаются. */
 	fun skipMeasurements(slots: List<MeasurementSlot>) = viewModelScope.launch {
 		val keys = slots.map { MeasurementPlan.slotKey(it.scheduleId, it.moment) }

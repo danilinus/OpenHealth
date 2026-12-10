@@ -53,6 +53,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
 			.setColor(look?.color ?: Notification.COLOR_DEFAULT)
+			.setGroup(groupKey(alarm.profileId))
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
 			// Постоянное: не смахивается, пока приём не отмечен или не пропущен автоматически (см. cancelDose)
@@ -68,7 +69,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_SKIPPED, alarm))
 			.build()
 		if (alert) NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
-		post(alarm.key.hashCode(), notification)
+		post(alarm.profileId, alarm.key.hashCode(), notification, look)
 	}
 
 	/**
@@ -85,6 +86,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
 			.setColor(look?.color ?: Notification.COLOR_DEFAULT)
+			.setGroup(groupKey(alarm.profileId))
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			// Как у приёма: не уходит, пока запись не внесена; смахнули — вернётся (повтор)
 			.setOngoing(true)
@@ -96,12 +98,10 @@ internal class ReminderNotifications(private val context: Context) {
 			.addAction(0, context.getString(R.string.notify_action_skipped), actionIntent(ReminderIntents.ACTION_RECORD_SKIP, alarm))
 			.build()
 		if (alert) NotificationManagerCompat.from(context).cancel(recordId(alarm))
-		post(recordId(alarm), notification)
+		post(alarm.profileId, recordId(alarm), notification, look)
 	}
 
-	fun cancelRecord(alarm: ReminderAlarm) {
-		NotificationManagerCompat.from(context).cancel(recordId(alarm))
-	}
+	fun cancelRecord(alarm: ReminderAlarm) = cancel(alarm.profileId, recordId(alarm))
 
 	/**
 	 * Одно уведомление вместо нескольких: лекарства, которые пора принять, списком. Нажатие открывает окно подтверждения
@@ -122,6 +122,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
 			.setColor(look?.color ?: Notification.COLOR_DEFAULT)
+			.setGroup(groupKey(profileId))
 			.setStyle(style)
 			.setCategory(NotificationCompat.CATEGORY_REMINDER)
 			.setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -135,12 +136,10 @@ internal class ReminderNotifications(private val context: Context) {
 			.addAction(0, context.getString(R.string.notify_action_skipped_all), groupIntent(ReminderIntents.ACTION_GROUP_SKIPPED, profileId))
 			.build()
 		if (alert) NotificationManagerCompat.from(context).cancel(groupId(profileId))
-		post(groupId(profileId), notification)
+		post(profileId, groupId(profileId), notification, look)
 	}
 
-	fun cancelDoseGroup(profileId: String) {
-		NotificationManagerCompat.from(context).cancel(groupId(profileId))
-	}
+	fun cancelDoseGroup(profileId: String) = cancel(profileId, groupId(profileId))
 
 	private fun groupIntent(action: String, profileId: String): PendingIntent = PendingIntent.getBroadcast(
 		context,
@@ -149,9 +148,7 @@ internal class ReminderNotifications(private val context: Context) {
 		PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
 	)
 
-	fun cancelDose(alarm: ReminderAlarm) {
-		NotificationManagerCompat.from(context).cancel(alarm.key.hashCode())
-	}
+	fun cancelDose(alarm: ReminderAlarm) = cancel(alarm.profileId, alarm.key.hashCode())
 
 	/** [daysLeft] — на сколько дней хватит остатка, если уведомление по дням (иначе — по количеству). */
 	fun showLowStock(profileId: String, medication: Medication, look: ProfileLook? = null, daysLeft: Int? = null) {
@@ -169,18 +166,87 @@ internal class ReminderNotifications(private val context: Context) {
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда
 			.setColor(look?.color ?: Notification.COLOR_DEFAULT)
+			.setGroup(groupKey(profileId))
 			.setCategory(NotificationCompat.CATEGORY_STATUS)
 			.setAutoCancel(true)
 			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "low|$profileId|${medication.id}"))
 			.build()
-		post("low|$profileId|${medication.id}".hashCode(), notification)
+		post(profileId, "low|$profileId|${medication.id}".hashCode(), notification, look)
 	}
 
-	/** Без разрешения на уведомления (Android 13+ или выключено в системе) ничего не показываем. */
+	/**
+	 * Без разрешения на уведомления (Android 13+ или выключено в системе) ничего не показываем. Уведомление входит в группу
+	 * своего профиля ([groupKey]), и у группы появляется сводка: без неё Android сам собирает все уведомления приложения
+	 * в одну пачку, и напоминания разных профилей перемешиваются.
+	 */
 	@SuppressLint("MissingPermission")
-	private fun post(id: Int, notification: Notification) {
+	private fun post(profileId: String, id: Int, notification: Notification, look: ProfileLook?) {
 		val manager = NotificationManagerCompat.from(context)
-		if (manager.areNotificationsEnabled()) manager.notify(id, notification)
+		if (!manager.areNotificationsEnabled()) return
+		manager.notify(id, notification)
+		remember(profileId, id, shown = true)
+		manager.notify(summaryId(profileId), summary(profileId, look))
+	}
+
+	/** Снимает уведомление профиля; сводка его группы уходит вместе с последним уведомлением. */
+	private fun cancel(profileId: String, id: Int) {
+		NotificationManagerCompat.from(context).cancel(id)
+		remember(profileId, id, shown = false)
+		if (children(profileId).isEmpty()) NotificationManagerCompat.from(context).cancel(summaryId(profileId))
+	}
+
+	/**
+	 * Снимает сводки групп, в которых не осталось уведомлений: например, пользователь нажал на уведомление о низком
+	 * остатке (оно закрывается само), и у профиля больше ничего нет. Одинокая сводка выглядела бы пустым уведомлением.
+	 */
+	fun pruneSummaries() {
+		val manager = context.getSystemService(NotificationManager::class.java)
+		val active = runCatching { manager.activeNotifications.toList() }.getOrDefault(emptyList())
+		active.filter { it.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0 }.forEach { summary ->
+			val group = summary.notification.group ?: return@forEach
+			if (!group.startsWith(GROUP_PREFIX)) return@forEach
+			if (children(group.removePrefix(GROUP_PREFIX)).isEmpty()) manager.cancel(summary.id)
+		}
+	}
+
+	/** Сводка группы профиля: сама не звучит (звучат уведомления), нажатие открывает профиль. */
+	private fun summary(profileId: String, look: ProfileLook?): Notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
+		.setSmallIcon(R.drawable.ic_notification_dose)
+		.setContentTitle(look?.name ?: context.getString(R.string.app_name))
+		.setSubText(look?.name)
+		.setColor(look?.color ?: Notification.COLOR_DEFAULT)
+		.setGroup(groupKey(profileId))
+		.setGroupSummary(true)
+		.setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+		.setOnlyAlertOnce(true)
+		.setCategory(NotificationCompat.CATEGORY_REMINDER)
+		.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "summary|$profileId"))
+		.build()
+
+	/**
+	 * id уведомлений группы профиля, кроме сводки. Система применяет notify и cancel не мгновенно, поэтому только что
+	 * показанные и снятые уведомления учитываются по своей памяти ([recent]).
+	 */
+	private fun children(profileId: String): Set<Int> {
+		val key = groupKey(profileId)
+		val summary = summaryId(profileId)
+		val manager = context.getSystemService(NotificationManager::class.java)
+		val ids = runCatching { manager.activeNotifications.toList() }.getOrDefault(emptyList())
+			.filter { it.notification.group == key && it.id != summary }
+			.map { it.id }
+			.toMutableSet()
+		val now = System.currentTimeMillis()
+		synchronized(recent) {
+			recent.entries.removeAll { now - it.value.at > RECENT_MILLIS }
+			for ((id, change) in recent) {
+				if (!change.shown) ids -= id else if (change.profileId == profileId) ids += id
+			}
+		}
+		return ids
+	}
+
+	private fun remember(profileId: String, id: Int, shown: Boolean) = synchronized(recent) {
+		recent[id] = RecentChange(profileId, shown, System.currentTimeMillis())
 	}
 
 	/** Открывает приложение на профиле из [link]. [requestCode] делает PendingIntent уникальным для уведомления. */
@@ -208,7 +274,23 @@ internal class ReminderNotifications(private val context: Context) {
 
 		/** id объединённого уведомления о приёмах профиля. */
 		fun groupId(profileId: String): Int = "group|$profileId".hashCode()
+
+		private const val GROUP_PREFIX = "profile|"
+
+		/** Группа уведомлений профиля: у каждого профиля своя, поэтому Android не смешивает их уведомления. */
+		fun groupKey(profileId: String): String = GROUP_PREFIX + profileId
+
+		/** id сводки группы профиля. */
+		fun summaryId(profileId: String): Int = "summary|$profileId".hashCode()
+
+		/** Сколько помнить свои notify и cancel, пока система их не применила. */
+		private const val RECENT_MILLIS = 5_000L
+
+		/** Недавние показы и снятия уведомлений: общие для всех экземпляров, как и сами уведомления. */
+		private val recent = HashMap<Int, RecentChange>()
 	}
+
+	private class RecentChange(val profileId: String, val shown: Boolean, val at: Long)
 }
 
 /** Как профиль выглядит в уведомлении: имя в шапке (если профилей несколько) и цвет профиля ([Notification.COLOR_DEFAULT] — по умолчанию). */

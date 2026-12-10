@@ -80,6 +80,16 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
@@ -217,9 +227,21 @@ fun IntakeSheet(
 	previousValues: Map<String, Map<String, String>> = emptyMap(),
 	/** Ночной порог профиля: до него «сегодня» в логике приёмов — ещё вчерашний день. */
 	nightThreshold: LocalTime = com.example.openhealth.domain.DoseAttribution.DEFAULT_THRESHOLD,
+	/**
+	 * Плановое измерение уже внесено помимо этого окна (например, пришло из Health Connect): вместо ввода окно показывает
+	 * большую галочку и через пару секунд закрывается само.
+	 */
+	recordedElsewhere: Boolean = false,
 ) {
 	val colors = MaterialTheme.colorScheme
 	val haptics = rememberHaptics()
+	var closeNow by remember { mutableStateOf(false) }
+	LaunchedEffect(recordedElsewhere) {
+		if (!recordedElsewhere) return@LaunchedEffect
+		haptics.confirm()
+		kotlinx.coroutines.delay(RECORDED_ELSEWHERE_MILLIS)
+		closeNow = true
+	}
 
 	// Вид новой записи выбирается в самом окне; остальные пункты задаются снаружи
 	var typeId by remember { mutableStateOf(measurements.firstOrNull()?.type?.id) }
@@ -331,8 +353,11 @@ fun IntakeSheet(
 		entries.filterIsInstance<Entry.Measure>().any { e -> fieldValues[e.key]?.let { it != initialValues(e.item.type, e.item.existing, previousValues[e.item.type.id]) } == true } ||
 		note != (existingDose?.note ?: existingRecord?.userNote.orEmpty()) ||
 		intakeNow != initialIntakeNow || intake != initialIntake
-	DiscardGuardSheet(dirty = dirty, onDismiss = onDismiss) {
-		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp)) {
+	// Измерение уже внесено: ввод не нужен, и закрытию ничего не мешает
+	DiscardGuardSheet(dirty = dirty && !recordedElsewhere, onDismiss = onDismiss, closeRequested = closeNow) {
+		if (recordedElsewhere) {
+			RecordedElsewhere((only as? Entry.Measure)?.item?.type?.name)
+		} else Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp)) {
 			// Содержимое прокручивается, кнопки действий внизу всегда на виду
 			Column(
 				Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -656,6 +681,46 @@ private fun TypeCircle(type: RecordType, size: androidx.compose.ui.unit.Dp) {
 /**
  * Шапка окна с одним пунктом: значок, название и плановое время; у новой записи ([chooser]) шапка — кнопка выбора вида.
  */
+/** Сколько показывать галочку «измерение уже внесено», прежде чем окно закроется. */
+private const val RECORDED_ELSEWHERE_MILLIS = 2_000L
+
+/** Измерение уже внесено: круг выпрыгивает, в нём прорисовывается галочка; под ней — что именно внесено. */
+@Composable
+private fun RecordedElsewhere(typeName: String?) {
+	val colors = MaterialTheme.colorScheme
+	val circle = remember { Animatable(0f) }
+	val tick = remember { Animatable(0f) }
+	LaunchedEffect(Unit) {
+		circle.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+	}
+	LaunchedEffect(Unit) {
+		kotlinx.coroutines.delay(180)
+		tick.animateTo(1f, tween(durationMillis = 420))
+	}
+	Column(
+		Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 56.dp),
+		horizontalAlignment = Alignment.CenterHorizontally,
+		verticalArrangement = Arrangement.spacedBy(20.dp),
+	) {
+		Canvas(Modifier.size(136.dp).graphicsLayer { scaleX = circle.value; scaleY = circle.value }) {
+			drawCircle(colors.primaryContainer)
+			val check = Path().apply {
+				moveTo(size.width * 0.29f, size.height * 0.52f)
+				lineTo(size.width * 0.44f, size.height * 0.66f)
+				lineTo(size.width * 0.72f, size.height * 0.37f)
+			}
+			val measure = PathMeasure().apply { setPath(check, false) }
+			val drawn = Path()
+			measure.getSegment(0f, measure.length * tick.value, drawn, true)
+			drawPath(drawn, colors.onPrimaryContainer, style = Stroke(width = size.width * 0.08f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+		}
+		Text(stringResource(R.string.measurement_already_recorded), style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
+		if (typeName != null) {
+			Text(typeName, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+		}
+	}
+}
+
 @Composable
 private fun EntryHeader(entry: Entry, chooser: Boolean, onChoose: () -> Unit) {
 	val colors = MaterialTheme.colorScheme

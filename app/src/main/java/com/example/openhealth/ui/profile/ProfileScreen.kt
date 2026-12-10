@@ -138,7 +138,8 @@ private sealed interface Sheet {
 	data class MedicationEdit(val medication: Medication?) : Sheet
 	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
 	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
-	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null, val slot: MeasurementSlot? = null) : Sheet
+	/** [fromReminder] — открыто из уведомления об измерении: если измерение уже внесено (например, пришло из Health Connect), окно скажет об этом и закроется. */
+	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null, val slot: MeasurementSlot? = null, val fromReminder: Boolean = false) : Sheet
 	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null, val medicationId: String? = null) : Sheet
 	/** Выбор измерения для добавления: шаблон или своё. */
 	data object MeasurementPicker : Sheet
@@ -305,7 +306,7 @@ private fun ProfileScreenContent(
 					} else {
 						null
 					}
-					sheet = if (type != null && type.active) Sheet.RecordEdit(type, null, slot = slot) else Sheet.RecordTypeList
+					sheet = if (type != null && type.active) Sheet.RecordEdit(type, null, slot = slot, fromReminder = slot != null) else Sheet.RecordTypeList
 			}
 		}
 		onDeepLinkHandled()
@@ -637,8 +638,13 @@ private fun ProfileScreenContent(
 			// Правка уже сохранённой записи: виды и выключенные, иначе — только активные
 			val choices = if (open.entry != null) types else activeTypes
 			val type = open.type ?: choices.firstOrNull()
+			// Измерение из уведомления могло прийти из Health Connect (сверка идёт при открытии профиля) — и до, и после показа окна
+			val reminded = open.slot?.takeIf { open.fromReminder }
+			val recordedElsewhere by remember(reminded) { reminded?.let { vm.slotDone(it) } ?: kotlinx.coroutines.flow.flowOf(false) }
+				.collectAsState(initial = false)
 			if (type != null) {
 				IntakeSheet(
+					recordedElsewhere = recordedElsewhere,
 					doses = emptyList(),
 					measurements = listOf(MeasurementItem(type, open.slot, open.entry)),
 					snoozeMinutes = appSettings.snoozeMinutes,

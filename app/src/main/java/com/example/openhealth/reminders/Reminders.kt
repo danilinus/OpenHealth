@@ -1,6 +1,8 @@
 package com.example.openhealth.reminders
 
+import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseAttribution
+import com.example.openhealth.domain.RecordType
 import java.time.Instant
 import android.content.BroadcastReceiver
 import android.app.Notification
@@ -108,6 +110,7 @@ class Reminders(private val app: App) {
 		syncRecordNotices(nowLocal())
 		scheduleMissedChecks()
 		sweepLowStock()
+		notifications.pruneSummaries()
 		scheduleHeartbeat()
 	}
 
@@ -126,6 +129,7 @@ class Reminders(private val app: App) {
 		syncPendingDoses(nowLocal())
 		syncRecordNotices(nowLocal())
 		sweepLowStock()
+		notifications.pruneSummaries()
 		scheduleHeartbeat()
 	}
 
@@ -152,10 +156,71 @@ class Reminders(private val app: App) {
 		notifyIfDue(alarm)
 	}
 
-	/** Срабатывание напоминания о записи: ставит следующее и показывает уведомление, если пора. */
-	suspend fun onRecordDue(alarm: ReminderAlarm) = mutex.withLock {
-		applyRecordChanges(fired = alarm)
-		notifyRecordIfDue(alarm)
+	/**
+	 * Срабатывание напоминания о записи: ставит следующее и показывает уведомление, если пора. Сначала подтягивается
+	 * Health Connect: если измерение уже сделано (умные весы), уведомления не будет.
+	 */
+	suspend fun onRecordDue(alarm: ReminderAlarm) {
+		refreshFromHealthConnect(alarm)
+		mutex.withLock {
+			applyRecordChanges(fired = alarm)
+			notifyRecordIfDue(alarm)
+		}
+	}
+
+	/**
+	 * Проверка Health Connect, пока висит уведомление измерения: измерение с весов или часов закрывает плановое, и
+	 * уведомление пропадает, даже если приложение закрыто. Пока измерение ждёт, проверка ставится снова.
+	 */
+	suspend fun onRecordPoll(alarm: ReminderAlarm) {
+		refreshFromHealthConnect(alarm)
+		mutex.withLock {
+			val type = openRecordType(alarm)
+			if (type == null) return@withLock dropRecordNotice(alarm)
+			// Отложенное измерение не опрашивается: проверка вернётся вместе с уведомлением
+			if ((loadRepeats()[RECORD_SNOOZE_PREFIX + alarm.key] ?: 0L) > System.currentTimeMillis()) return@withLock
+			armHealthConnectPoll(alarm, type, force = true)
+		}
+	}
+
+	/** Вид открытого планового измерения [alarm]: оно напоминает, не внесено и срок не вышел. `null` — уведомление не нужно. */
+	private suspend fun openRecordType(alarm: ReminderAlarm): RecordType? {
+		if (!profileExists(alarm.profileId)) return null
+		val repo = app.registry.repository(alarm.profileId)
+		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId }?.takeIf { it.remindersEnabled } ?: return null
+		val type = repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId } ?: return null
+		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
+		if (isMeasurementDone(alarm.profileId, repo, schedule.typeId, moment) || recordDeadlinePassed(repo, moment)) return null
+		return type
+	}
+
+	/**
+	 * Фоновая сверка с Health Connect профиля [alarm] перед решением об уведомлении измерения. Вне [mutex]: сверка сама
+	 * перепланирует напоминания, если что-то пришло. Ничего не делает, если вид не загружается или нет фонового доступа.
+	 */
+	private suspend fun refreshFromHealthConnect(alarm: ReminderAlarm) {
+		val kind = recordKind(alarm) ?: return
+		app.healthConnect.syncForReminder(alarm.profileId, kind)
+	}
+
+	/** Встроенный вид планового измерения [alarm] (вес, давление…): только их приносит Health Connect. */
+	private suspend fun recordKind(alarm: ReminderAlarm): BuiltinRecordType? {
+		if (!profileExists(alarm.profileId)) return null
+		val repo = app.registry.repository(alarm.profileId)
+		val schedule = repo.observeMeasurementSchedules().first().firstOrNull { it.id == alarm.scheduleId } ?: return null
+		return repo.observeRecordTypes(activeOnly = true).first().firstOrNull { it.id == schedule.typeId }?.builtinKey
+	}
+
+	/**
+	 * Ставит проверку Health Connect для показанного уведомления измерения через [HEALTH_CONNECT_POLL_MILLIS], если этот
+	 * вид загружается в фоне. [force] — заменить стоящую; без него уже стоящая не трогается (иначе каждая сверка отодвигала бы её).
+	 */
+	private suspend fun armHealthConnectPoll(alarm: ReminderAlarm, type: RecordType, force: Boolean) {
+		val intent = ReminderIntents.recordPollIntent(app, alarm)
+		val code = recordPollRequestCode(alarm)
+		if (!app.healthConnect.importsInBackground(alarm.profileId, type.builtinKey)) return SystemAlarms.cancel(app, intent, code)
+		if (!force && SystemAlarms.exists(app, intent, code)) return
+		SystemAlarms.set(app, intent, code, System.currentTimeMillis() + HEALTH_CONNECT_POLL_MILLIS, exact = false)
 	}
 
 	/**
@@ -164,13 +229,18 @@ class Reminders(private val app: App) {
 	 * Отложенный будильник не входит в состояние планировщика, поэтому перепланирование его не снимает.
 	 */
 	suspend fun snooze(alarm: ReminderAlarm, minutes: Int? = null) {
-		val at = minutes?.let { SnoozePolicy.fireAt(System.currentTimeMillis(), it) }
-			?: SnoozePolicy.fireAt(System.currentTimeMillis(), SnoozePolicy.normalize(app.settings.settings.first().snoozeMinutes))
+		val at = SnoozePolicy.fireAt(System.currentTimeMillis(), minutes ?: snoozeMinutes())
 		snoozeUntil(alarm, at)
 	}
 
-	/** «Отложить» на свой момент [atMillis] (epoch millis). Момент в прошлом или отметка приёма отменяют отсрочку. */
-	suspend fun snoozeUntil(alarm: ReminderAlarm, atMillis: Long) {
+	/**
+	 * «Отложить» на свой момент [atMillis] (epoch millis). Момент в прошлом или отметка приёма отменяют отсрочку.
+	 * Под [mutex]: нажатие в уведомлении часто будит процесс, и тут же идёт перепланирование при старте приложения —
+	 * без блокировки оно могло прочитать приём ещё не отложенным и перебить будильник отсрочки.
+	 */
+	suspend fun snoozeUntil(alarm: ReminderAlarm, atMillis: Long) = mutex.withLock { snoozeLocked(alarm, atMillis) }
+
+	private suspend fun snoozeLocked(alarm: ReminderAlarm, atMillis: Long) {
 		dropNotice(alarm)
 		if (atMillis <= System.currentTimeMillis()) return
 		if (!profileExists(alarm.profileId)) return
@@ -183,13 +253,15 @@ class Reminders(private val app: App) {
 		repo.snoozeDose(DoseKey(schedule.id, schedule.medicationId, alarm.atMillis), atMillis)
 		if (SnoozePolicy.allowed(true, schedule.remindersEnabled, false)) {
 			SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), atMillis)
+			// Момент отсрочки запоминается, как у повтора: если система снимет будильник, он будет поставлен заново
+			synchronized(prefs) { saveRepeats(loadRepeats() + (alarm.key to atMillis)) }
 			addNotice(alarm)
 		}
 		renderNotices(alarm.profileId, alert = false)
 	}
 
 	/** Срабатывание отложенного приёма: повторно показывает уведомление, если приём ещё не отмечен. */
-	suspend fun onSnoozeDue(alarm: ReminderAlarm) = notifyIfDue(alarm, repeat = true)
+	suspend fun onSnoozeDue(alarm: ReminderAlarm) = mutex.withLock { notifyIfDue(alarm, repeat = true) }
 
 	/** Приёмы профиля, которые сейчас ждут отметки и показываются уведомлением: наступили, срок не вышел, не отмечены. */
 	private suspend fun pendingNotices(profileId: String): List<PendingNotice> {
@@ -228,13 +300,14 @@ class Reminders(private val app: App) {
 	}
 
 	/** «Принять все» и «Пропустить все» из объединённого уведомления: отмечает все ожидающие приёмы профиля. */
-	suspend fun markGroup(profileId: String, status: DoseStatus) {
-		pendingNotices(profileId).forEach { markDose(it.alarm, status) }
+	suspend fun markGroup(profileId: String, status: DoseStatus) = mutex.withLock {
+		pendingNotices(profileId).forEach { markDoseLocked(it.alarm, status) }
 	}
 
 	/** «Отложить» из объединённого уведомления: откладывает все ожидающие приёмы профиля на срок по умолчанию. */
-	suspend fun snoozeGroup(profileId: String) {
-		pendingNotices(profileId).forEach { snooze(it.alarm) }
+	suspend fun snoozeGroup(profileId: String) = mutex.withLock {
+		val at = SnoozePolicy.fireAt(System.currentTimeMillis(), snoozeMinutes())
+		pendingNotices(profileId).forEach { snoozeLocked(it.alarm, at) }
 	}
 
 	/** Смахнули объединённое уведомление: повторы всех его приёмов ставятся заново. */
@@ -245,7 +318,9 @@ class Reminders(private val app: App) {
 	}
 
 	/** Отметка приёма из уведомления: «принял» или «пропустил». Списывает остаток так же, как отметка на экране. */
-	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) {
+	suspend fun markDose(alarm: ReminderAlarm, status: DoseStatus) = mutex.withLock { markDoseLocked(alarm, status) }
+
+	private suspend fun markDoseLocked(alarm: ReminderAlarm, status: DoseStatus) {
 		dropNotice(alarm)
 		if (!profileExists(alarm.profileId)) return
 		val repo = app.registry.repository(alarm.profileId)
@@ -298,7 +373,12 @@ class Reminders(private val app: App) {
 	 */
 	private suspend fun armRepeat(alarm: ReminderAlarm, force: Boolean, repo: HealthRepository) {
 		val nowMillis = System.currentTimeMillis()
-		if (!force && loadRepeats()[alarm.key].let { it != null && it > nowMillis }) return
+		val remembered = loadRepeats()[alarm.key]
+		if (!force && remembered != null && remembered > nowMillis) {
+			// Повтор уже назначен: ставим его заново тем же моментом — после перезагрузки или остановки приложения
+			// системного будильника могло уже не быть, а запомненный момент остался
+			return SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), remembered)
+		}
 		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
 		val at = SnoozePolicy.repeatAt(nowMillis, snoozeMinutes(), deadline)
@@ -335,6 +415,7 @@ class Reminders(private val app: App) {
 		synchronized(prefs) { saveRepeats(loadRepeats() - (RECORD_SNOOZE_PREFIX + alarm.key)) }
 		notifications.showRecord(alarm, type, snoozeMinutes(), alert = repeat, look = lookFor(alarm.profileId))
 		armRecordRepeat(alarm, force = true, repo = repo)
+		armHealthConnectPoll(alarm, type, force = false)
 	}
 
 	/** Срок измерения вышел: ночной порог после планового момента, как у приёма. */
@@ -347,7 +428,11 @@ class Reminders(private val app: App) {
 	private suspend fun armRecordRepeat(alarm: ReminderAlarm, force: Boolean, repo: HealthRepository) {
 		val nowMillis = System.currentTimeMillis()
 		val key = RECORD_REPEAT_PREFIX + alarm.key
-		if (!force && loadRepeats()[key].let { it != null && it > nowMillis }) return
+		val remembered = loadRepeats()[key]
+		if (!force && remembered != null && remembered > nowMillis) {
+			// Как у приёма: назначенный повтор ставится заново тем же моментом, если система его сняла
+			return SystemAlarms.set(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm), remembered)
+		}
 		val planned = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		val deadline = DoseAttribution.deadline(planned, repo.observeNightThreshold().first()).atZone(zone).toInstant().toEpochMilli()
 		val at = SnoozePolicy.repeatAt(nowMillis, snoozeMinutes(), deadline)
@@ -360,11 +445,15 @@ class Reminders(private val app: App) {
 	private fun dropRecordNotice(alarm: ReminderAlarm) {
 		notifications.cancelRecord(alarm)
 		SystemAlarms.cancel(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm))
+		SystemAlarms.cancel(app, ReminderIntents.recordPollIntent(app, alarm), recordPollRequestCode(alarm))
 		synchronized(prefs) { saveRepeats(loadRepeats() - (RECORD_REPEAT_PREFIX + alarm.key) - (RECORD_SNOOZE_PREFIX + alarm.key)) }
 	}
 
 	/** Повторное срабатывание уведомления измерения: показывается заново (со звуком), если записи всё ещё нет. */
-	suspend fun onRecordRepeat(alarm: ReminderAlarm) = notifyRecordIfDue(alarm, repeat = true)
+	suspend fun onRecordRepeat(alarm: ReminderAlarm) {
+		refreshFromHealthConnect(alarm)
+		mutex.withLock { notifyRecordIfDue(alarm, repeat = true) }
+	}
 
 	/** Смахнули уведомление измерения: оно вернётся через срок отсрочки по умолчанию, пока записи нет. */
 	suspend fun onRecordDismissed(alarm: ReminderAlarm) = mutex.withLock {
@@ -396,9 +485,9 @@ class Reminders(private val app: App) {
 	}
 
 	/** «Отложить» измерение до [atMillis]: до этого момента уведомления нет, потом оно показывается заново. */
-	suspend fun snoozeRecordUntil(alarm: ReminderAlarm, atMillis: Long) {
+	suspend fun snoozeRecordUntil(alarm: ReminderAlarm, atMillis: Long) = mutex.withLock {
 		dropRecordNotice(alarm)
-		if (atMillis <= System.currentTimeMillis() || !profileExists(alarm.profileId)) return
+		if (atMillis <= System.currentTimeMillis() || !profileExists(alarm.profileId)) return@withLock
 		SystemAlarms.set(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm), atMillis)
 		synchronized(prefs) {
 			saveRepeats(loadRepeats() + (RECORD_REPEAT_PREFIX + alarm.key to atMillis) + (RECORD_SNOOZE_PREFIX + alarm.key to atMillis))
@@ -406,9 +495,9 @@ class Reminders(private val app: App) {
 	}
 
 	/** «Пропустить» измерение из уведомления: оно закрывается без записи, уведомление снимается. */
-	suspend fun skipRecord(alarm: ReminderAlarm) {
+	suspend fun skipRecord(alarm: ReminderAlarm) = mutex.withLock {
 		dropRecordNotice(alarm)
-		if (!profileExists(alarm.profileId)) return
+		if (!profileExists(alarm.profileId)) return@withLock
 		val repo = app.registry.repository(alarm.profileId)
 		val moment = Instant.ofEpochMilli(alarm.atMillis).atZone(zone).toLocalDateTime()
 		val key = MeasurementPlan.slotKey(alarm.scheduleId, moment)
@@ -429,15 +518,22 @@ class Reminders(private val app: App) {
 				val type = types[schedule.typeId]
 				for (slot in ScheduleCalculator.plannedMoments(schedule.asSchedule(), today.minusDays(1), today)) {
 					val alarm = ReminderAlarm(profile.id, schedule.id, slot.atZone(zone).toInstant().toEpochMilli())
-					// Отложенное измерение молчит до своего срока: его вернёт повтор-будильник
-					val snoozed = (loadRepeats()[RECORD_SNOOZE_PREFIX + alarm.key] ?: 0L) > System.currentTimeMillis()
-					val pending = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) && !snoozed &&
+					val open = type != null && schedule.remindersEnabled && !slot.isAfter(nowLocal) &&
 						!isMeasurementDone(profile.id, repo, schedule.typeId, slot) && !recordDeadlinePassed(repo, slot)
-					if (pending && type != null) {
-						notifications.showRecord(alarm, type, snoozeMinutes(), look = lookFor(profile.id))
-						armRecordRepeat(alarm, force = false, repo = repo)
-					} else {
-						dropRecordNotice(alarm)
+					val snoozedUntil = loadRepeats()[RECORD_SNOOZE_PREFIX + alarm.key]?.takeIf { it > System.currentTimeMillis() }
+					when {
+						!open || type == null -> dropRecordNotice(alarm)
+						snoozedUntil != null -> {
+							// Отложенное измерение молчит до своего срока, но будильник отсрочки остаётся и ставится заново:
+							// раньше сверка снимала его вместе с уведомлением, и отложенное больше не напоминало
+							notifications.cancelRecord(alarm)
+							SystemAlarms.set(app, ReminderIntents.recordRepeatIntent(app, alarm), recordRepeatRequestCode(alarm), snoozedUntil)
+						}
+						else -> {
+							notifications.showRecord(alarm, type, snoozeMinutes(), look = lookFor(profile.id))
+							armRecordRepeat(alarm, force = false, repo = repo)
+							armHealthConnectPoll(alarm, type, force = false)
+						}
 					}
 				}
 			}
@@ -472,8 +568,19 @@ class Reminders(private val app: App) {
 				ScheduleCalculator.plannedMoments(schedule, from, today).forEach { moment ->
 					if (!MissedDoses.isPending(moment, nowLocal, threshold)) return@forEach
 					val alarm = ReminderAlarm(profile.id, schedule.id, moment.atZone(zone).toInstant().toEpochMilli())
+					val event = repo.doseFor(schedule.id, alarm.atMillis)
+					val snoozedUntil = event?.takeIf { it.status == DoseStatus.SNOOZED }?.snoozedUntil?.takeIf { it > nowMillis }
+					if (snoozedUntil != null) {
+						// Отложенный приём молчит до своего срока, но его будильник ставится заново: после перезагрузки,
+						// остановки приложения или отсрочки на другом устройстве системного будильника может не быть
+						notifications.cancelDose(alarm)
+						SystemAlarms.set(app, ReminderIntents.snoozeIntent(app, alarm), snoozeRequestCode(alarm), snoozedUntil)
+						synchronized(prefs) { saveRepeats(loadRepeats() + (alarm.key to snoozedUntil)) }
+						addNotice(alarm)
+						return@forEach
+					}
 					// Отмеченный в приложении приём больше не ждёт: снимаем постоянное уведомление
-					if (!waitsForNotice(repo.doseFor(schedule.id, alarm.atMillis), nowMillis)) return@forEach notifications.cancelDose(alarm)
+					if (!waitsForNotice(event, nowMillis)) return@forEach notifications.cancelDose(alarm)
 					addNotice(alarm)
 						// Повтор: ставим, только если запомненный уже прошёл или его нет, иначе каждый запуск приложения отодвигал бы его
 					armRepeat(alarm, force = false, repo = repo)
@@ -685,6 +792,12 @@ class Reminders(private val app: App) {
 
 		/** requestCode повтора уведомления измерения. */
 		private fun recordRepeatRequestCode(alarm: ReminderAlarm): Int = "recrep|${alarm.key}".hashCode()
+
+		/** requestCode проверки Health Connect для уведомления измерения. */
+		private fun recordPollRequestCode(alarm: ReminderAlarm): Int = "recpoll|${alarm.key}".hashCode()
+
+		/** Как часто, пока висит уведомление измерения, проверять Health Connect: не пришло ли измерение с весов или часов. */
+		private const val HEALTH_CONNECT_POLL_MILLIS = 15 * 60_000L
 
 		/** requestCode напоминания о записи: отдельное пространство от приёмов. */
 		private fun recordRequestCode(alarm: ReminderAlarm): Int = "rec|${alarm.key}".hashCode()
