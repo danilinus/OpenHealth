@@ -579,6 +579,12 @@
 	<string name="labs_show_trend">Показать тренд</string>
 	<string name="labs_panel_new">Новый набор анализов</string>
 	<string name="labs_panel_edit">Набор анализов</string>
+	<string name="labs_panel_image_pick">Выбрать изображение набора</string>
+	<string name="labs_panel_image_remove">Убрать изображение</string>
+	<string name="image_choice_title">Изображение</string>
+	<string name="image_choice_gallery">Выбрать из галереи</string>
+	<string name="image_choice_existing">Уже добавленные</string>
+	<string name="image_choice_use">Использовать это изображение</string>
 	<string name="labs_panel_name">Название набора</string>
 	<string name="labs_date">Дата</string>
 	<string name="labs_laboratory">Лаборатория</string>
@@ -829,6 +835,7 @@
 	<string name="symptom_sex_protected">Секс с защитой</string>
 	<string name="symptom_sex_unprotected">Секс без защиты</string>
 	<string name="symptom_masturbation">Мастурбация</string>
+	<string name="summary_pressure_caption">Давление, %1$s</string>
 	<string name="chart_hint">Коснитесь графика или проведите по нему, чтобы увидеть значения</string>
 	<string name="notify_group_title">Пора принять: %1$d</string>
 	<string name="notify_action_taken_all">Принять все</string>
@@ -900,9 +907,3 @@
 	<string name="reminders_profile_color">Цвет профиля в уведомлениях</string>
 	<string name="reminders_profile_color_hint">Окрашивает название приложения и значок в шапке уведомления</string>
 </resources>
-	<string name="labs_panel_image_pick">Выбрать изображение набора</string>
-	<string name="labs_panel_image_remove">Убрать изображение</string>
-	<string name="image_choice_title">Изображение</string>
-	<string name="image_choice_gallery">Выбрать из галереи</string>
-	<string name="image_choice_existing">Уже добавленные</string>
-	<string name="image_choice_use">Использовать это изображение</string>

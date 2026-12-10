@@ -363,6 +363,8 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 	val zones = series.map { references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, it.field.key)) }
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
+	// Давление рисуется особо: «120/80» одной капсулой, пульс — отдельным графиком
+	val pressure = remember(type, series) { pressureSeries(type, series) }
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
 		Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -392,6 +394,25 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 				Column {
 					Text(formatFieldValue(s.field, total), style = MaterialTheme.typography.headlineSmall, color = seriesColors().first())
 					Text(formatShortDate(lastDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+				}
+			} else if (pressure != null && last != null) {
+				// Давление одной записью «120/80», пульс рядом отдельным числом
+				val lineColors = seriesColors()
+				val pulseSeries = pressure.pulse
+				val pulseNow = pulseSeries?.points?.lastOrNull()?.value
+				FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					Column {
+						Text(
+							formatAmount(pressure.systolic.points.last().value) + "/" + formatAmount(pressure.diastolic.points.last().value),
+							style = MaterialTheme.typography.headlineMedium,
+							color = lineColors.first(),
+						)
+						Text(stringResource(R.string.summary_pressure_caption, pressure.systolic.field.unit.orEmpty()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+					}
+					if (pulseSeries != null && pulseNow != null) Column {
+						Text(formatAmount(pulseNow), style = MaterialTheme.typography.headlineMedium, color = lineColors[1])
+						Text(listOfNotNull(pulseSeries.field.label, pulseSeries.field.unit).joinToString(", "), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+					}
 				}
 			} else if (series.isNotEmpty()) {
 				// Последние значения: крупно, цветом линии графика, с подписью — ничего не обрезается
@@ -427,13 +448,34 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 						Text(stringResource(R.string.summary_average_day, formatFieldValue(series.first().field, it)), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
+			} else if (pressure != null) {
+				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+					PressureChart(
+						pressure.systolic, pressure.diastolic, item.fromMillis, item.toMillis,
+						systolicZones = references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pressure.systolic.field.key)),
+						diastolicZones = references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pressure.diastolic.field.key)),
+					)
+					// Пульс — отдельным графиком со своей осью: у него другие числа, на общей оси давление и пульс слипаются
+					pressure.pulse?.let { pulse ->
+						RecordChart(
+							listOf(pulse), item.fromMillis, item.toMillis,
+							zones = listOf(references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pulse.field.key))),
+							height = 120.dp,
+							caption = listOfNotNull(pulse.field.label, pulse.field.unit).joinToString(", "),
+						)
+					}
+					if (item.options.extra) Text(
+						series.joinToString("\n") { s ->
+							val values = s.points.map { it.value }
+							"${s.field.label}: ${formatAmount(values.min())}–${formatAmount(values.max())}${s.field.unit?.let { " $it" }.orEmpty()}"
+						},
+						style = MaterialTheme.typography.bodySmall,
+						color = colors.onSurfaceVariant,
+					)
+				}
 			} else if (series.isNotEmpty()) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
 					RecordChart(series, item.fromMillis, item.toMillis, zones = zones)
-					Row(Modifier.fillMaxWidth()) {
-						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-					}
 					val stats = series.map { s ->
 						val values = s.points.map { it.value }
 						val unit = s.field.unit?.let { " $it" }.orEmpty()
