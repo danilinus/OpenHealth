@@ -31,8 +31,17 @@ data class MedicationOverview(
 	val counts: Map<LocalDate, DayCount> = emptyMap(),
 )
 
-/** Сколько приёмов (измерений) запланировано на день и сколько выполнено. */
-data class DayCount(val planned: Int, val done: Int)
+/**
+ * Сколько приёмов (измерений) запланировано на день, сколько из них выполнено и сколько сверх плана ([extra]: записи без
+ * планового измерения и разовые приёмы).
+ */
+data class DayCount(val planned: Int, val done: Int, val extra: Int = 0) {
+	/**
+	 * Сколько раз сделано за день, если плана на несколько приёмов нет (тогда «выполнено/всего» не пишется): «×2» рядом с
+	 * галочкой. 0 — число не нужно: приём один либо день расписан на несколько, и там «выполнено/всего».
+	 */
+	val repeats: Int get() = if (planned <= 1) (done + extra).takeIf { it > 1 } ?: 0 else 0
+}
 
 /** Точка числового ряда записи: момент (epoch millis) и значение. */
 data class SeriesPoint(val at: Long, val value: BigDecimal)
@@ -109,7 +118,7 @@ object PeriodOverview {
 			planned += slots.size
 			taken += done
 			failed += missed
-			counts[date] = DayCount(maxOf(slots.size, records), maxOf(done, records))
+			counts[date] = DayCount(slots.size, done, extra = maxOf(0, records - slots.size))
 			date to when {
 				slots.isEmpty() -> if (records > 0) DayMark.TAKEN else DayMark.NONE
 				else -> mark(slots.size, done, missed, skipped)
@@ -137,7 +146,7 @@ object PeriodOverview {
 			val count = byDay[date]?.size ?: 0
 			if (count > 0 && mark == DayMark.NONE) {
 				extra += count
-				counts[date] = DayCount(count, count)
+				counts[date] = DayCount(0, 0, extra = count)
 				date to DayMark.TAKEN
 			} else {
 				date to mark

@@ -181,6 +181,12 @@ private fun MarkWithCount(icon: androidx.compose.ui.graphics.vector.ImageVector?
 			Text("${count.done}/${count.planned}", fontSize = 9.sp, lineHeight = 10.sp, color = tint, maxLines = 1)
 			if (icon == null) com.example.openhealth.ui.common.MissedMark(tint, size * 0.36f) else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.36f))
 		}
+	} else if (count != null && count.repeats > 1 && icon != null && size >= 28.dp) {
+		// Сделано несколько раз при одном плановом (или без плана): число сбоку от галочки
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.36f))
+			Text("×${count.repeats}", fontSize = 9.sp, lineHeight = 10.sp, color = tint, maxLines = 1, softWrap = false)
+		}
 	} else {
 		if (icon == null) com.example.openhealth.ui.common.MissedMark(tint, iconSize) else Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
 	}

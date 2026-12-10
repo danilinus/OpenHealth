@@ -407,7 +407,14 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 			Text("${count!!.done}/${count.planned}", fontSize = 11.sp, lineHeight = 12.sp, color = tint, maxLines = 1)
 		}
 		when (mark) {
-			DayMark.TAKEN -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
+			DayMark.TAKEN -> {
+				// Сделано несколько раз при одном плановом (или без плана): число сбоку от галочки
+				val repeats = count?.repeats ?: 0
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
+					if (repeats > 1) Text("×$repeats", fontSize = 11.sp, lineHeight = 12.sp, color = tint, maxLines = 1, softWrap = false)
+				}
+			}
 			DayMark.MISSED -> com.example.openhealth.ui.common.MissedMark(tint, if (many) 20.dp else 22.dp)
 			DayMark.SKIPPED -> Icon(Icons.Default.Close, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
 			DayMark.PARTIAL -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))

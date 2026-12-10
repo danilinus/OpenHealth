@@ -92,7 +92,8 @@ class PeriodOverviewTest {
 		assertEquals(listOf(DayMark.TAKEN, DayMark.NONE, DayMark.NONE), overview.days.map { it.second })
 		assertEquals(2, overview.taken)
 		assertEquals(2, overview.planned)
-		assertEquals(DayCount(2, 2), overview.counts[from])
+		assertEquals(DayCount(0, 0, extra = 2), overview.counts[from])
+		assertEquals(2, overview.counts[from]?.repeats)
 		// ни плана, ни разовых приёмов в периоде — препарата в сводке нет
 		assertEquals(null, PeriodOverview.withManual(null, "m", from, to, listOf(LocalDateTime.of(2026, 4, 1, 9, 0))))
 	}
