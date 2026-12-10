@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.ui.common.formatFullDate
+import androidx.compose.runtime.Stable
 import com.example.openhealth.domain.LabStats
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
@@ -81,11 +83,80 @@ import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
 import kotlinx.coroutines.launch
 
-/** Открытый лист набора: `panel` = `null` — создание. */
-private class PanelEdit(val panel: LabPanel?)
+/** Открытая форма набора: `panel` = `null` — создание. */
+internal class PanelEdit(val panel: LabPanel?)
 
-/** Открытый лист значения: к какому набору относится и само значение (`null` — новое). */
-private class ValueEdit(val panelId: String, val value: LabValue?)
+/** Открытая форма значения: к какому набору относится и само значение (`null` — новое). */
+internal class ValueEdit(val panelId: String, val value: LabValue?)
+
+/**
+ * Открытые формы «Анализов» и раскрытый набор. Формы полноэкранные (как у препарата) и рисуются поверх всего экрана
+ * профиля ([LabForms]), поэтому состояние живёт в профиле, а не во вкладке.
+ */
+@Stable
+class LabFormsState {
+	internal var panel by mutableStateOf<PanelEdit?>(null)
+	internal var value by mutableStateOf<ValueEdit?>(null)
+	internal var expandedPanel by mutableStateOf<String?>(null)
+
+	/** Новый набор: открывает «+» профиля. */
+	fun createPanel() {
+		panel = PanelEdit(null)
+	}
+}
+
+@Composable
+fun rememberLabFormsState(): LabFormsState = remember { LabFormsState() }
+
+/**
+ * Формы набора и значения поверх экрана профиля. После создания набора он раскрывается и сразу открывается ввод
+ * первого значения. [catalogSex] — пол для норм справочника; `null` — не подставлять.
+ */
+@Composable
+fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com.example.openhealth.domain.Sex?) {
+	val scope = rememberCoroutineScope()
+	val valuesFlow = remember(repository) { repository.observeLabValues() }
+	val values by valuesFlow.collectAsState(initial = emptyList())
+	val referencesFlow = remember(repository) { repository.observeReferences() }
+	val book by referencesFlow.collectAsState(initial = ReferenceBook())
+	val app = androidx.compose.ui.platform.LocalContext.current.app
+	val catalog by app.catalog.catalog.collectAsState()
+	forms.panel?.let { edit ->
+		key(edit) {
+			PanelEditSheet(
+				initial = edit.panel,
+				onDismiss = { forms.panel = null },
+				onSave = { panel ->
+					scope.launch { repository.saveLabPanel(panel) }
+					forms.panel = null
+					if (edit.panel == null) {
+						// новый набор: раскрываем его и сразу вводим значения
+						forms.expandedPanel = panel.id
+						forms.value = ValueEdit(panel.id, null)
+					}
+				},
+			)
+		}
+	}
+	forms.value?.let { edit ->
+		// key — после «Сохранить и добавить ещё» форма пересоздаётся с пустыми полями
+		key(edit) {
+			ValueEditSheet(
+				panelId = edit.panelId,
+				initial = edit.value,
+				knownValues = values,
+				references = book,
+				catalog = catalog,
+				sex = catalogSex,
+				onDismiss = { forms.value = null },
+				onSave = { value, more ->
+					scope.launch { repository.saveLabValue(value) }
+					forms.value = if (more) ValueEdit(edit.panelId, null) else null
+				},
+			)
+		}
+	}
+}
 
 /** Действия над наборами и значениями; экран сам открывает листы и подтверждения. */
 private class LabActions(
@@ -112,18 +183,15 @@ private fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this,
 private fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
 
 /**
- * Раздел «Анализы» (вкладка профиля): наборы анализов (дата, лаборатория, параметры) и тренд выбранного параметра.
- * Данные — из [repository] текущего профиля. Новый набор открывает кнопка «+» профиля через [creatingPanel].
- * После создания набор раскрывается и сразу открывается ввод первого значения.
+ * Раздел «Анализы» (вкладка профиля): «Наборы» (дата, лаборатория, значения) и «Показатели» (параметры за все наборы).
+ * Данные — из [repository] текущего профиля. Формы набора и значения — в [forms], их рисует [LabForms].
  */
 @Composable
 fun LabsScreen(
 	repository: HealthRepository,
-	/** Пол для норм справочника при вводе значения; `null` — не подставлять (пол не указан или профиль животного). */
-	catalogSex: com.example.openhealth.domain.Sex? = null,
 	padding: PaddingValues,
-	creatingPanel: Boolean,
-	onCreatingPanelChange: (Boolean) -> Unit,
+	/** Открытые формы: рисует их [LabForms] поверх экрана профиля. */
+	forms: LabFormsState,
 	/** Открытая вкладка: 0 — «Наборы», 1 — «Показатели»; хранится в профиле, чтобы «Сводка» могла открыть показатели. */
 	page: Int = 0,
 	onPageChange: (Int) -> Unit = {},
@@ -147,12 +215,8 @@ fun LabsScreen(
 	val references = remember(book, catalog) { LabNorms(book, catalog) }
 	val scope = rememberCoroutineScope()
 
-	var expandedPanel by rememberSaveable { mutableStateOf<String?>(null) }
-	var editPanel by remember { mutableStateOf<PanelEdit?>(null) }
-	var editValue by remember { mutableStateOf<ValueEdit?>(null) }
 	var deletePanel by remember { mutableStateOf<LabPanel?>(null) }
 	var deleteValue by remember { mutableStateOf<LabValue?>(null) }
-	val shownPanel = if (creatingPanel) PanelEdit(null) else editPanel
 
 	val panels = panelsOrNull
 	val values = valuesOrNull
@@ -182,13 +246,13 @@ fun LabsScreen(
 					references = references,
 					padding = inner,
 					state = panelsState,
-					expandedPanel = expandedPanel,
-					onToggle = { id -> expandedPanel = if (expandedPanel == id) null else id },
+					expandedPanel = forms.expandedPanel,
+					onToggle = { id -> forms.expandedPanel = if (forms.expandedPanel == id) null else id },
 					actions = LabActions(
-						onEditPanel = { editPanel = PanelEdit(it) },
+						onEditPanel = { forms.panel = PanelEdit(it) },
 						onDeletePanel = { deletePanel = it },
-						onAddValue = { editValue = ValueEdit(it.id, null) },
-						onEditValue = { editValue = ValueEdit(it.panelId, it) },
+						onAddValue = { forms.value = ValueEdit(it.id, null) },
+						onEditValue = { forms.value = ValueEdit(it.panelId, it) },
 						onDeleteValue = { deleteValue = it },
 						onTrend = { name -> onFocus(LabStats.key(name, catalog)); onPageChange(1) },
 					),
@@ -197,40 +261,6 @@ fun LabsScreen(
 		}
 	}
 
-	shownPanel?.let { edit ->
-		PanelEditSheet(
-			initial = edit.panel,
-			onDismiss = { editPanel = null; onCreatingPanelChange(false) },
-			onSave = { panel ->
-				scope.launch { repository.saveLabPanel(panel) }
-				if (edit.panel == null) {
-					// новый набор: раскрываем его и сразу вводим значения
-					expandedPanel = panel.id
-					editValue = ValueEdit(panel.id, null)
-				}
-				editPanel = null
-				onCreatingPanelChange(false)
-			},
-		)
-	}
-	editValue?.let { edit ->
-		// key — после «Ещё» лист пересоздаётся с пустыми полями
-		key(edit) {
-			ValueEditSheet(
-				panelId = edit.panelId,
-				initial = edit.value,
-				knownValues = valuesOrNull.orEmpty(),
-				references = book,
-				catalog = catalog,
-				sex = catalogSex,
-				onDismiss = { editValue = null },
-				onSave = { value, more ->
-					scope.launch { repository.saveLabValue(value) }
-					editValue = if (more) ValueEdit(edit.panelId, null) else null
-				},
-			)
-		}
-	}
 	deletePanel?.let { panel ->
 		ConfirmDialog(
 			title = stringResource(R.string.labs_delete_panel_title),
@@ -334,8 +364,9 @@ private fun PanelRow(
 				supportingContent = {
 					Column {
 						Text(
-							listOfNotNull(
-								formatDate(panel.date),
+									listOfNotNull(
+										// без названия заголовок — полная дата, здесь её не повторяем
+										formatDate(panel.date).takeIf { panel.name.isNotBlank() },
 								panel.laboratory.takeIf { it.isNotBlank() },
 								pluralStringResource(R.plurals.labs_values_count, values.size, values.size),
 							).joinToString(" · "),
@@ -355,7 +386,7 @@ private fun PanelRow(
 					Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
 				},
 			) {
-				Text(panel.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				Text(panel.name.ifBlank { formatFullDate(panel.date) }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
 			}
 			ActionMenu(
 				expanded = menu,

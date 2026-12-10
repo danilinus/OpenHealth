@@ -270,7 +270,7 @@ private fun ProfileScreenContent(
 	// сохранения календарь остаётся на месте (на том же месяце), а не закрывается
 	var calendar by remember { mutableStateOf<CalendarTarget?>(null) }
 	// Новый набор анализов открывает кнопка «+» профиля, а сам лист живёт в разделе анализов
-	var creatingLabPanel by remember { mutableStateOf(false) }
+	val labForms = com.example.openhealth.ui.labs.rememberLabFormsState()
 	// Вкладка «Анализов» и раскрытый показатель: «Сводка» открывает отсюда показатели вне нормы
 	var labsPage by rememberSaveable { mutableStateOf(0) }
 	var labsFocus by rememberSaveable { mutableStateOf<String?>(null) }
@@ -325,11 +325,8 @@ private fun ProfileScreenContent(
 	val wide = isWideWindow()
 	val short = isShortWindow()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-	// Полоса вкладок сводки темнеет вместе с верхней панелью: обе меняют цвет, когда список прокручен
-	val tabsColor by androidx.compose.animation.animateColorAsState(
-		if (scrollBehavior.state.collapsedFraction > 0.01f) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surface,
-		label = "tabsColor",
-	)
+	// Полоса вкладок («Сводка», «Анализы») того же цвета, что верхняя панель в этот момент; узкая по высоте панель не сворачивается
+	val tabsColor = com.example.openhealth.ui.common.topBarTabsColor(scrollBehavior.takeUnless { short })
 
 	val undoLabel = stringResource(R.string.undo)
 	val editLabel = stringResource(R.string.profile_edit_title)
@@ -513,11 +510,8 @@ private fun ProfileScreenContent(
 						)
 						ProfileSection.LABS -> LabsScreen(
 							repository = repository,
-							// Нормы справочника — только человеку с указанным полом
-							catalogSex = profile?.takeIf { it.kind == com.example.openhealth.domain.ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
 							padding = padding,
-							creatingPanel = creatingLabPanel,
-							onCreatingPanelChange = { creatingLabPanel = it },
+							forms = labForms,
 							page = labsPage,
 							onPageChange = { labsPage = it },
 							focus = labsFocus,
@@ -568,7 +562,7 @@ private fun ProfileScreenContent(
 			onDose = { fabExpanded = false; sheet = if (medications.isEmpty()) Sheet.DoseEdit(null, newEntryMoment()) else Sheet.DosePick },
 			onSymptom = { fabExpanded = false; sheet = Sheet.Symptoms() },
 			onSchedule = { fabExpanded = false; sheet = Sheet.ScheduleEdit(null) },
-			onLabPanel = { fabExpanded = false; creatingLabPanel = true },
+			onLabPanel = { fabExpanded = false; labForms.createPanel() },
 		)
 	}
 
@@ -623,6 +617,13 @@ private fun ProfileScreenContent(
 			onDeleteManualDose = { vm.deleteManualDose(it) },
 		)
 	}
+	// Формы «Анализов» — полноэкранные, поверх панелей профиля (как форма препарата).
+	// Нормы справочника — только человеку с указанным полом.
+	com.example.openhealth.ui.labs.LabForms(
+		labForms,
+		repository,
+		catalogSex = profile?.takeIf { it.kind == com.example.openhealth.domain.ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
+	)
 	when (val open = sheet) {
 		null -> Unit
 		is Sheet.MedicationEdit -> MedicationSheet(

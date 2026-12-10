@@ -43,6 +43,9 @@ fun Long.toLocalDateTime(zone: ZoneId = ZoneId.systemDefault()): LocalDateTime =
 
 fun formatDate(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
+/** Полная дата: «10 декабря 2026 г.». */
+fun formatFullDate(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
+
 /** Короткая дата без года: «19 окт.». */
 fun formatShortDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM"))
 

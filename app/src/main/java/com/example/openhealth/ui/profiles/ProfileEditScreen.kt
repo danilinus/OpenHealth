@@ -96,7 +96,8 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirty = current != null && name.trim() != current.name
 	val requestClose = { if (dirty) confirmDiscard = true else onBack() }
-	BackHandler(onBack = requestClose)
+	// Перехват жеста только при несохранённом названии: иначе «назад» идёт в навигацию с её анимацией (predictive back)
+	BackHandler(enabled = dirty, onBack = requestClose)
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	Scaffold(

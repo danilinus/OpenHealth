@@ -2,6 +2,19 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import com.example.openhealth.ui.theme.Motion
+import androidx.compose.runtime.key
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.example.openhealth.ui.common.formatFullDate
+import com.example.openhealth.ui.common.FormScreen
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -50,23 +63,23 @@ import com.example.openhealth.R
 import com.example.openhealth.domain.LabPanel
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.ui.common.DateField
-import com.example.openhealth.ui.common.EditSheet
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.rememberDirty
 import java.time.LocalDate
 import java.util.UUID
 
-/** Лист набора анализов: создание ([initial] = `null`) или правка. Значения добавляются отдельно. */
+/**
+ * Форма набора анализов: создание ([initial] = `null`) или правка. Значения добавляются отдельно. Название
+ * необязательно: без него набор называется полной датой.
+ */
 @Composable
 internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (LabPanel) -> Unit) {
 	var name by remember { mutableStateOf(initial?.name.orEmpty()) }
 	var date by remember { mutableStateOf(initial?.date ?: LocalDate.now()) }
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
 	var note by remember { mutableStateOf(initial?.note.orEmpty()) }
-	EditSheet(
+	FormScreen(
 		title = stringResource(if (initial == null) R.string.labs_panel_new else R.string.labs_panel_edit),
-		saveLabel = stringResource(R.string.save),
-		saveEnabled = name.isNotBlank(),
 		onDismiss = onDismiss,
 		onSave = {
 			val now = System.currentTimeMillis()
@@ -89,6 +102,9 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 			onValueChange = { name = it },
 			singleLine = true,
 			label = { Text(stringResource(R.string.labs_panel_name)) },
+			// без названия в списке будет дата
+			placeholder = { Text(formatFullDate(date)) },
+			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
 		)
 		DateField(
@@ -102,6 +118,7 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 			onValueChange = { laboratory = it },
 			singleLine = true,
 			label = { Text(stringResource(R.string.labs_laboratory)) },
+			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
 		)
 		OutlinedTextField(
@@ -109,6 +126,7 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 			onValueChange = { note = it },
 			minLines = 2,
 			label = { Text(stringResource(R.string.note)) },
+			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
 		)
 	}
@@ -223,28 +241,52 @@ internal fun ValueEditSheet(
 		parsedMax?.let { LabUnits.convert(it, previous, next, lab) }?.let { refMax = formatAmount(it) }
 	}
 
-	EditSheet(
+	// Ошибки показываются после попытки сохранить, а не пока поле ещё заполняется
+	var attempted by remember { mutableStateOf(false) }
+	val valid = name.isNotBlank() && parsedValue != null && minOk && maxOk && orderOk
+	fun save(more: Boolean) {
+		if (!valid) {
+			attempted = true
+			return
+		}
+		build()?.let { onSave(it, more) }
+	}
+
+	FormScreen(
 		title = stringResource(if (initial == null) R.string.labs_value_new else R.string.labs_value_edit),
-		saveLabel = stringResource(R.string.save),
-		saveEnabled = name.isNotBlank() && parsedValue != null && minOk && maxOk && orderOk,
 		onDismiss = onDismiss,
-		onSave = { build()?.let { onSave(it, false) } },
+		onSave = { save(more = false) },
 		dirty = rememberDirty(name, value, unit, refMin, refMax),
-		extraAction = if (initial != null) null else stringResource(R.string.labs_save_more) to { build()?.let { onSave(it, true) } },
 	) {
-		OutlinedTextField(
-			value = name,
-			onValueChange = { name = it; picked = false },
-			singleLine = true,
-			leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-			label = { Text(stringResource(R.string.labs_param)) },
-			placeholder = { Text(stringResource(R.string.labs_param_search)) },
-			modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
-		)
-		if (suggestions.isNotEmpty() && !picked) {
-			Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-				Column(Modifier.padding(vertical = 4.dp)) {
-					suggestions.forEach { s -> SuggestionRow(s, catalog, language) { pick(s) } }
+		Column {
+			OutlinedTextField(
+				value = name,
+				onValueChange = { name = it; picked = false },
+				singleLine = true,
+				leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+				label = { Text(stringResource(R.string.name)) },
+				isError = attempted && name.isBlank(),
+				supportingText = if (attempted && name.isBlank()) ({ Text(stringResource(R.string.error_name_empty)) }) else null,
+				keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+				modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+			)
+			// Подсказки выезжают под полем и меняются плавно; при закрытии остаются последние, пока список сворачивается
+			val open = suggestions.isNotEmpty() && !picked
+			var shown by remember { mutableStateOf(suggestions) }
+			if (suggestions.isNotEmpty()) shown = suggestions
+			AnimatedVisibility(
+				visible = open,
+				enter = expandVertically(Motion.spatial()) + fadeIn(Motion.effects()),
+				exit = shrinkVertically(Motion.spatialFast()) + fadeOut(Motion.exit()),
+			) {
+				Surface(
+					shape = MaterialTheme.shapes.large,
+					color = MaterialTheme.colorScheme.surfaceContainerHigh,
+					modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+				) {
+					Column(Modifier.animateContentSize(Motion.spatial()).padding(vertical = 4.dp)) {
+						shown.forEach { s -> key(s.name) { SuggestionRow(s, catalog, language) { pick(s) } } }
+					}
 				}
 			}
 		}
@@ -253,8 +295,8 @@ internal fun ValueEditSheet(
 				value = value,
 				onValueChange = { value = it },
 				singleLine = true,
-				isError = value.isNotBlank() && parsedValue == null,
-				supportingText = if (value.isNotBlank() && parsedValue == null) ({ Text(stringResource(R.string.error_number)) }) else null,
+				isError = (value.isNotBlank() || attempted) && parsedValue == null,
+				supportingText = if ((value.isNotBlank() || attempted) && parsedValue == null) ({ Text(stringResource(R.string.error_number)) }) else null,
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
 				label = { Text(stringResource(R.string.labs_value)) },
 				modifier = Modifier.weight(1f).focusRequester(valueFocus),
@@ -293,6 +335,12 @@ internal fun ValueEditSheet(
 				label = { Text(stringResource(R.string.labs_ref_max)) },
 				modifier = Modifier.weight(1f),
 			)
+		}
+		// Как «Сохранить с графиком» у препарата: следующее значение того же набора сразу
+		if (initial == null) {
+			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { save(more = true) }, modifier = Modifier.fillMaxWidth()) {
+				Text(stringResource(R.string.labs_save_more))
+			}
 		}
 	}
 }

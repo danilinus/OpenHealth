@@ -431,7 +431,7 @@ fun HealthConnectScreen(profileId: String, onBack: () -> Unit) {
 					exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
 				) {
 					Column(Modifier.fillMaxSize()) {
-					PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = MaterialTheme.colorScheme.background) {
+					PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = com.example.openhealth.ui.common.topBarTabsColor(scrollBehavior)) {
 						listOf(R.string.hc_tab_import, R.string.hc_tab_export).forEachIndexed { index, label ->
 							Tab(
 								selected = pager.currentPage == index,

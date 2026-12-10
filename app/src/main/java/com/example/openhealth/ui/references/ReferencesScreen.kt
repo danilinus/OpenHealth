@@ -170,7 +170,7 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 	) { padding ->
 		val pager = rememberPagerState { 2 }
 		Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
-			PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = MaterialTheme.colorScheme.background) {
+			PrimaryTabRow(selectedTabIndex = pager.currentPage, containerColor = com.example.openhealth.ui.common.topBarTabsColor(scrollBehavior)) {
 				listOf(R.string.references_tab_measurements, R.string.references_tab_labs).forEachIndexed { index, label ->
 					Tab(
 						selected = pager.currentPage == index,
@@ -273,7 +273,7 @@ private fun CatalogSyncRow(kind: ProfileKind, sex: Sex, state: CatalogSync, vers
 					sex == Sex.UNSPECIFIED -> stringResource(R.string.references_sync_need_sex)
 					state is CatalogSync.Done && state.online -> stringResource(R.string.references_sync_done, state.version)
 					state is CatalogSync.Done -> stringResource(R.string.references_sync_offline, state.version)
-					else -> stringResource(R.string.references_sync_hint, version)
+					else -> stringResource(R.string.references_sync_hint)
 				}
 				Text(
 					note,
