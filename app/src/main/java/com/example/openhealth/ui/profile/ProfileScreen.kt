@@ -614,7 +614,10 @@ private fun ProfileScreenContent(
 			onSetSlotMark = { id, scheduleId, moment, mark -> vm.setSlotMark(id, scheduleId, moment, mark) },
 			onAddRecord = { type, day -> sheet = Sheet.RecordEdit(type, null, LocalDateTime.of(day, LocalTime.now().withSecond(0).withNano(0))) },
 			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
-			onDeleteManualDose = { vm.deleteManualDose(it) },
+			onDeleteManualDose = { deleteDose(it) },
+			onEditManualDose = { sheet = Sheet.DoseEdit(it) },
+			onEditRecord = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
+			onDeleteRecord = { deleteRecord(it) },
 		)
 	}
 	// Формы «Анализов» — полноэкранные, поверх панелей профиля (как форма препарата).

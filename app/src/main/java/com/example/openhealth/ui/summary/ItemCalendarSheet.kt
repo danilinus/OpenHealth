@@ -106,7 +106,11 @@ import com.example.openhealth.domain.PeriodOverview
 import com.example.openhealth.domain.PlannedDose
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordType
+import com.example.openhealth.ui.common.MenuAction
+import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.TooltipIconButton
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import com.example.openhealth.ui.common.formatDate
 import com.example.openhealth.ui.common.formatTime
 import com.example.openhealth.ui.common.startOfDayMillis
@@ -195,6 +199,9 @@ fun ItemCalendarSheet(
 	onAddRecord: (type: RecordType, day: LocalDate) -> Unit,
 	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
+	onEditManualDose: (DoseEvent) -> Unit,
+	onEditRecord: (RecordEntry) -> Unit,
+	onDeleteRecord: (RecordEntry) -> Unit,
 ) {
 	val id = target.id()
 	val title = when (target) {
@@ -287,6 +294,9 @@ fun ItemCalendarSheet(
 							onAddRecord = { if (target is CalendarTarget.OfMeasurement) onAddRecord(target.type, day) },
 							onAddManualDose = { time -> onAddManualDose(id, day, time) },
 							onDeleteManualDose = onDeleteManualDose,
+							onEditManualDose = onEditManualDose,
+							onEditRecord = onEditRecord,
+							onDeleteRecord = onDeleteRecord,
 						)
 					}
 					}
@@ -407,6 +417,20 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 	}
 }
 
+/** Меню «⋮» строки дня: изменить или удалить запись либо разовый приём. */
+@Composable
+private fun EntryActions(onEdit: () -> Unit, onDelete: () -> Unit) {
+	var open by remember { mutableStateOf(false) }
+	RowActions(
+		groups = listOf(
+			listOf(MenuAction(stringResource(R.string.edit), Icons.Default.Edit) { onEdit() }),
+			listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true) { onDelete() }),
+		),
+		open = open,
+		onOpenChange = { open = it },
+	)
+}
+
 /** Подробности выбранного дня: приёмы с галочками или записи и кнопка «Добавить запись». */
 @Composable
 private fun DayDetails(
@@ -419,6 +443,9 @@ private fun DayDetails(
 	onAddRecord: () -> Unit,
 	onAddManualDose: (LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
+	onEditManualDose: (DoseEvent) -> Unit,
+	onEditRecord: (RecordEntry) -> Unit,
+	onDeleteRecord: (RecordEntry) -> Unit,
 ) {
 	val colors = MaterialTheme.colorScheme
 	var addingTime by remember { mutableStateOf(false) }
@@ -469,7 +496,7 @@ private fun DayDetails(
 						Text(formatTime(event.takenAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
 						Spacer(Modifier.width(12.dp))
 						Text(stringResource(R.string.calendar_manual), style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, modifier = Modifier.weight(1f))
-						TooltipIconButton(stringResource(R.string.delete), Icons.Default.Close, { onDeleteManualDose(event) })
+						EntryActions(onEdit = { onEditManualDose(event) }, onDelete = { onDeleteManualDose(event) })
 					}
 				}
 				OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { addingTime = true }) { Text(stringResource(R.string.calendar_add_manual)) }
@@ -481,7 +508,8 @@ private fun DayDetails(
 				records.forEach { record ->
 					Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 						Text(formatTime(record.recordedAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
-						Text(recordDetail(target.type, record, yes, no), style = MaterialTheme.typography.bodyLarge, color = colors.primary)
+						Text(recordDetail(target.type, record, yes, no), style = MaterialTheme.typography.bodyLarge, color = colors.primary, modifier = Modifier.weight(1f))
+						EntryActions(onEdit = { onEditRecord(record) }, onDelete = { onDeleteRecord(record) })
 					}
 				}
 				if (records.isEmpty()) Text(stringResource(R.string.calendar_no_records), color = colors.onSurfaceVariant)
