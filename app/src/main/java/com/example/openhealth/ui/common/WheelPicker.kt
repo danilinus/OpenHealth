@@ -62,8 +62,11 @@ fun WheelPicker(
 	onSelected: (Int) -> Unit,
 	modifier: Modifier = Modifier,
 	itemHeight: Dp = WheelItemHeight,
+	/** `false` — выбор сообщается только когда колесо остановилось, а не на каждом шаге (список вокруг может меняться). */
+	liveUpdates: Boolean = true,
 ) {
 	val haptics = rememberHaptics()
+	val liveNow by rememberUpdatedState(liveUpdates)
 	val scope = rememberCoroutineScope()
 	val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
 	val state = rememberLazyListState(initialFirstVisibleItemIndex = safeIndex)
@@ -81,15 +84,23 @@ fun WheelPicker(
 	}
 	LaunchedEffect(state) {
 		snapshotFlow { centered }.distinctUntilChanged().collect { index ->
-			if (index in 0 until itemsSize && state.isScrollInProgress) {
+			if (index in 0 until itemsSize && state.isScrollInProgress && liveNow) {
 				haptics.tick()
 				onSelectedNow(index)
 			}
 		}
 	}
 	// Значение изменили снаружи (сброс, другое колесо): колесо подъезжает к нему
+	val lastSize = remember { intArrayOf(items.size) }
 	LaunchedEffect(safeIndex, items.size) {
-		if (!state.isScrollInProgress && centered != safeIndex) state.animateScrollToItem(safeIndex)
+		if (state.isScrollInProgress) return@LaunchedEffect
+		if (lastSize[0] != items.size) {
+			// Список стал другим (например, короткое колесо стало полным): встаём на выбранное сразу, без долгой прокрутки
+			lastSize[0] = items.size
+			state.scrollToItem(safeIndex)
+		} else if (centered != safeIndex) {
+			state.animateScrollToItem(safeIndex)
+		}
 	}
 	// Колесо остановилось: итоговое значение сообщается и без движения (например, после касания строки)
 	LaunchedEffect(state) {

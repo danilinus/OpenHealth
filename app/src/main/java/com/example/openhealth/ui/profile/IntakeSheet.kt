@@ -422,6 +422,7 @@ fun IntakeSheet(
 							errors = errorsOf(only),
 							attempted = attempted,
 							onChange = { fieldValues[only.key] = it },
+							previous = previousValues[only.item.type.id],
 						)
 					}
 					// Заметка встроенного вида «Настроение» уже есть среди его полей — общую не дублируем
