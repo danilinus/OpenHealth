@@ -7,6 +7,7 @@ domain/            чистый Kotlin: модели и правила (граф
 data/
   HealthRepository   интерфейс данных одного профиля
   SettingsRepository общие настройки приложения (DataStore): тема, Monet, AMOLED, отсрочка, вкладки по умолчанию
+  CatalogStore       справочник референсов: встроенный (assets, из catalog/references.json) или скачанный с сервера — новее
   local/             Room-база профиля: сущности, DAO, конвертеры, LocalHealthRepository
   registry/          ProfileRegistry (отдельная Room-БД) + открытие баз профилей по id
 reminders/           напоминания: AlarmManager, приёмники, уведомления, разрешения (Android, без UI)

@@ -1,5 +1,13 @@
 package com.example.openhealth.ui.references
 
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.domain.ProfileKind
+import com.example.openhealth.domain.CatalogRules
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,6 +118,26 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 	val types by typesFlow.collectAsState(initial = emptyList())
 	val labValuesFlow = remember(repository) { repository.observeLabValues() }
 	val labValues by labValuesFlow.collectAsState(initial = emptyList())
+	val profileFlow = remember(profileId) { app.registry.profile(profileId) }
+	val profile by profileFlow.collectAsState(initial = null)
+	val catalog by app.catalog.catalog.collectAsState()
+	LaunchedEffect(Unit) { app.catalog.load() }
+	var syncState by remember { mutableStateOf<CatalogSync>(CatalogSync.Idle) }
+
+	// Загрузка норм: сначала спросить сервер о новом справочнике (если профиль или другой профиль связан с сервером),
+	// затем разложить нормы по полу профиля. Без связи — из того справочника, что уже есть
+	val language = stringResource(R.string.catalog_language)
+	fun syncCatalog(sex: Sex) {
+		syncState = CatalogSync.Running
+		scope.launch {
+			val config = app.sync.configs.value.let { it[profileId] ?: it.values.firstOrNull() }
+			val online = config == null || runCatching { app.catalog.update(config.url, config.token) }.isSuccess
+			val current = app.catalog.load()
+			val next = CatalogRules.apply(book, current, sex, language)
+			repository.saveReferences(next)
+			syncState = CatalogSync.Done(current.version, online)
+		}
+	}
 
 	// Поля измерений — включённые виды профиля (и свои тоже)
 	val groups: List<List<MeasureField>> = types.filter { it.builtinKey != BuiltinRecordType.MEDICATION_INTAKE }.map { type ->
@@ -117,8 +145,8 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 	}.filter { it.isNotEmpty() }
 
 	// Параметры анализов: заданные в референсах и те, что уже встречались в анализах профиля
-	val labs: List<LabReference> = remember(book, labValues) {
-		val seen = LabTrends.parameterNames(labValues).filter { book.lab(it) == null }
+	val labs: List<LabReference> = remember(book, labValues, catalog) {
+		val seen = LabTrends.parameterNames(labValues).filter { CatalogRules.findLab(book, it, catalog) == null }
 			.map { name -> LabReference(name, labValues.lastOrNull { ReferenceKeys.sameLab(it.parameterName, name) }?.unit.orEmpty()) }
 		(book.labs + seen).sortedBy { it.name.lowercase() }
 	}
@@ -165,6 +193,9 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 								color = MaterialTheme.colorScheme.onSurfaceVariant,
 								modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
 							)
+						}
+						item(key = "sync") {
+							CatalogSyncRow(profile?.kind ?: ProfileKind.HUMAN, profile?.sex ?: Sex.UNSPECIFIED, syncState, catalog.version) { profile?.sex?.let(::syncCatalog) }
 						}
 						if (page == 0) {
 							measurementItems(groups, book) { editing = Editing.Measure(it) }
@@ -214,6 +245,51 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 					save(ReferenceRules.withLab(book, itemName, LabReference(itemName, unit.orEmpty(), zones, stored?.code, custom = true)))
 				},
 			)
+		}
+	}
+}
+
+/** Состояние загрузки норм из справочника. */
+private sealed interface CatalogSync {
+	data object Idle : CatalogSync
+	data object Running : CatalogSync
+	/** Готово: версия справочника и удалось ли спросить сервер. */
+	data class Done(val version: Int, val online: Boolean) : CatalogSync
+}
+
+/**
+ * Загрузка норм из справочника: подпись и кнопка синхронизации. Без пола или у животного кнопка серая, а подпись
+ * объясняет почему.
+ */
+@Composable
+private fun CatalogSyncRow(kind: ProfileKind, sex: Sex, state: CatalogSync, version: Int, onSync: () -> Unit) {
+	val enabled = kind == ProfileKind.HUMAN && sex != Sex.UNSPECIFIED && state != CatalogSync.Running
+	Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+		Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Text(stringResource(R.string.references_sync), style = MaterialTheme.typography.titleMedium)
+				val note = when {
+					kind == ProfileKind.ANIMAL -> stringResource(R.string.references_sync_animal)
+					sex == Sex.UNSPECIFIED -> stringResource(R.string.references_sync_need_sex)
+					state is CatalogSync.Done && state.online -> stringResource(R.string.references_sync_done, state.version)
+					state is CatalogSync.Done -> stringResource(R.string.references_sync_offline, state.version)
+					else -> stringResource(R.string.references_sync_hint, version)
+				}
+				Text(
+					note,
+					style = MaterialTheme.typography.bodySmall,
+					color = if (kind == ProfileKind.HUMAN && sex == Sex.UNSPECIFIED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+			}
+			Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+				if (state == CatalogSync.Running) {
+					CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.5.dp)
+				} else {
+					FilledTonalIconButton(onClick = onSync, enabled = enabled) {
+						Icon(Icons.Default.Sync, contentDescription = stringResource(R.string.references_sync))
+					}
+				}
+			}
 		}
 	}
 }

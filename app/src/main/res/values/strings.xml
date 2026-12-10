@@ -831,6 +831,14 @@
 	<string name="references_min">От</string>
 	<string name="references_max">До</string>
 	<string name="references_unit">Единица: %1$s</string>
+	<!-- Язык названий из справочника референсов: совпадает с языком интерфейса -->
+	<string name="catalog_language">ru</string>
+	<string name="references_sync">Нормы из справочника</string>
+	<string name="references_sync_hint">Общие нормы для взрослых по полу профиля (справочник, версия %1$d). Свои правки не заменяются, норма из бланка анализа главнее.</string>
+	<string name="references_sync_need_sex">Чтобы загрузить нормы, выберите пол в настройках профиля</string>
+	<string name="references_sync_animal">Для животных нормы из справочника не загружаются — задайте свои</string>
+	<string name="references_sync_done">Нормы загружены (справочник, версия %1$d)</string>
+	<string name="references_sync_offline">Сервер недоступен — нормы взяты из встроенного справочника (версия %1$d)</string>
 	<string name="references_green">Норма (зелёная зона)</string>
 	<string name="references_yellow">Жёлтая зона</string>
 	<string name="references_orange">Оранжевая зона</string>

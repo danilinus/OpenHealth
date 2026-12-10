@@ -12,6 +12,13 @@ application {
 	mainClass.set("oh.server.MainKt")
 }
 
+// Справочник референсов — общий файл приложения и сервера
+sourceSets {
+	main {
+		resources.srcDir(rootProject.file("catalog"))
+	}
+}
+
 dependencies {
 	implementation(libs.ktor.server.core)
 	implementation(libs.ktor.server.netty)

@@ -58,6 +58,26 @@ class ApiTest {
 	}
 
 	@Test
+	fun catalogIsServedOnlyWhenNewer() = withServer {
+		assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/catalog").status)
+		val full = client.get("/api/v1/catalog?since=0") { bearerAuth(token) }
+		assertEquals(HttpStatusCode.OK, full.status)
+		val version = Catalog.version(full.bodyAsText())!!
+		assertTrue(version > 0)
+		assertEquals(HttpStatusCode.NoContent, client.get("/api/v1/catalog?since=$version") { bearerAuth(token) }.status)
+	}
+
+	@Test
+	fun catalogFromDataFolderWinsWhenNewer() {
+		val override = File.createTempFile("references", ".json").also { it.deleteOnExit() }
+		val bundled = Catalog().current()!!.second
+		override.writeText("""{"version": ${bundled + 1}, "labs": []}""")
+		assertEquals(bundled + 1, Catalog(override).current()!!.second)
+		override.writeText("""{"version": 0}""")
+		assertEquals(bundled, Catalog(override).current()!!.second)
+	}
+
+	@Test
 	fun requiresTheToken() = withServer {
 		assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/profiles").status)
 		assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/profiles") { bearerAuth("wrong") }.status)

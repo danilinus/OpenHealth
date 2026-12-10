@@ -22,6 +22,9 @@ class App : Application() {
 	/** Напоминания о приёме: будильники, уведомления, низкий остаток. */
 	val reminders: Reminders by lazy { Reminders(this) }
 
+	/** Справочник референсов: встроенный и обновления с сервера. */
+	val catalog: com.example.openhealth.data.CatalogStore by lazy { com.example.openhealth.data.CatalogStore(this) }
+
 	val backup: com.example.openhealth.data.backup.BackupManager by lazy { com.example.openhealth.data.backup.BackupManager(this) }
 
 	/** Чтение данных здоровья из Health Connect (умные весы, часы) в записи профилей. */

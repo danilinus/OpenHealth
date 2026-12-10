@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.app
+import com.example.openhealth.domain.ReferenceCatalog
+import com.example.openhealth.domain.CatalogRules
 import com.example.openhealth.domain.Zone
 import com.example.openhealth.domain.ReferenceZones
 import com.example.openhealth.domain.ReferenceBook
@@ -92,11 +95,16 @@ private class LabActions(
 	val onTrend: (String) -> Unit,
 )
 
+/** Нормы профиля и справочник: по справочнику сокращение из бланка («HGB») находит норму «Гемоглобин». */
+internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?) {
+	fun lab(name: String) = CatalogRules.findLab(book, name, catalog)
+}
+
 /** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля. */
-private fun LabValue.zones(book: ReferenceBook): ReferenceZones? = LabZones.of(this, book.lab(parameterName))
+private fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName))
 
 /** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
-private fun LabValue.outside(book: ReferenceBook): Boolean = zones(book)?.zone(value).let { it != null && it != Zone.GREEN }
+private fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
 
 /**
  * Раздел «Анализы» (вкладка профиля): наборы анализов (дата, лаборатория, параметры) и тренд выбранного параметра.
@@ -117,7 +125,11 @@ fun LabsScreen(
 	val valuesOrNull by valuesFlow.collectAsState(initial = null)
 	// Нормы профиля: дают зоны значениям без нормы из бланка и жёлтую и оранжевую зоны остальным
 	val referencesFlow = remember(repository) { repository.observeReferences() }
-	val references by referencesFlow.collectAsState(initial = ReferenceBook())
+	val book by referencesFlow.collectAsState(initial = ReferenceBook())
+	val app = androidx.compose.ui.platform.LocalContext.current.app
+	val catalog by app.catalog.catalog.collectAsState()
+	androidx.compose.runtime.LaunchedEffect(Unit) { app.catalog.load() }
+	val references = remember(book, catalog) { LabNorms(book, catalog) }
 	val scope = rememberCoroutineScope()
 
 	var trendParam by rememberSaveable { mutableStateOf<String?>(null) }
@@ -176,7 +188,7 @@ fun LabsScreen(
 				panelId = edit.panelId,
 				initial = edit.value,
 				knownValues = valuesOrNull.orEmpty(),
-				references = references,
+				references = book,
 				onDismiss = { editValue = null },
 				onSave = { value, more ->
 					scope.launch { repository.saveLabValue(value) }
@@ -216,7 +228,7 @@ fun LabsScreen(
 private fun LabsList(
 	panels: List<LabPanel>,
 	values: List<LabValue>,
-	references: ReferenceBook,
+	references: LabNorms,
 	padding: PaddingValues,
 	trendParam: String?,
 	expandedPanel: String?,
@@ -319,7 +331,7 @@ private fun TrendCard(names: List<String>, chosen: String, points: List<LabPoint
 private fun PanelRow(
 	panel: LabPanel,
 	values: List<LabValue>,
-	references: ReferenceBook,
+	references: LabNorms,
 	index: Int,
 	count: Int,
 	open: Boolean,

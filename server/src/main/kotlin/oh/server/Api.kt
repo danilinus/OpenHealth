@@ -39,6 +39,8 @@ fun Application.ohModule(
 	remoteOf: (io.ktor.server.request.ApplicationRequest) -> String? = { it.local.remoteAddress },
 	/** Автоматические копии базы (если включены); `null` — раздел «копии» отвечает «выключено». */
 	backups: Backups? = null,
+	/** Справочник референсов для приложений. */
+	catalog: Catalog = Catalog(),
 ) {
 	// Настольная оболочка (Tauri) открывает страницу со своего адреса: запросы к API разрешены с любого источника. Это безопасно:
 	// доступ даёт токен в заголовке Authorization, а не cookie.
@@ -76,6 +78,15 @@ fun Application.ohModule(
 			}
 			get("/profiles") {
 				if (call.authorized()) call.respond(store.profiles())
+			}
+			// Справочник референсов: целиком, если версия новее той, что у приложения (`since`), иначе 204
+			get("/catalog") {
+				if (call.authorized()) {
+					val since = call.request.queryParameters["since"]?.toIntOrNull() ?: 0
+					val current = catalog.current()
+					if (current == null || current.second <= since) call.respond(HttpStatusCode.NoContent)
+					else call.respondBytes(current.first.toByteArray(Charsets.UTF_8), ContentType.Application.Json)
+				}
 			}
 			put("/profiles/{id}") {
 				if (!call.authorized()) return@put

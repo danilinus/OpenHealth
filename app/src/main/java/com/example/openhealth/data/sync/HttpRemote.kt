@@ -97,6 +97,9 @@ class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
 		call("GET", "/ping")
 	}
 
+	/** Справочник референсов, если на сервере версия новее [since]; `null` — новее нет (204). */
+	suspend fun catalog(since: Int): String? = call("GET", "/catalog?since=$since").takeIf { it.isNotBlank() }
+
 	suspend fun profiles(): List<RemoteProfile> = json.decodeFromString(ListSerializer(RemoteProfile.serializer()), call("GET", "/profiles"))
 
 	override suspend fun putProfile(profileId: String, name: String, sex: String?) {

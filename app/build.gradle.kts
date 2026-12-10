@@ -60,6 +60,13 @@ ksp {
 	arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Справочник референсов (catalog/references.json) — общий файл приложения и сервера: в приложении он лежит в assets
+androidComponents {
+	onVariants { variant ->
+		variant.sources.assets?.addStaticSourceDirectory(rootProject.file("catalog").path)
+	}
+}
+
 dependencies {
 	implementation(libs.androidx.core.ktx)
 	implementation(libs.androidx.activity.compose)
