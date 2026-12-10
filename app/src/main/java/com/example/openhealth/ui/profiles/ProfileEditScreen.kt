@@ -41,6 +41,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.shape.CircleShape
+import java.time.LocalTime
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,8 +82,10 @@ import com.example.openhealth.ui.common.rowColors
 import kotlinx.coroutines.launch
 
 /**
- * Страница профиля: название, пол, фото, цвета, ночной порог и вход в Health Connect. Фото, пол, цвета и порог сохраняются
- * сразу, название — кнопкой «Сохранить». Есть несохранённое название — выход (кнопка «назад», жест) спрашивает подтверждение.
+ * Страница профиля: название, пол, фото, цвета, ночной порог и вход в Health Connect. Все правки лежат в черновике и
+ * сохраняются кнопкой «Сохранить» (она активна, пока есть отличия от сохранённого). Есть несохранённая правка — выход (кнопка
+ * «назад», жест) спрашивает подтверждение. Новое фото кладётся в файлы сразу, но профилю назначается только при сохранении;
+ * при отказе файл удаляется.
  */
 @Composable
 fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect: (String) -> Unit, onOpenReferences: () -> Unit = {}) {
@@ -91,12 +96,28 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 	val nightThreshold by repository.observeNightThreshold().collectAsState(initial = null)
 	val scope = rememberCoroutineScope()
 	val current = profile
-	var name by remember(current?.id) { mutableStateOf(current?.name.orEmpty()) }
+	// Черновик правок; переживает переход на вложенные страницы (Health Connect, нормы)
+	var name by rememberSaveable(current?.id) { mutableStateOf(current?.name.orEmpty()) }
+	var avatar by rememberSaveable(current?.id) { mutableStateOf(current?.avatarPath) }
+	var sex by rememberSaveable(current?.id) { mutableStateOf(current?.sex ?: Sex.UNSPECIFIED) }
+	var kind by rememberSaveable(current?.id) { mutableStateOf(current?.kind ?: ProfileKind.HUMAN) }
+	var colorMode by rememberSaveable(current?.id) { mutableStateOf(current?.colorMode ?: ProfileColorMode.APP) }
+	var colorSeed by rememberSaveable(current?.id) { mutableStateOf(current?.colorSeed) }
+	var thresholdDraft by rememberSaveable(current?.id) { mutableStateOf<LocalTime?>(null) }
+	val threshold = thresholdDraft ?: nightThreshold
 	var picking by remember { mutableStateOf(false) }
 	var confirmDiscard by remember { mutableStateOf(false) }
-	val dirty = current != null && name.trim() != current.name
+	val dirty = current != null && (
+		name.trim() != current.name || avatar != current.avatarPath || sex != current.sex || kind != current.kind ||
+			colorMode != current.colorMode || colorSeed != current.colorSeed || (thresholdDraft != null && thresholdDraft != nightThreshold)
+		)
+	/** Выход без сохранения: фото, выбранное в этой сессии и не назначенное профилю, больше не нужно. */
+	fun leave() {
+		if (avatar != current?.avatarPath) scope.launch { removeImage(avatar) }
+		onBack()
+	}
 	val requestClose = { if (dirty) confirmDiscard = true else onBack() }
-	// Перехват жеста только при несохранённом названии: иначе «назад» идёт в навигацию с её анимацией (predictive back)
+	// Перехват жеста только при несохранённых правках: иначе «назад» идёт в навигацию с её анимацией (predictive back)
 	BackHandler(enabled = dirty, onBack = requestClose)
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
@@ -108,7 +129,21 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				navigationIcon = { BackButton(requestClose) },
 				actions = {
 					Button(
-						onClick = { scope.launch { registry.rename(profileId, name.trim()); onBack() } },
+						onClick = {
+							val saved = current ?: return@Button
+							scope.launch {
+								if (name.trim() != saved.name) registry.rename(profileId, name.trim())
+								if (avatar != saved.avatarPath) {
+									registry.setAvatar(profileId, avatar)
+									removeImage(saved.avatarPath)
+								}
+								if (sex != saved.sex) registry.setSex(profileId, sex)
+								if (kind != saved.kind) registry.setKind(profileId, kind)
+								if (colorMode != saved.colorMode || colorSeed != saved.colorSeed) registry.setColors(profileId, colorMode, colorSeed)
+								thresholdDraft?.takeIf { it != nightThreshold }?.let { repository.saveNightThreshold(it) }
+								onBack()
+							}
+						},
 						enabled = dirty && name.isNotBlank(),
 						modifier = Modifier.padding(end = 8.dp),
 					) { Text(stringResource(R.string.save), maxLines = 1, softWrap = false) }
@@ -124,37 +159,32 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
 				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
-				var avatar by remember { mutableStateOf(current.avatarPath) }
-				var sex by remember { mutableStateOf(current.sex) }
-				var kind by remember { mutableStateOf(current.kind) }
-				var colorMode by remember { mutableStateOf(current.colorMode) }
-				var colorSeed by remember { mutableStateOf(current.colorSeed) }
 				val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
 					if (uri != null) {
-						// Выбор фото: сохраняем файл и обновляем реестр; старый файл удаляем
+						// Новое фото кладём в файлы, профилю оно назначится при сохранении; прежний черновик удаляем
 						scope.launch {
 							val old = avatar
-							val path = storeImage(context, "avatars", profileId, uri)
-							registry.setAvatar(profileId, path)
-							removeImage(old)
-							avatar = path
+							avatar = storeImage(context, "avatars", profileId, uri)
+							if (old != current.avatarPath) removeImage(old)
 						}
 					}
 				}
 				// Фото и название: вверху страницы, по центру
 				Column(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
 					Box {
-						ProfileAvatar(name = name.ifBlank { current.name }, path = avatar, size = 96.dp)
+						ProfileAvatar(
+							name = name.ifBlank { current.name },
+							path = avatar,
+							size = 96.dp,
+							modifier = Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.profile_photo_pick)) { pick.launch("image/*") },
+						)
 						if (avatar != null) {
 							CornerTrash(
 								description = stringResource(R.string.profile_photo_remove),
 								onClick = {
-									scope.launch {
-										val old = avatar
-										registry.setAvatar(profileId, null)
-										removeImage(old)
-										avatar = null
-									}
+									val old = avatar
+									avatar = null
+									if (old != current.avatarPath) scope.launch { removeImage(old) }
 								},
 								modifier = Modifier.align(Alignment.TopEnd),
 							)
@@ -181,7 +211,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 						ProfileKind.ANIMAL to stringResource(R.string.profile_kind_animal),
 					),
 					selected = kind,
-					onSelect = { kind = it; scope.launch { registry.setKind(profileId, it) } },
+					onSelect = { kind = it },
 					modifier = Modifier.fillMaxWidth(),
 				)
 
@@ -193,12 +223,11 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 						Sex.MALE to stringResource(R.string.sex_male),
 					),
 					selected = sex,
-					// Пол сохраняется сразу: от него зависят доступные симптомы и цикл
-					onSelect = { sex = it; scope.launch { registry.setSex(profileId, it) } },
+					onSelect = { sex = it },
 					modifier = Modifier.fillMaxWidth(),
 				)
 
-				// Цвета профиля: Monet (цвета системы) или схема Material 3 из выбранного цвета; применяются сразу
+				// Цвета профиля: Monet (цвета системы) или схема Material 3 из выбранного цвета; применяются при сохранении
 				SectionHeader(stringResource(R.string.profile_colors))
 				val monetSupported = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
 				if (monetSupported) {
@@ -208,7 +237,6 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 						onClick = {
 							haptics.toggle(!monetOn)
 							colorMode = if (!monetOn) ProfileColorMode.MONET else if (colorSeed != null) ProfileColorMode.CUSTOM else ProfileColorMode.APP
-							scope.launch { registry.setColors(profileId, colorMode, colorSeed) }
 						},
 						shapes = ListItemDefaults.segmentedShapes(0, if (monetOn) 1 else 2),
 						colors = rowColors(),
@@ -231,7 +259,6 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 								onPick = { picked ->
 									colorSeed = picked ?: colorSeed
 									colorMode = if (picked == null) ProfileColorMode.APP else ProfileColorMode.CUSTOM
-									scope.launch { registry.setColors(profileId, colorMode, colorSeed) }
 								},
 							)
 						}
@@ -239,8 +266,8 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				}
 
 				SectionHeader(stringResource(R.string.profile_more))
-				val rows = if (nightThreshold != null) 3 else 2
-				nightThreshold?.let { threshold ->
+				val rows = if (threshold != null) 3 else 2
+				threshold?.let { threshold ->
 					SegmentedListItem(
 						onClick = { picking = true },
 						shapes = ListItemDefaults.segmentedShapes(0, rows),
@@ -264,8 +291,8 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 		}
 	}
 	if (picking) {
-		nightThreshold?.let { threshold ->
-			TimeDialog(initial = threshold, onConfirm = { scope.launch { repository.saveNightThreshold(it) }; picking = false }, onDismiss = { picking = false })
+		threshold?.let { shown ->
+			TimeDialog(initial = shown, onConfirm = { thresholdDraft = it; picking = false }, onDismiss = { picking = false })
 		}
 	}
 	if (confirmDiscard) {
@@ -273,7 +300,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 			title = stringResource(R.string.discard_title),
 			text = stringResource(R.string.discard_text),
 			confirmLabel = stringResource(R.string.discard_confirm),
-			onConfirm = { confirmDiscard = false; onBack() },
+			onConfirm = { confirmDiscard = false; leave() },
 			onDismiss = { confirmDiscard = false },
 			icon = Icons.Default.Warning,
 		)
