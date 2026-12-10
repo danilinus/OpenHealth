@@ -578,6 +578,11 @@
 	<string name="labs_param">Параметр</string>
 	<string name="labs_value">Результат</string>
 	<string name="labs_unit">Единица</string>
+	<string name="labs_param_search">Название или сокращение: гемоглобин, HGB…</string>
+	<string name="labs_param_used">вводили раньше</string>
+	<string name="labs_value_equivalent">≈ %1$s %2$s — в единице нормы профиля</string>
+	<string name="labs_unit_pick">Выбрать единицу</string>
+	<string name="labs_unit_custom">Своя единица: перевод в другие единицы для неё не работает</string>
 	<string name="labs_ref_min">Норма от</string>
 	<string name="labs_ref_max">Норма до</string>
 	<string name="labs_ref_error">Нижняя граница больше верхней</string>

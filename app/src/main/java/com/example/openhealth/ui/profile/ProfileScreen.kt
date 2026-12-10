@@ -510,6 +510,8 @@ private fun ProfileScreenContent(
 						)
 						ProfileSection.LABS -> LabsScreen(
 							repository = repository,
+							// Нормы справочника — только человеку с указанным полом
+							catalogSex = profile?.takeIf { it.kind == com.example.openhealth.domain.ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
 							padding = padding,
 							creatingPanel = creatingLabPanel,
 							onCreatingPanelChange = { creatingLabPanel = it },

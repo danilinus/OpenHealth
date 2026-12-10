@@ -2,21 +2,40 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.filled.ArrowDropUp
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
+import com.example.openhealth.domain.Sex
+import com.example.openhealth.domain.ReferenceRange
+import com.example.openhealth.domain.ReferenceCatalog
+import com.example.openhealth.domain.ReferenceBook
+import com.example.openhealth.domain.LabUnits
+import com.example.openhealth.domain.LabReference
+import com.example.openhealth.domain.CatalogRules
+import com.example.openhealth.domain.CatalogLab
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,7 +48,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.LabPanel
-import com.example.openhealth.domain.LabTrends
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.EditSheet
@@ -96,38 +114,48 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 	}
 }
 
+/** Вариант в списке под полем параметра: название, пояснение и откуда взяты единица и норма. */
+private data class ParamSuggestion(val name: String, val detail: String, val lab: CatalogLab?, val reference: LabReference?, val last: LabValue?)
+
 /**
  * Лист значения параметра: название, результат, единица и границы референса (необязательные).
- * Для нового значения сверху — параметры, которые уже вводились: выбор подставляет их единицу и норму.
- * «Ещё» сохраняет значение и сразу открывает следующее для того же набора.
+ * Название — строка поиска: по мере ввода ниже — подходящие параметры из уже введённых, референсов профиля и справочника
+ * (по названию, сокращению, переводу, с опечаткой). Выбор подставляет единицу и норму. Единица выбирается из списка или
+ * вводится своя; при выборе другой единицы из списка норма переводится в неё. «Ещё» сохраняет значение и сразу открывает
+ * следующее для того же набора.
  */
 @Composable
 internal fun ValueEditSheet(
 	panelId: String,
 	initial: LabValue?,
 	knownValues: List<LabValue>,
-	/** Справочник норм профиля: подсказывает параметры, их единицы и нормы, если параметр ещё не вводился. */
-	references: com.example.openhealth.domain.ReferenceBook = com.example.openhealth.domain.ReferenceBook(),
+	/** Референсы профиля: из них — единица и норма выбранного параметра. */
+	references: ReferenceBook = ReferenceBook(),
+	catalog: ReferenceCatalog? = null,
+	/** Пол для норм справочника; `null` — нормы справочника не подставляются (пол не указан или профиль животного). */
+	sex: Sex? = null,
 	onDismiss: () -> Unit,
 	/** Сохранить значение; `more` — сразу открыть ввод следующего значения этого набора. */
 	onSave: (LabValue, more: Boolean) -> Unit,
 ) {
-	// Сначала то, что уже вводилось, затем параметры справочника
-	val knownNames = remember(knownValues, references) {
-		val entered = LabTrends.parameterNames(knownValues)
-		entered + references.labs.map { it.name }.filter { name -> entered.none { it.equals(name.trim(), ignoreCase = true) } }
-	}
+	val language = stringResource(R.string.catalog_language)
 	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
-	val lastByName = remember(knownValues) {
-		knownValues.sortedBy { it.updatedAt }.associateBy { it.parameterName.trim().lowercase() }
-	}
+	val lastByName = remember(knownValues) { knownValues.sortedBy { it.updatedAt }.associateBy { it.parameterName.trim().lowercase() } }
+	val usedNames = remember(knownValues) { knownValues.sortedByDescending { it.updatedAt }.map { it.parameterName.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() } }
+
 	var name by remember { mutableStateOf(initial?.parameterName.orEmpty()) }
+	var picked by remember { mutableStateOf(initial != null) }
 	val nameFocus = remember { FocusRequester() }
+	val valueFocus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { if (initial == null) nameFocus.requestFocus() }
 	var value by remember { mutableStateOf(initial?.value?.let { formatAmount(it) }.orEmpty()) }
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
+
+	val catalogLab = remember(name, catalog) { catalog?.find(name) }
+	val reference = remember(name, references, catalog) { CatalogRules.findLab(references, name, catalog) }
+	val lab = catalogLab ?: reference?.code?.let { catalog?.lab(it) }
 
 	val parsedValue = value.toLabAmount()
 	val parsedMin = refMin.toLabAmount()
@@ -135,6 +163,22 @@ internal fun ValueEditSheet(
 	val minOk = refMin.isBlank() || parsedMin != null
 	val maxOk = refMax.isBlank() || parsedMax != null
 	val orderOk = parsedMin == null || parsedMax == null || parsedMin <= parsedMax
+
+	val suggestions = remember(name, usedNames, references, catalog) {
+		val typed = name.trim()
+		fun key(n: String) = catalog?.find(n)?.code ?: n.trim().lowercase()
+		val used = if (typed.isEmpty()) usedNames else usedNames.filter { it.contains(typed, ignoreCase = true) || catalog?.find(it)?.let { lab -> catalog.search(typed, language).contains(lab) } == true }
+		val own = references.labs.filter { typed.isNotEmpty() && it.name.contains(typed, ignoreCase = true) }
+		val found = catalog?.search(typed, language).orEmpty()
+		val list = used.map { n -> ParamSuggestion(n, "", catalog?.find(n), CatalogRules.findLab(references, n, catalog), lastByName[n.lowercase()]) } +
+			own.map { ParamSuggestion(it.name, "", catalog?.find(it.name) ?: it.code?.let { c -> catalog?.lab(c) }, it, null) } +
+			found.map { lab ->
+				// Если профиль уже вводил этот параметр под другим написанием — то же написание, чтобы тренд не делился
+				val existing = usedNames.firstOrNull { catalog?.find(it)?.code == lab.code }
+				ParamSuggestion(existing ?: lab.name(language), "", lab, CatalogRules.findLab(references, lab.name(language), catalog), existing?.let { lastByName[it.lowercase()] })
+			}
+		list.distinctBy { key(it.name) }.filterNot { picked && it.name.equals(typed, ignoreCase = true) }.take(6)
+	}
 
 	fun build(): LabValue? {
 		val result = parsedValue ?: return null
@@ -152,20 +196,31 @@ internal fun ValueEditSheet(
 		)
 	}
 
-	fun pick(known: String) {
-		name = known
-		val last = lastByName[known.trim().lowercase()]
-		if (last != null) {
-			if (unit.isBlank()) unit = last.unit
-			if (refMin.isBlank()) refMin = formatAmount(last.refMin)
-			if (refMax.isBlank()) refMax = formatAmount(last.refMax)
-		} else {
-			references.lab(known)?.let { ref ->
-				if (unit.isBlank()) unit = ref.unit
-				if (refMin.isBlank()) refMin = formatAmount(ref.zones.green.min)
-				if (refMax.isBlank()) refMax = formatAmount(ref.zones.green.max)
-			}
+	// Выбор параметра: единица — как в прошлый раз, иначе из референса профиля или справочника; норма — из референса
+	// профиля (в выбранной единице), иначе из прошлого значения, иначе из справочника по полу
+	fun pick(s: ParamSuggestion) {
+		name = s.name
+		picked = true
+		val last = s.last ?: lastByName[s.name.lowercase()]
+		if (unit.isBlank()) unit = last?.unit ?: s.reference?.unit?.takeIf { it.isNotBlank() } ?: s.lab?.unit.orEmpty()
+		val norm = s.reference?.zones?.takeUnless { it.isEmpty }?.let { LabUnits.convert(it, s.reference.unit, unit, s.lab) }?.green
+			?: last?.takeIf { it.refMin != null || it.refMax != null }?.let { ReferenceRange(it.refMin, it.refMax) }
+			?: s.lab?.let { l -> sex?.let { l.zones.forSex(it) }?.let { LabUnits.convert(it, l.unit, unit, l) } }?.green
+		if (norm != null && refMin.isBlank() && refMax.isBlank()) {
+			refMin = formatAmount(norm.min)
+			refMax = formatAmount(norm.max)
 		}
+		// Параметр выбран — дальше вводится результат
+		valueFocus.requestFocus()
+	}
+
+	// Другая единица из списка: норма переводится в неё (значение — как в бланке, его не трогаем)
+	fun chooseUnit(next: String) {
+		val previous = unit
+		unit = next
+		if (previous.isBlank() || !LabUnits.convertible(previous, next, lab)) return
+		parsedMin?.let { LabUnits.convert(it, previous, next, lab) }?.let { refMin = formatAmount(it) }
+		parsedMax?.let { LabUnits.convert(it, previous, next, lab) }?.let { refMax = formatAmount(it) }
 	}
 
 	EditSheet(
@@ -177,23 +232,22 @@ internal fun ValueEditSheet(
 		dirty = rememberDirty(name, value, unit, refMin, refMax),
 		extraAction = if (initial != null) null else stringResource(R.string.labs_save_more) to { build()?.let { onSave(it, true) } },
 	) {
-		val typed = name.trim().lowercase()
-		val suggestions = knownNames.filter { typed.isEmpty() || (it.lowercase().contains(typed) && it.lowercase() != typed) }
-		if (initial == null && suggestions.isNotEmpty()) {
-			Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-				suggestions.forEach { known ->
-					SuggestionChip(onClick = { pick(known) }, label = { Text(known) })
-					Spacer(Modifier.width(8.dp))
+		OutlinedTextField(
+			value = name,
+			onValueChange = { name = it; picked = false },
+			singleLine = true,
+			leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+			label = { Text(stringResource(R.string.labs_param)) },
+			placeholder = { Text(stringResource(R.string.labs_param_search)) },
+			modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
+		)
+		if (suggestions.isNotEmpty() && !picked) {
+			Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+				Column(Modifier.padding(vertical = 4.dp)) {
+					suggestions.forEach { s -> SuggestionRow(s, catalog, language) { pick(s) } }
 				}
 			}
 		}
-		OutlinedTextField(
-			value = name,
-			onValueChange = { name = it },
-			singleLine = true,
-			label = { Text(stringResource(R.string.labs_param)) },
-			modifier = Modifier.fillMaxWidth().focusRequester(nameFocus),
-		)
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			OutlinedTextField(
 				value = value,
@@ -203,15 +257,21 @@ internal fun ValueEditSheet(
 				supportingText = if (value.isNotBlank() && parsedValue == null) ({ Text(stringResource(R.string.error_number)) }) else null,
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
 				label = { Text(stringResource(R.string.labs_value)) },
-				modifier = Modifier.weight(1f),
+				modifier = Modifier.weight(1f).focusRequester(valueFocus),
 			)
-			OutlinedTextField(
-				value = unit,
-				onValueChange = { unit = it },
-				singleLine = true,
-				label = { Text(stringResource(R.string.labs_unit)) },
-				modifier = Modifier.weight(1f),
+			UnitField(unit, LabUnits.choices(lab), onType = { unit = it }, onChoose = ::chooseUnit, modifier = Modifier.weight(1f))
+		}
+		// Значение в единице нормы профиля, если вводится в другой: видно, где оно относительно нормы
+		val refUnit = reference?.unit?.takeIf { it.isNotBlank() && unit.isNotBlank() && !LabUnits.same(it, unit) }
+		val equivalent = refUnit?.let { u -> parsedValue?.let { LabUnits.convert(it, unit, u, lab) } }
+		if (refUnit != null && equivalent != null) {
+			Text(
+				stringResource(R.string.labs_value_equivalent, formatAmount(equivalent), refUnit),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
+		} else if (unit.isNotBlank() && LabUnits.find(unit) == null) {
+			Text(stringResource(R.string.labs_unit_custom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			OutlinedTextField(
@@ -235,4 +295,48 @@ internal fun ValueEditSheet(
 			)
 		}
 	}
+}
+
+/** Строка варианта: название и пояснение — сокращения справочника, группа, единица или «вводили раньше». */
+@Composable
+private fun SuggestionRow(s: ParamSuggestion, catalog: ReferenceCatalog?, language: String, onClick: () -> Unit) {
+	val detail = listOfNotNull(
+		stringResource(R.string.labs_param_used).takeIf { s.last != null },
+		s.lab?.aliases?.take(3)?.joinToString(", ")?.takeIf { it.isNotEmpty() },
+		catalog?.groupName(s.lab?.group, language),
+		(s.last?.unit ?: s.reference?.unit ?: s.lab?.unit)?.takeIf { it.isNotBlank() },
+	).joinToString(" · ")
+	Column(
+		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+	) {
+		Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		if (detail.isNotEmpty()) {
+			Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		}
+	}
+}
+
+/** Единица: список известных (сначала подходящие параметру) и ввод своей. */
+@Composable
+private fun UnitField(unit: String, choices: List<String>, onType: (String) -> Unit, onChoose: (String) -> Unit, modifier: Modifier) {
+	var expanded by remember { mutableStateOf(false) }
+	OutlinedTextField(
+		value = unit,
+		onValueChange = onType,
+		singleLine = true,
+		label = { Text(stringResource(R.string.labs_unit)) },
+		trailingIcon = {
+			Box {
+				IconButton(onClick = { expanded = true }) {
+					Icon(if (expanded) Icons.Default.ArrowDropUp else Icons.Default.ArrowDropDown, contentDescription = stringResource(R.string.labs_unit_pick))
+				}
+				DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+					choices.forEach { choice ->
+						DropdownMenuItem(text = { Text(choice) }, onClick = { onChoose(choice); expanded = false })
+					}
+				}
+			}
+		},
+		modifier = modifier,
+	)
 }

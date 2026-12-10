@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.CatalogLab
 import com.example.openhealth.app
 import com.example.openhealth.domain.ReferenceCatalog
 import com.example.openhealth.domain.CatalogRules
@@ -98,10 +99,13 @@ private class LabActions(
 /** Нормы профиля и справочник: по справочнику сокращение из бланка («HGB») находит норму «Гемоглобин». */
 internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?) {
 	fun lab(name: String) = CatalogRules.findLab(book, name, catalog)
+
+	/** Параметр справочника: для перевода единиц (в том числе через молярную массу). */
+	fun catalogLab(name: String): CatalogLab? = catalog?.find(name) ?: lab(name)?.code?.let { catalog?.lab(it) }
 }
 
-/** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля. */
-private fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName))
+/** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля (в единице значения). */
+private fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
 
 /** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
 private fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
@@ -114,6 +118,8 @@ private fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(valu
 @Composable
 fun LabsScreen(
 	repository: HealthRepository,
+	/** Пол для норм справочника при вводе значения; `null` — не подставлять (пол не указан или профиль животного). */
+	catalogSex: com.example.openhealth.domain.Sex? = null,
 	padding: PaddingValues,
 	creatingPanel: Boolean,
 	onCreatingPanelChange: (Boolean) -> Unit,
@@ -189,6 +195,8 @@ fun LabsScreen(
 				initial = edit.value,
 				knownValues = valuesOrNull.orEmpty(),
 				references = book,
+				catalog = catalog,
+				sex = catalogSex,
 				onDismiss = { editValue = null },
 				onSave = { value, more ->
 					scope.launch { repository.saveLabValue(value) }
@@ -238,7 +246,7 @@ private fun LabsList(
 ) {
 	val names = remember(values) { LabTrends.parameterNames(values) }
 	val chosen = names.firstOrNull { it == trendParam } ?: names.firstOrNull()
-	val points = remember(panels, values, chosen, references) { chosen?.let { LabTrends.series(panels, values, it, references.lab(it)) }.orEmpty() }
+	val points = remember(panels, values, chosen, references) { chosen?.let { LabTrends.series(panels, values, it, references.lab(it), references.catalogLab(it)) }.orEmpty() }
 	val valuesByPanel = remember(values) { values.groupBy { it.panelId } }
 	val sorted = remember(panels) { panels.sortedWith(compareByDescending<LabPanel> { it.date }.thenBy { it.name }) }
 
