@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
  * сразу, название — кнопкой «Сохранить». Есть несохранённое название — выход (кнопка «назад», жест) спрашивает подтверждение.
  */
 @Composable
-fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect: (String) -> Unit) {
+fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect: (String) -> Unit, onOpenReferences: () -> Unit = {}) {
 	val context = LocalContext.current
 	val registry = context.app.registry
 	val profile by registry.profile(profileId).collectAsState(initial = null)
@@ -224,7 +224,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				}
 
 				SectionHeader(stringResource(R.string.profile_more))
-				val rows = if (nightThreshold != null) 2 else 1
+				val rows = if (nightThreshold != null) 3 else 2
 				nightThreshold?.let { threshold ->
 					SegmentedListItem(
 						onClick = { picking = true },
@@ -238,12 +238,13 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				val on = remember { context.app.healthConnect.enabled(profileId) }
 				SegmentedListItem(
 					onClick = { onOpenHealthConnect(profileId) },
-					shapes = ListItemDefaults.segmentedShapes(rows - 1, rows),
+					shapes = ListItemDefaults.segmentedShapes(rows - 2, rows),
 					colors = rowColors(),
 					leadingContent = { HealthConnectLogo(size = 40.dp, background = MaterialTheme.colorScheme.secondaryContainer) },
 					supportingContent = { Text(stringResource(if (on) R.string.hc_link_on else R.string.hc_link_off)) },
 					trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.hc_open_manage)) },
 				) { Text(stringResource(R.string.hc_title), style = MaterialTheme.typography.titleMedium) }
+				com.example.openhealth.ui.references.ReferencesRow(rows - 1, rows, onOpenReferences)
 			}
 		}
 	}

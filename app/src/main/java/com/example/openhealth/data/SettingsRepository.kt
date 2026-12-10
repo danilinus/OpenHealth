@@ -40,6 +40,16 @@ class SettingsRepository(private val context: Context) {
 	private val lastProfileKey = booleanPreferencesKey("open_last_profile")
 	private val tabsKey = stringPreferencesKey("visible_tabs")
 	private val notificationColorKey = booleanPreferencesKey("notification_profile_color")
+	private val referencesKey = stringPreferencesKey("references")
+
+	/**
+	 * Референсы уровня приложения — только правки пользователя поверх встроенных ([com.example.openhealth.domain.BuiltinReferences]).
+	 * Итоговые значения складывает [com.example.openhealth.domain.ReferenceRules.app].
+	 */
+	val references: Flow<com.example.openhealth.domain.ReferenceBook> = context.dataStore.data.map { ReferenceCodec.decode(it[referencesKey]) }
+
+	suspend fun setReferences(book: com.example.openhealth.domain.ReferenceBook) =
+		context.dataStore.edit { it[referencesKey] = ReferenceCodec.encode(book) }.let { }
 
 	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
 		AppSettings(

@@ -220,7 +220,14 @@ internal fun seriesColors(): List<Color> = MaterialTheme.colorScheme.let { listO
  * карточка с датой и значениями. BigDecimal переводится во Float только для отрисовки.
  */
 @Composable
-internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: Long, modifier: Modifier = Modifier) {
+internal fun RecordChart(
+	series: List<FieldSeries>,
+	fromMillis: Long,
+	toMillis: Long,
+	modifier: Modifier = Modifier,
+	/** Норма (цель) каждой линии по порядку [series]: зелёная зона за графиком. `null` — нормы нет. */
+	ranges: List<com.example.openhealth.domain.ReferenceRange?> = emptyList(),
+) {
 	val colors = seriesColors()
 	val grid = MaterialTheme.colorScheme.outlineVariant
 	val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,8 +236,11 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 	val measurer = rememberTextMeasurer()
 	val zone = remember { java.time.ZoneId.systemDefault() }
 	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
-	val range = remember(series) {
-		val all = series.flatMap { s -> s.points.map { it.value.toFloat() } }
+	val normColor = com.example.openhealth.ui.theme.SuccessGreen
+	val range = remember(series, ranges) {
+		// Границы нормы входят в масштаб: зона видна, даже если значения пока далеко от неё
+		val bounds = ranges.filterNotNull().flatMap { r -> listOfNotNull(r.min, r.max) }.map { it.toFloat() }
+		val all = series.flatMap { s -> s.points.map { it.value.toFloat() } } + bounds
 		var lo = all.minOrNull() ?: 0f
 		var hi = all.maxOrNull() ?: 1f
 		if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }
@@ -318,6 +328,17 @@ internal fun RecordChart(series: List<FieldSeries>, fromMillis: Long, toMillis: 
 				val text = measurer.measure(java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate().format(dayFormat), labelStyle)
 				val xx = (x(at) - text.size.width / 2f).coerceIn(0f, size.width - text.size.width)
 				drawText(text, topLeft = Offset(xx, bottom + 4.dp.toPx()))
+			}
+			// Зона нормы: от нижней границы до верхней (у односторонней — до края графика) и тонкие линии по границам
+			ranges.forEach { r ->
+				if (r == null || r.isEmpty) return@forEach
+				val upper = r.max?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: top
+				val lower = r.min?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: bottom
+				if (lower > upper) drawRect(normColor.copy(alpha = 0.14f), Offset(left, upper), androidx.compose.ui.geometry.Size(right - left, lower - upper))
+				listOfNotNull(r.min, r.max).forEach { bound ->
+					val yy = y(bound.toFloat())
+					if (yy in top..bottom) drawLine(normColor.copy(alpha = 0.55f), Offset(left, yy), Offset(right, yy), strokeWidth = 1.dp.toPx())
+				}
 			}
 			selected?.let { drawLine(cursor, Offset(x(it), top), Offset(x(it), bottom), strokeWidth = 1.5.dp.toPx()) }
 			series.forEachIndexed { i, s ->

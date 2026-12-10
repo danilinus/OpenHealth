@@ -138,6 +138,11 @@ interface HealthRepository {
 	suspend fun saveSummaryPeriod(itemId: String, days: Int)
 
 	/** Пропущенные плановые измерения (ключи `MeasurementPlan.slotKey`): они больше не ждут записи и напоминания. */
+	/** Свои референсы профиля: только заданные в профиле границы, остальное берётся из настроек приложения. */
+	fun observeReferences(): Flow<com.example.openhealth.domain.ReferenceBook>
+
+	suspend fun saveReferences(book: com.example.openhealth.domain.ReferenceBook)
+
 	fun observeSkippedMeasurements(): Flow<Set<String>>
 	suspend fun saveSkippedMeasurements(keys: Set<String>)
 

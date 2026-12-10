@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import com.example.openhealth.app
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -186,6 +187,10 @@ private fun SummaryOverview(
 ) {
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
+	// Нормы и цели профиля (свои поверх настроек приложения): по ним на графиках рисуется зелёная зона
+	val settings = androidx.compose.ui.platform.LocalContext.current.app.settings
+	val referencesFlow = remember(repository) { com.example.openhealth.data.profileReferences(settings, repository) }
+	val references by referencesFlow.collectAsState(initial = com.example.openhealth.domain.ReferenceBook())
 	val flow = remember(repository, today) {
 		val fromMillis = today.minusDays(MAX_DAYS - 1L).startOfDayMillis()
 		val toMillis = today.plusDays(1).startOfDayMillis()
@@ -265,7 +270,7 @@ private fun SummaryOverview(
 					if (loaded.measurements.isNotEmpty()) {
 						item(key = "records-header") { SectionHeader(stringResource(R.string.measurements_section)) }
 						items(loaded.measurements, key = { "rec-${it.type.id}" }) { item ->
-							MeasurementCard(item, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, onOptions = { setPeriod(optionsKey(item.type.id), it) }, modifier = Modifier.animateItem())
+							MeasurementCard(item, references, onClick = { onOpenMeasurement(item.type) }, onPeriod = { setPeriod(item.type.id, it) }, onOptions = { setPeriod(optionsKey(item.type.id), it) }, modifier = Modifier.animateItem())
 						}
 					}
 					item(key = "report") { ReportCard(repository, profileName, Modifier.animateItem()) }
@@ -340,13 +345,15 @@ private fun MedicationCard(item: MedicationItem, onClick: () -> Unit, onPeriod: 
  * или, если чисел нет, число записей.
  */
 @Composable
-private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod: (Int) -> Unit, onOptions: (Int) -> Unit, modifier: Modifier) {
+private fun MeasurementCard(item: MeasurementItem, references: com.example.openhealth.domain.ReferenceBook, onClick: () -> Unit, onPeriod: (Int) -> Unit, onOptions: (Int) -> Unit, modifier: Modifier) {
 	val colors = MaterialTheme.colorScheme
 	val type = item.type
 	val records = item.records
 	val series = item.series
 	val fromDay = LocalDate.now().minusDays(item.length - 1L)
 	val last = records.maxByOrNull { it.recordedAt }
+	// Диапазон нормы (цели) каждой линии графика; `null` — не задан
+	val ranges = series.map { references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, it.field.key)) }
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainer) {
@@ -404,7 +411,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 			}
 			if (bars) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					DailyBarChart(series.first(), fromDay, LocalDate.now())
+					DailyBarChart(series.first(), fromDay, LocalDate.now(), range = ranges.firstOrNull())
 					Row(Modifier.fillMaxWidth()) {
 						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
@@ -415,7 +422,7 @@ private fun MeasurementCard(item: MeasurementItem, onClick: () -> Unit, onPeriod
 				}
 			} else if (series.isNotEmpty()) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-					RecordChart(series, item.fromMillis, item.toMillis)
+					RecordChart(series, item.fromMillis, item.toMillis, ranges = ranges)
 					Row(Modifier.fillMaxWidth()) {
 						Text(formatShortDate(fromDay), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
 						Text(formatShortDate(LocalDate.now()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)

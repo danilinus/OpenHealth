@@ -6,7 +6,7 @@
 domain/            чистый Kotlin: модели и правила (графики, отметки, ночной порог, остатки, записи, анализы, сводка)
 data/
   HealthRepository   интерфейс данных одного профиля
-  SettingsRepository общие настройки приложения (DataStore): тема, Monet, AMOLED, отсрочка, вкладки по умолчанию
+  SettingsRepository общие настройки приложения (DataStore): тема, Monet, AMOLED, отсрочка, вкладки по умолчанию, референсы приложения
   local/             Room-база профиля: сущности, DAO, конвертеры, LocalHealthRepository
   registry/          ProfileRegistry (отдельная Room-БД) + открытие баз профилей по id
 reminders/           напоминания: AlarmManager, приёмники, уведомления, разрешения (Android, без UI)
@@ -17,6 +17,7 @@ ui/                  Compose-экраны, ViewModel рядом с экрано�
   labs/              вкладка «Анализы»: наборы, значения, тренд
   summary/           вкладка «Сводка»: отметки по дням и графики записей за период
   settings/          настройки
+  references/        референсные значения (приложения и профиля): нормы измерений и анализов
 App.kt               ручной DI (settings, registry, reminders); доступ: Context.app
 ```
 

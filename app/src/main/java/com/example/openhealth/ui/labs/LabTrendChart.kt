@@ -22,7 +22,8 @@ import com.example.openhealth.domain.LabPoint
 @Composable
 fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 	val line = MaterialTheme.colorScheme.primary
-	val corridor = MaterialTheme.colorScheme.secondaryContainer
+	// Коридор нормы — тем же зелёным, что зоны нормы на графиках сводки
+	val corridor = com.example.openhealth.ui.theme.SuccessGreen.copy(alpha = 0.16f)
 	val background = MaterialTheme.colorScheme.surfaceContainer
 	val high = MaterialTheme.colorScheme.error
 	val low = MaterialTheme.colorScheme.tertiary

@@ -246,6 +246,12 @@ class LocalHealthRepository(
 
 	override suspend fun saveFavoriteSymptoms(keys: List<String>) = dao.upsertSetting(SettingEntity(FAVORITE_SYMPTOMS_KEY, keys.joinToString(",")))
 
+	override fun observeReferences(): Flow<com.example.openhealth.domain.ReferenceBook> =
+		dao.observeSetting(REFERENCES_KEY).map { com.example.openhealth.data.ReferenceCodec.decode(it?.value) }
+
+	override suspend fun saveReferences(book: com.example.openhealth.domain.ReferenceBook) =
+		dao.upsertSetting(SettingEntity(REFERENCES_KEY, com.example.openhealth.data.ReferenceCodec.encode(book)))
+
 	override fun observeSkippedMeasurements(): Flow<Set<String>> =
 		dao.observeSetting(SKIPPED_MEASUREMENTS_KEY).map { it?.value.orEmpty().split(NEWLINE).filter { key -> key.isNotBlank() }.toSet() }
 
@@ -272,6 +278,7 @@ class LocalHealthRepository(
 		const val VISIBLE_TABS_KEY = "visible_tabs"
 		const val NIGHT_THRESHOLD_KEY = "night_threshold"
 		const val SUMMARY_PERIODS_KEY = "summary_periods"
+		const val REFERENCES_KEY = "references"
 		const val FAVORITE_SYMPTOMS_KEY = "favorite_symptoms"
 		const val SKIPPED_MEASUREMENTS_KEY = "skipped_measurements"
 		private const val NEWLINE = '\n'

@@ -106,11 +106,17 @@ internal fun ValueEditSheet(
 	panelId: String,
 	initial: LabValue?,
 	knownValues: List<LabValue>,
+	/** Справочник норм профиля: подсказывает параметры, их единицы и нормы, если параметр ещё не вводился. */
+	references: com.example.openhealth.domain.ReferenceBook = com.example.openhealth.domain.ReferenceBook(),
 	onDismiss: () -> Unit,
 	/** Сохранить значение; `more` — сразу открыть ввод следующего значения этого набора. */
 	onSave: (LabValue, more: Boolean) -> Unit,
 ) {
-	val knownNames = remember(knownValues) { LabTrends.parameterNames(knownValues) }
+	// Сначала то, что уже вводилось, затем параметры справочника
+	val knownNames = remember(knownValues, references) {
+		val entered = LabTrends.parameterNames(knownValues)
+		entered + references.labs.map { it.name }.filter { name -> entered.none { it.equals(name.trim(), ignoreCase = true) } }
+	}
 	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
 	val lastByName = remember(knownValues) {
 		knownValues.sortedBy { it.updatedAt }.associateBy { it.parameterName.trim().lowercase() }
@@ -148,10 +154,17 @@ internal fun ValueEditSheet(
 
 	fun pick(known: String) {
 		name = known
-		lastByName[known.trim().lowercase()]?.let { last ->
+		val last = lastByName[known.trim().lowercase()]
+		if (last != null) {
 			if (unit.isBlank()) unit = last.unit
 			if (refMin.isBlank()) refMin = formatAmount(last.refMin)
 			if (refMax.isBlank()) refMax = formatAmount(last.refMax)
+		} else {
+			references.lab(known)?.let { ref ->
+				if (unit.isBlank()) unit = ref.unit
+				if (refMin.isBlank()) refMin = formatAmount(ref.range.min)
+				if (refMax.isBlank()) refMax = formatAmount(ref.range.max)
+			}
 		}
 	}
 

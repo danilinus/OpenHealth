@@ -49,6 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.app
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.LabFlag
 import com.example.openhealth.domain.LabPanel
@@ -88,6 +89,13 @@ private class LabActions(
 	val onTrend: (String) -> Unit,
 )
 
+/** Значение с нормой из справочника [book], если своей нормы из бланка у него нет. */
+private fun LabValue.withReference(book: com.example.openhealth.domain.ReferenceBook): LabValue {
+	if (refMin != null || refMax != null) return this
+	val range = book.lab(parameterName)?.range ?: return this
+	return copy(refMin = range.min, refMax = range.max)
+}
+
 private fun LabValue.outside(): Boolean = LabTrends.flag(value, refMin, refMax).let { it == LabFlag.ABOVE || it == LabFlag.BELOW }
 
 /**
@@ -107,6 +115,10 @@ fun LabsScreen(
 	val valuesFlow = remember(repository) { repository.observeLabValues() }
 	val panelsOrNull by panelsFlow.collectAsState(initial = null)
 	val valuesOrNull by valuesFlow.collectAsState(initial = null)
+	// Нормы профиля (свои поверх настроек приложения): ими дополняются значения без нормы из бланка
+	val settings = androidx.compose.ui.platform.LocalContext.current.app.settings
+	val referencesFlow = remember(repository) { com.example.openhealth.data.profileReferences(settings, repository) }
+	val references by referencesFlow.collectAsState(initial = com.example.openhealth.domain.ReferenceBook())
 	val scope = rememberCoroutineScope()
 
 	var trendParam by rememberSaveable { mutableStateOf<String?>(null) }
@@ -118,7 +130,8 @@ fun LabsScreen(
 	val shownPanel = if (creatingPanel) PanelEdit(null) else editPanel
 
 	val panels = panelsOrNull
-	val values = valuesOrNull
+	// Для показа: норма из бланка главнее, без неё — из справочника. В базу дополненные значения не попадают
+	val values = remember(valuesOrNull, references) { valuesOrNull?.map { it.withReference(references) } }
 	if (panels == null || values == null) {
 		LoadingPane(padding)
 	} else {
@@ -133,7 +146,7 @@ fun LabsScreen(
 				onEditPanel = { editPanel = PanelEdit(it) },
 				onDeletePanel = { deletePanel = it },
 				onAddValue = { editValue = ValueEdit(it.id, null) },
-				onEditValue = { editValue = ValueEdit(it.panelId, it) },
+				onEditValue = { shown -> editValue = ValueEdit(shown.panelId, valuesOrNull?.firstOrNull { it.id == shown.id } ?: shown) },
 				onDeleteValue = { deleteValue = it },
 				onTrend = { trendParam = it },
 			),
@@ -164,6 +177,7 @@ fun LabsScreen(
 				panelId = edit.panelId,
 				initial = edit.value,
 				knownValues = valuesOrNull.orEmpty(),
+				references = references,
 				onDismiss = { editValue = null },
 				onSave = { value, more ->
 					scope.launch { repository.saveLabValue(value) }

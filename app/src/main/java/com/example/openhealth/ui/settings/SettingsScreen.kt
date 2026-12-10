@@ -63,7 +63,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onReferences: () -> Unit = {}) {
 	val repo = LocalContext.current.app.settings
 	val settings by repo.settings.collectAsState(initial = AppSettings())
 	val scope = rememberCoroutineScope()
@@ -162,6 +162,8 @@ fun SettingsScreen(onBack: () -> Unit) {
 					Text(stringResource(R.string.profile_tabs_row), style = MaterialTheme.typography.titleMedium)
 				}
 			}
+			item { SectionHeader(stringResource(R.string.references_title)) }
+			item { com.example.openhealth.ui.references.ReferencesRow(0, 1, onReferences) }
 			item { SectionHeader(stringResource(R.string.startup_section)) }
 			item {
 				SwitchRow(

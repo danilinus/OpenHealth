@@ -235,6 +235,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					summaryPeriods = repo.observeSummaryPeriods().first(),
 					favoriteSymptoms = repo.observeFavoriteSymptoms().first(),
 					skippedMeasurements = repo.observeSkippedMeasurements().first().toList(),
+					references = com.example.openhealth.data.ReferenceCodec.encode(repo.observeReferences().first()),
 				),
 				medications = medications,
 				schedules = repo.observeSchedules().first(),
@@ -266,6 +267,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						settings.summaryPeriods.forEach { (itemId, days) -> repo.saveSummaryPeriod(itemId, days) }
 						repo.saveFavoriteSymptoms(settings.favoriteSymptoms)
 						repo.saveSkippedMeasurements(settings.skippedMeasurements.toSet())
+						settings.references?.let { repo.saveReferences(com.example.openhealth.data.ReferenceCodec.decode(it)) }
 					}
 					SyncCodec.MEDICATIONS -> SyncCodec.medication(doc)?.let { medication ->
 						// Картинка лежит рядом с документом, а не в нём: без неё сохранение стёрло бы картинку этого устройства
