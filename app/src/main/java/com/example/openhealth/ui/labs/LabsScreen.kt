@@ -2,6 +2,11 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.LabStats
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
 import com.example.openhealth.domain.CatalogLab
 import com.example.openhealth.app
 import com.example.openhealth.domain.ReferenceCatalog
@@ -12,7 +17,6 @@ import com.example.openhealth.domain.ReferenceBook
 import com.example.openhealth.domain.LabZones
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,14 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +62,6 @@ import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.LabFlag
 import com.example.openhealth.domain.LabPanel
-import com.example.openhealth.domain.LabPoint
 import com.example.openhealth.domain.LabTrends
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.ui.common.ActionIcons
@@ -123,6 +124,14 @@ fun LabsScreen(
 	padding: PaddingValues,
 	creatingPanel: Boolean,
 	onCreatingPanelChange: (Boolean) -> Unit,
+	/** Открытая вкладка: 0 — «Наборы», 1 — «Показатели»; хранится в профиле, чтобы «Сводка» могла открыть показатели. */
+	page: Int = 0,
+	onPageChange: (Int) -> Unit = {},
+	/** Раскрытый параметр на «Показателях» ([LabStats.key]). */
+	focus: String? = null,
+	onFocus: (String?) -> Unit = {},
+	/** Цвет полосы вкладок: как у верхней панели. */
+	tabsColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Transparent,
 ) {
 	// Потоки запоминаются: иначе каждая перерисовка заново подписывалась бы на базу
 	val panelsFlow = remember(repository) { repository.observeLabPanels() }
@@ -138,7 +147,6 @@ fun LabsScreen(
 	val references = remember(book, catalog) { LabNorms(book, catalog) }
 	val scope = rememberCoroutineScope()
 
-	var trendParam by rememberSaveable { mutableStateOf<String?>(null) }
 	var expandedPanel by rememberSaveable { mutableStateOf<String?>(null) }
 	var editPanel by remember { mutableStateOf<PanelEdit?>(null) }
 	var editValue by remember { mutableStateOf<ValueEdit?>(null) }
@@ -148,27 +156,45 @@ fun LabsScreen(
 
 	val panels = panelsOrNull
 	val values = valuesOrNull
-	if (panels == null || values == null) {
-		LoadingPane(padding)
-	} else {
-		LabsList(
-			panels = panels,
-			values = values,
-			references = references,
-			padding = padding,
-			trendParam = trendParam,
-			expandedPanel = expandedPanel,
-			onToggle = { id -> expandedPanel = if (expandedPanel == id) null else id },
-			actions = LabActions(
-				onEditPanel = { editPanel = PanelEdit(it) },
-				onDeletePanel = { deletePanel = it },
-				onAddValue = { editValue = ValueEdit(it.id, null) },
-				onEditValue = { editValue = ValueEdit(it.panelId, it) },
-				onDeleteValue = { deleteValue = it },
-				onTrend = { trendParam = it },
-			),
-			onSelectTrend = { trendParam = it },
-		)
+	val panelsState = rememberLazyListState()
+	val parametersState = rememberLazyListState()
+	// Повторное нажатие на открытую вкладку возвращает её в начало
+	fun select(index: Int) {
+		if (page == index) scope.launch { (if (index == 0) panelsState else parametersState).animateScrollToItem(0) } else onPageChange(index)
+	}
+	// Вкладки лежат под верхней панелью, содержимое получает только нижний отступ
+	Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+		PrimaryTabRow(selectedTabIndex = page, containerColor = tabsColor) {
+			Tab(selected = page == 0, onClick = { select(0) }, text = { Text(stringResource(R.string.labs_tab_panels)) })
+			Tab(selected = page == 1, onClick = { select(1) }, text = { Text(stringResource(R.string.labs_tab_parameters)) })
+		}
+		val inner = PaddingValues(bottom = padding.calculateBottomPadding())
+		Box(Modifier.weight(1f)) {
+			if (panels == null || values == null) {
+				LoadingPane(inner)
+			} else if (page == 1) {
+				val parameters = remember(panels, values, references) { labParameters(panels, values, references) }
+				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState)
+			} else {
+				LabsList(
+					panels = panels,
+					values = values,
+					references = references,
+					padding = inner,
+					state = panelsState,
+					expandedPanel = expandedPanel,
+					onToggle = { id -> expandedPanel = if (expandedPanel == id) null else id },
+					actions = LabActions(
+						onEditPanel = { editPanel = PanelEdit(it) },
+						onDeletePanel = { deletePanel = it },
+						onAddValue = { editValue = ValueEdit(it.id, null) },
+						onEditValue = { editValue = ValueEdit(it.panelId, it) },
+						onDeleteValue = { deleteValue = it },
+						onTrend = { name -> onFocus(LabStats.key(name, catalog)); onPageChange(1) },
+					),
+				)
+			}
+		}
 	}
 
 	shownPanel?.let { edit ->
@@ -231,36 +257,28 @@ fun LabsScreen(
 	}
 }
 
-/** Содержимое: карточка тренда сверху, ниже — наборы по дате (новые первыми). */
+/** Вкладка «Наборы»: наборы по дате (новые первыми), раскрытый — со значениями. */
 @Composable
 private fun LabsList(
 	panels: List<LabPanel>,
 	values: List<LabValue>,
 	references: LabNorms,
 	padding: PaddingValues,
-	trendParam: String?,
+	state: LazyListState,
 	expandedPanel: String?,
 	onToggle: (String) -> Unit,
 	actions: LabActions,
-	onSelectTrend: (String) -> Unit,
 ) {
-	val names = remember(values) { LabTrends.parameterNames(values) }
-	val chosen = names.firstOrNull { it == trendParam } ?: names.firstOrNull()
-	val points = remember(panels, values, chosen, references) { chosen?.let { LabTrends.series(panels, values, it, references.lab(it), references.catalogLab(it)) }.orEmpty() }
 	val valuesByPanel = remember(values) { values.groupBy { it.panelId } }
 	val sorted = remember(panels) { panels.sortedWith(compareByDescending<LabPanel> { it.date }.thenBy { it.name }) }
 
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
+			state = state,
 			contentPadding = listPadding(padding),
 			verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 		) {
-			if (chosen != null) {
-				item(key = "trend") {
-					TrendCard(names = names, chosen = chosen, points = points, onSelect = onSelectTrend)
-				}
-			}
 			if (sorted.isEmpty()) {
 				item(key = "empty") {
 					EmptyState(
@@ -270,7 +288,6 @@ private fun LabsList(
 					)
 				}
 			} else {
-				item(key = "panels") { SectionHeader(stringResource(R.string.labs_panels_title)) }
 				itemsIndexed(sorted, key = { _, p -> p.id }) { index, panel ->
 					PanelRow(
 						panel = panel,
@@ -283,51 +300,6 @@ private fun LabsList(
 						actions = actions,
 						modifier = Modifier.animateItem(),
 					)
-				}
-			}
-		}
-	}
-}
-
-/** Карточка тренда: выбор параметра, график и последние значения от новых к старым. */
-@Composable
-private fun TrendCard(names: List<String>, chosen: String, points: List<LabPoint>, onSelect: (String) -> Unit) {
-	Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
-		Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-			Text(
-				stringResource(R.string.labs_trend_title),
-				style = MaterialTheme.typography.titleMediumEmphasized,
-				color = MaterialTheme.colorScheme.primary,
-			)
-			Row(
-				Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-				horizontalArrangement = Arrangement.spacedBy(8.dp),
-			) {
-				names.forEach { name ->
-					FilterChip(
-						selected = name == chosen,
-						onClick = { onSelect(name) },
-						label = { Text(name, maxLines = 1, softWrap = false) },
-					)
-				}
-			}
-			// по одной дате линии нет — только значения
-			if (points.size > 1) LabTrendChart(points, Modifier.fillMaxWidth())
-			points.asReversed().take(5).forEach { point ->
-				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-					Text(
-						formatDate(point.date),
-						style = MaterialTheme.typography.bodyMedium,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.weight(1f),
-					)
-					Text(
-						listOf(formatAmount(point.value), point.unit).filter { it.isNotBlank() }.joinToString(" "),
-						style = MaterialTheme.typography.titleSmall,
-						color = zoneColor(point.zone),
-					)
-					Spacer(Modifier.width(12.dp))
-					Text(flagText(point.flag), style = MaterialTheme.typography.labelMedium, color = zoneColor(point.zone))
 				}
 			}
 		}

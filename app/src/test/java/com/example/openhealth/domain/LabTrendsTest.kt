@@ -25,6 +25,8 @@ class LabTrendsTest {
 		value("v5", "p2", "Глюкоза", "7.0", deleted = true),
 	)
 
+	private fun series(name: String) = LabStats.parameters(panels, values, null) { null }.firstOrNull { it.key == LabStats.key(name, null) }?.points.orEmpty()
+
 	@Test
 	fun flagAgainstBounds() {
 		assertEquals(LabFlag.BELOW, LabTrends.flag(BigDecimal("3.8"), BigDecimal("3.9"), BigDecimal("5.5")))
@@ -37,7 +39,7 @@ class LabTrendsTest {
 
 	@Test
 	fun seriesSortedByDateAndSkipsDeleted() {
-		val points = LabTrends.series(panels, values, "глюкоза ")
+		val points = series("глюкоза ")
 		assertEquals(listOf("p1", "p2"), points.map { it.panelId })
 		assertEquals(listOf(LocalDate.of(2026, 1, 10), LocalDate.of(2026, 3, 2)), points.map { it.date })
 		assertEquals(listOf(LabFlag.NORMAL, LabFlag.ABOVE), points.map { it.flag })
@@ -45,8 +47,10 @@ class LabTrendsTest {
 
 	@Test
 	fun seriesIgnoresDeletedPanelsAndOtherParameters() {
-		assertEquals(listOf(LocalDate.of(2026, 1, 10)), LabTrends.series(panels, values, "Холестерин").map { it.date })
-		assertEquals(emptyList(), LabTrends.series(panels, values, "Гемоглобин"))
+		assertEquals(listOf(LocalDate.of(2026, 1, 10)), series("Холестерин").map { it.date })
+		assertEquals(emptyList(), series("Гемоглобин"))
+		// Без справочника названия сравниваются без регистра и пробелов по краям
+		assertEquals(listOf("Глюкоза", "Холестерин"), LabStats.parameters(panels, values, null) { null }.map { it.name })
 	}
 
 	@Test

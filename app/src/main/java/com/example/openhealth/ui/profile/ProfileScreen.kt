@@ -271,6 +271,9 @@ private fun ProfileScreenContent(
 	var calendar by remember { mutableStateOf<CalendarTarget?>(null) }
 	// Новый набор анализов открывает кнопка «+» профиля, а сам лист живёт в разделе анализов
 	var creatingLabPanel by remember { mutableStateOf(false) }
+	// Вкладка «Анализов» и раскрытый показатель: «Сводка» открывает отсюда показатели вне нормы
+	var labsPage by rememberSaveable { mutableStateOf(0) }
+	var labsFocus by rememberSaveable { mutableStateOf<String?>(null) }
 	val context = LocalContext.current
 	LaunchedEffect(profileId) { registry.markOpened(profileId) }
 	// Уведомление об объединённом приёме: когда план сегодняшнего дня загружен, открываем окно подтверждения
@@ -515,6 +518,11 @@ private fun ProfileScreenContent(
 							padding = padding,
 							creatingPanel = creatingLabPanel,
 							onCreatingPanelChange = { creatingLabPanel = it },
+							page = labsPage,
+							onPageChange = { labsPage = it },
+							focus = labsFocus,
+							onFocus = { labsFocus = it },
+							tabsColor = tabsColor,
 						)
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,
@@ -523,6 +531,11 @@ private fun ProfileScreenContent(
 							onOpenMeasurement = { calendar = CalendarTarget.OfMeasurement(it) },
 							profileName = profile?.name.orEmpty(),
 							tabsColor = tabsColor,
+							onOpenLabs = if (ProfileSection.LABS in visible) { key ->
+								labsPage = 1
+								labsFocus = key
+								sectionName = ProfileSection.LABS.name
+							} else null,
 						)
 					}
 				}

@@ -1,0 +1,80 @@
+package com.example.openhealth.domain
+
+/**
+ * Параметр анализов за всё время: значения под разными написаниями одного параметра справочника («HGB», «Гемоглобин») —
+ * вместе. [unit] — единица последнего значения, к ней приведены [points]; значения в единицах без перевода в неё не
+ * входят — их число в [skipped].
+ */
+data class LabParameter(
+	/** Код справочника или название в нижнем регистре. */
+	val key: String,
+	/** Название последнего значения. */
+	val name: String,
+	val lab: CatalogLab?,
+	val unit: String,
+	/** По дате набора, от старых к новым; не пусто. */
+	val points: List<LabPoint>,
+	val skipped: Int = 0,
+) {
+	val latest: LabPoint get() = points.last()
+	val previous: LabPoint? get() = points.getOrNull(points.size - 2)
+
+	/** Зона последнего значения; `null` — нормы нет. */
+	val zone: Zone? get() = latest.zone
+}
+
+/** Статистика анализов: параметры с рядами значений и что сейчас вне нормы. */
+object LabStats {
+	/** Ключ параметра: код справочника, иначе название без регистра и пробелов по краям. */
+	fun key(name: String, catalog: ReferenceCatalog?): String = catalog?.find(name)?.code ?: name.trim().lowercase()
+
+	/**
+	 * Параметры профиля по значениям [values] наборов [panels]. Нормы — из бланка и референса профиля ([reference] по
+	 * названию), как в [LabZones.of]. Порядок — по названию.
+	 */
+	fun parameters(
+		panels: List<LabPanel>,
+		values: List<LabValue>,
+		catalog: ReferenceCatalog?,
+		reference: (String) -> LabReference?,
+	): List<LabParameter> {
+		val byId = panels.filter { !it.deleted }.associateBy { it.id }
+		return values
+			.filter { !it.deleted && it.parameterName.isNotBlank() && byId.containsKey(it.panelId) }
+			.groupBy { key(it.parameterName, catalog) }
+			.map { (key, group) ->
+				val sorted = group.sortedWith(compareBy({ byId.getValue(it.panelId).date }, { it.panelId }, { it.updatedAt }))
+				val last = sorted.last()
+				val name = last.parameterName.trim()
+				val lab = catalog?.lab(key) ?: reference(name)?.code?.let { catalog?.lab(it) }
+				val ref = reference(name)
+				val points = sorted.mapNotNull { v ->
+					val converted = inUnit(v, last.unit, lab) ?: return@mapNotNull null
+					val zones = LabZones.of(converted, ref, lab)
+					LabPoint(
+						date = byId.getValue(v.panelId).date, panelId = v.panelId, value = converted.value, unit = converted.unit,
+						refMin = zones?.green?.min, refMax = zones?.green?.max,
+						flag = LabTrends.flag(converted.value, zones?.green?.min, zones?.green?.max), zones = zones,
+					)
+				}
+				LabParameter(key, name, lab, last.unit, points, skipped = sorted.size - points.size)
+			}
+			.sortedBy { it.name.lowercase() }
+	}
+
+	/** Параметры, у которых последнее значение вне нормы: сначала красная зона, затем оранжевая и жёлтая. */
+	fun outside(parameters: List<LabParameter>): List<LabParameter> =
+		parameters.filter { it.zone != null && it.zone != Zone.GREEN }.sortedWith(compareByDescending<LabParameter> { it.zone }.thenBy { it.name.lowercase() })
+
+	/** Значение [v] в единице [unit] (вместе с нормой из бланка); `null` — перевода нет. */
+	private fun inUnit(v: LabValue, unit: String, lab: CatalogLab?): LabValue? {
+		if (LabZones.sameUnit(v.unit, unit)) return v
+		val value = LabUnits.convert(v.value, v.unit, unit, lab) ?: return null
+		return v.copy(
+			value = value,
+			unit = unit,
+			refMin = v.refMin?.let { LabUnits.convert(it, v.unit, unit, lab) },
+			refMax = v.refMax?.let { LabUnits.convert(it, v.unit, unit, lab) },
+		)
+	}
+}

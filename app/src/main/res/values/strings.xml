@@ -555,8 +555,27 @@
 	<string name="labs_save_more">Ещё</string>
 	<string name="labs_empty_title">Анализов пока нет</string>
 	<string name="labs_empty_text">Добавьте набор: дату, лабораторию и значения параметров. Потом здесь появятся тренды.</string>
-	<string name="labs_panels_title">Наборы</string>
-	<string name="labs_trend_title">Тренд</string>
+	<string name="labs_tab_panels">Наборы</string>
+	<string name="labs_tab_parameters">Показатели</string>
+	<string name="labs_group_other">Другие</string>
+	<string name="labs_outside_title">Вне нормы сейчас</string>
+	<string name="labs_params_empty_title">Показателей пока нет</string>
+	<string name="labs_params_empty_text">Добавьте значения в наборы — здесь появятся все показатели с трендом и подсветкой зон.</string>
+	<string name="labs_previous">было %1$s</string>
+	<plurals name="labs_skipped">
+		<item quantity="one">Ещё %1$d значение в единице, которая не переводится в %2$s</item>
+		<item quantity="few">Ещё %1$d значения в единицах, которые не переводятся в %2$s</item>
+		<item quantity="many">Ещё %1$d значений в единицах, которые не переводятся в %2$s</item>
+		<item quantity="other">Ещё %1$d значения в единицах, которые не переводятся в %2$s</item>
+	</plurals>
+	<string name="labs_outside_card_title">Анализы вне нормы</string>
+	<plurals name="labs_outside_card_text">
+		<item quantity="one">%1$d показатель по последним результатам</item>
+		<item quantity="few">%1$d показателя по последним результатам</item>
+		<item quantity="many">%1$d показателей по последним результатам</item>
+		<item quantity="other">%1$d показателя по последним результатам</item>
+	</plurals>
+	<string name="labs_outside_card_open">Все показатели</string>
 	<string name="labs_show_trend">Показать тренд</string>
 	<string name="labs_panel_new">Новый набор анализов</string>
 	<string name="labs_panel_edit">Набор анализов</string>

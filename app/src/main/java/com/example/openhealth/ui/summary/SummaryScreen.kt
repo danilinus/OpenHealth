@@ -143,6 +143,8 @@ fun SummaryScreen(
 	profileName: String = "",
 	/** Цвет полосы вкладок: тот же, что у верхней панели в данный момент (она темнеет при прокрутке). */
 	tabsColor: Color = Color.Transparent,
+	/** Открыть «Анализы» → «Показатели» (с раскрытым параметром); `null` — вкладка «Анализы» скрыта. */
+	onOpenLabs: ((String?) -> Unit)? = null,
 ) {
 	var tab by rememberSaveable { mutableIntStateOf(0) }
 	val overviewState = rememberLazyListState()
@@ -170,7 +172,7 @@ fun SummaryScreen(
 			label = "summaryTab",
 		) { page ->
 			if (page == 1) SummaryHistory(repository, inner, historyState)
-			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement, profileName, overviewState)
+			else SummaryOverview(repository, inner, onOpenMedication, onOpenMeasurement, profileName, overviewState, onOpenLabs)
 		}
 	}
 }
@@ -183,7 +185,11 @@ private fun SummaryOverview(
 	onOpenMeasurement: (RecordType) -> Unit,
 	profileName: String,
 	listState: androidx.compose.foundation.lazy.LazyListState,
+	onOpenLabs: ((String?) -> Unit)?,
 ) {
+	// Показатели анализов: карточка с тем, что вне нормы по последним результатам
+	val labParameters = com.example.openhealth.ui.labs.rememberLabParameters(repository).orEmpty()
+	val labsOutside = remember(labParameters) { com.example.openhealth.domain.LabStats.outside(labParameters).isNotEmpty() }
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()
 	// Нормы и цели профиля: по ним на графиках рисуются зоны
@@ -251,7 +257,7 @@ private fun SummaryOverview(
 			val loaded = data
 			when {
 				loaded == null -> item(key = "loading") { LoadingPane(PaddingValues(top = 48.dp)) }
-				loaded.medications.isEmpty() && loaded.measurements.isEmpty() -> item(key = "empty") {
+				loaded.medications.isEmpty() && loaded.measurements.isEmpty() && !labsOutside -> item(key = "empty") {
 					EmptyState(
 						icon = ActionIcons.chart,
 						title = stringResource(R.string.summary_empty_title),
@@ -259,6 +265,9 @@ private fun SummaryOverview(
 					)
 				}
 				else -> {
+					if (labsOutside) {
+						item(key = "labs") { com.example.openhealth.ui.labs.LabOutsideCard(labParameters, onOpenLabs, Modifier.animateItem()) }
+					}
 					if (loaded.medications.isNotEmpty()) {
 						item(key = "meds-header") { SectionHeader(stringResource(R.string.summary_medications)) }
 						items(loaded.medications, key = { "med-${it.medication.id}" }) { item ->

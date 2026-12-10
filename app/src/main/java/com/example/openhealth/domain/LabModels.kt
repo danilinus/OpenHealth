@@ -90,23 +90,4 @@ object LabTrends {
 			.filter { it.isNotEmpty() }
 			.distinctBy { it.lowercase() }
 			.sortedBy { it.lowercase() }
-
-	/**
-	 * Серия значений параметра [parameterName] по датам наборов. Значения удалённых наборов и записей пропускаются;
-	 * сравнение названий без учёта регистра и пробелов по краям. Сортировка: по дате, затем по набору.
-	 */
-	fun series(panels: List<LabPanel>, values: List<LabValue>, parameterName: String, reference: LabReference? = null, lab: CatalogLab? = null): List<LabPoint> {
-		val wanted = parameterName.trim()
-		val byId = panels.filter { !it.deleted }.associateBy { it.id }
-		return values
-			.filter { !it.deleted && it.parameterName.trim().equals(wanted, ignoreCase = true) && byId.containsKey(it.panelId) }
-			.map { v ->
-				val zones = LabZones.of(v, reference, lab)
-				LabPoint(
-					date = byId.getValue(v.panelId).date, panelId = v.panelId, value = v.value, unit = v.unit,
-					refMin = zones?.green?.min, refMax = zones?.green?.max, flag = flag(v.value, zones?.green?.min, zones?.green?.max), zones = zones,
-				)
-			}
-			.sortedWith(compareBy({ it.date }, { it.panelId }))
-	}
 }

@@ -92,7 +92,7 @@ class ReferencesTest {
 		val panels = listOf(LabPanel("p", LocalDate.of(2026, 1, 1), "Чекап"))
 		val values = listOf(LabValue("v", "p", "Глюкоза", d("7.5"), "ммоль/л"))
 		val reference = LabReference("глюкоза", "ммоль/л", ReferenceZones(r("3.9", "5.5"), yellow = r(null, "6.9"), orange = r(null, "11")))
-		val point = LabTrends.series(panels, values, "Глюкоза", reference).single()
+		val point = LabStats.parameters(panels, values, null) { reference }.single().points.single()
 		assertEquals(Zone.ORANGE, point.zone)
 		assertEquals(LabFlag.ABOVE, point.flag)
 	}
