@@ -900,3 +900,9 @@
 	<string name="reminders_profile_color">Цвет профиля в уведомлениях</string>
 	<string name="reminders_profile_color_hint">Окрашивает название приложения и значок в шапке уведомления</string>
 </resources>
+	<string name="labs_panel_image_pick">Выбрать изображение набора</string>
+	<string name="labs_panel_image_remove">Убрать изображение</string>
+	<string name="image_choice_title">Изображение</string>
+	<string name="image_choice_gallery">Выбрать из галереи</string>
+	<string name="image_choice_existing">Уже добавленные</string>
+	<string name="image_choice_use">Использовать это изображение</string>

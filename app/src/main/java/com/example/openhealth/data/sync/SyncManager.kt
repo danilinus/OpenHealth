@@ -138,6 +138,9 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		registry.repository(profileId).observeMedications().first().forEach { med ->
 			med.imagePath?.let { path -> images.nameOf(path)?.let { files["medications/$it"] = File(path) } }
 		}
+		registry.repository(profileId).observeLabPanels().first().forEach { panel ->
+			panel.imagePath?.let { path -> images.nameOf(path)?.let { files["labs/$it"] = File(path) } }
+		}
 		return files
 	}
 
@@ -145,7 +148,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	fun restoreImage(key: String, bytes: ByteArray) {
 		val folder = key.substringBefore('/')
 		val name = key.substringAfter('/')
-		if (folder !in setOf("avatars", "medications") || '/' in name || name.startsWith(".")) return
+		if (folder !in setOf("avatars", "medications", "labs") || '/' in name || name.startsWith(".")) return
 		images.fileFor(folder, name).takeIf { !it.isFile }?.writeBytes(bytes)
 	}
 
@@ -182,6 +185,9 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		registry.profile(profileId).first()?.avatarPath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
 		registry.repository(profileId).observeMedications().first().forEach { med ->
 			med.imagePath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
+		}
+		registry.repository(profileId).observeLabPanels().first().forEach { panel ->
+			panel.imagePath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
 		}
 		if (files.isEmpty()) return
 		try {
@@ -222,9 +228,11 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		override suspend fun docs(): List<SyncDoc> {
 			val profile = registry.profile(id).first() ?: error("Профиль не найден")
 			val medications = repo.observeMedications().first()
+			val labPanels = repo.observeLabPanels().first()
 			val snapshot = SyncCodec.Snapshot(
 				avatar = images.nameOf(profile.avatarPath),
 				medicationImages = medications.mapNotNull { med -> images.nameOf(med.imagePath)?.let { med.id to it } }.toMap(),
+				labImages = labPanels.mapNotNull { panel -> images.nameOf(panel.imagePath)?.let { panel.id to it } }.toMap(),
 				name = profile.name,
 				sex = profile.sex,
 				kind = profile.kind,
@@ -245,7 +253,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 				records = repo.observeRecords().first(),
 				measurementSchedules = repo.observeMeasurementSchedules().first(),
 				symptoms = repo.observeSymptoms(LocalDate.of(1970, 1, 1), LocalDate.of(2200, 1, 1)).first(),
-				labPanels = repo.observeLabPanels().first(),
+				labPanels = labPanels,
 				labValues = repo.observeLabValues().first(),
 			)
 			return SyncCodec.toDocs(snapshot)
@@ -283,7 +291,12 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					SyncCodec.RECORDS -> SyncCodec.record(doc)?.let { repo.saveRecord(it) }
 					SyncCodec.MEASUREMENT_SCHEDULES -> SyncCodec.measurementSchedule(doc)?.let { repo.saveMeasurementSchedule(it) }
 					SyncCodec.SYMPTOMS -> SyncCodec.symptom(doc)?.let { repo.setSymptom(it.day, it.key, it.count) }
-					SyncCodec.LAB_PANELS -> SyncCodec.labPanel(doc)?.let { repo.saveLabPanel(it) }
+					SyncCodec.LAB_PANELS -> SyncCodec.labPanel(doc)?.let { panel ->
+						// Как у препарата: картинка лежит рядом с документом, а без неё сохранение стёрло бы картинку этого устройства
+						val current = repo.observeLabPanels().first().firstOrNull { it.id == panel.id }?.imagePath
+						val path = resolveImage(remote, id, "labs", SyncCodec.labPanelImage(doc), current)
+						repo.saveLabPanel(panel.copy(imagePath = path))
+					}
 					SyncCodec.LAB_VALUES -> SyncCodec.labValue(doc)?.let { repo.saveLabValue(it) }
 				}
 			}

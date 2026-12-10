@@ -65,6 +65,21 @@ import com.example.openhealth.domain.LabValue
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.rememberDirty
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.example.openhealth.ui.common.CornerTrash
+import com.example.openhealth.ui.common.ImageChoiceDialog
+import com.example.openhealth.ui.common.removeImage
+import com.example.openhealth.ui.common.storeImage
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
 
@@ -73,30 +88,81 @@ import java.util.UUID
  * необязательно: без него набор называется полной датой.
  */
 @Composable
-internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (LabPanel) -> Unit) {
+internal fun PanelEditSheet(
+	initial: LabPanel?,
+	/** Файлы картинок, уже добавленных в профиль (препараты и другие наборы): их можно взять для этого набора. */
+	existingImages: List<String>,
+	onDismiss: () -> Unit,
+	onSave: (LabPanel) -> Unit,
+) {
+	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
+	val id = remember { initial?.id ?: UUID.randomUUID().toString() }
+	var imagePath by remember { mutableStateOf(initial?.imagePath) }
+	var choosingImage by remember { mutableStateOf(false) }
+	// Новый файл становится картинкой набора; прежний удаляется, если он не сохранён в самом наборе
+	fun replaceImage(newPath: String) {
+		val old = imagePath
+		imagePath = newPath
+		if (old != initial?.imagePath) scope.launch { removeImage(old) }
+	}
+	val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+		if (uri != null) scope.launch { replaceImage(storeImage(context, "labs", id, uri)) }
+	}
 	var name by remember { mutableStateOf(initial?.name.orEmpty()) }
 	var date by remember { mutableStateOf(initial?.date ?: LocalDate.now()) }
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
 	var note by remember { mutableStateOf(initial?.note.orEmpty()) }
 	FormScreen(
 		title = stringResource(if (initial == null) R.string.labs_panel_new else R.string.labs_panel_edit),
-		onDismiss = onDismiss,
+		onDismiss = {
+			// несохранённая новая картинка не нужна
+			if (imagePath != initial?.imagePath) scope.launch { removeImage(imagePath) }
+			onDismiss()
+		},
 		onSave = {
 			val now = System.currentTimeMillis()
+			if (initial?.imagePath != null && initial.imagePath != imagePath) scope.launch { removeImage(initial.imagePath) }
 			onSave(
 				LabPanel(
-					id = initial?.id ?: UUID.randomUUID().toString(),
+					id = id,
 					date = date,
 					name = name.trim(),
 					laboratory = laboratory.trim(),
 					note = note.trim(),
 					createdAt = initial?.createdAt ?: now,
 					updatedAt = now,
+					imagePath = imagePath,
 				),
 			)
 		},
-		dirty = rememberDirty(name, date, laboratory, note),
+		dirty = rememberDirty(name, date, laboratory, note, imagePath),
 	) {
+		// Картинка набора по центру, как фото в профиле: касание картинки или кнопка выбирает изображение, корзина убирает его
+		Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+			Box {
+				LabPanelIcon(
+					imagePath,
+					Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.labs_panel_image_pick)) { choosingImage = true },
+					size = 112.dp,
+				)
+				if (imagePath != null) {
+					CornerTrash(
+						description = stringResource(R.string.labs_panel_image_remove),
+						onClick = {
+							val old = imagePath
+							imagePath = null
+							if (old != initial?.imagePath) scope.launch { removeImage(old) }
+						},
+						modifier = Modifier.align(Alignment.TopEnd),
+					)
+				}
+			}
+			FilledTonalButton(onClick = { choosingImage = true }) {
+				Icon(Icons.Default.Photo, contentDescription = null, modifier = Modifier.size(18.dp))
+				Text(stringResource(R.string.profile_photo_pick), modifier = Modifier.padding(start = 8.dp))
+			}
+		}
 		OutlinedTextField(
 			value = name,
 			onValueChange = { name = it },
@@ -128,6 +194,18 @@ internal fun PanelEditSheet(initial: LabPanel?, onDismiss: () -> Unit, onSave: (
 			label = { Text(stringResource(R.string.note)) },
 			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
+		)
+	}
+	if (choosingImage) {
+		ImageChoiceDialog(
+			existing = existingImages.filter { it != imagePath },
+			onGallery = { choosingImage = false; gallery.launch("image/*") },
+			// Берётся копия: у каждого набора свой файл, удаление картинки в одном месте не ломает другое
+			onPick = { path ->
+				choosingImage = false
+				scope.launch { replaceImage(storeImage(context, "labs", id, android.net.Uri.fromFile(java.io.File(path)))) }
+			},
+			onDismiss = { choosingImage = false },
 		)
 	}
 }

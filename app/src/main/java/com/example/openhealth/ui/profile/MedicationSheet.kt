@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -174,7 +176,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 			Box {
 				MedicationIcon(
 					Medication(id = id, name = name, form = form, imagePath = imagePath),
-					Modifier.clickable(onClickLabel = stringResource(R.string.med_photo_pick)) { picture.launch("image/*") },
+					Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.med_photo_pick)) { picture.launch("image/*") },
 					size = 112.dp,
 				)
 				if (imagePath != null) {

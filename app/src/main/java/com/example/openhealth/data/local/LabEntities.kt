@@ -20,6 +20,7 @@ data class LabPanelEntity(
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
+	val imagePath: String?,
 )
 
 @Entity(tableName = "lab_values", indices = [Index("panelId"), Index("deleted")])
@@ -38,12 +39,12 @@ data class LabValueEntity(
 
 fun LabPanelEntity.toDomain() = LabPanel(
 	id = id, date = date, name = name, laboratory = laboratory, note = note,
-	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted, imagePath = imagePath,
 )
 
 fun LabPanel.toEntity() = LabPanelEntity(
 	id = id, date = date, name = name, laboratory = laboratory, note = note,
-	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted, imagePath = imagePath,
 )
 
 fun LabValueEntity.toDomain() = LabValue(

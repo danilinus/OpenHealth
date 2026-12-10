@@ -121,10 +121,19 @@ fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com
 	val book by referencesFlow.collectAsState(initial = ReferenceBook())
 	val app = androidx.compose.ui.platform.LocalContext.current.app
 	val catalog by app.catalog.catalog.collectAsState()
+	// Картинки, уже добавленные в профиль: у препаратов и у других наборов; их можно взять для набора
+	val panelsFlow = remember(repository) { repository.observeLabPanels() }
+	val medicationsFlow = remember(repository) { repository.observeMedications() }
+	val panelList by panelsFlow.collectAsState(initial = emptyList())
+	val medicationList by medicationsFlow.collectAsState(initial = emptyList())
+	val existingImages = remember(panelList, medicationList) {
+		(panelList.mapNotNull { it.imagePath } + medicationList.mapNotNull { it.imagePath }).distinct().filter { java.io.File(it).isFile }
+	}
 	forms.panel?.let { edit ->
 		key(edit) {
 			PanelEditSheet(
 				initial = edit.panel,
+				existingImages = existingImages,
 				onDismiss = { forms.panel = null },
 				onSave = { panel ->
 					scope.launch { repository.saveLabPanel(panel) }
@@ -287,7 +296,7 @@ fun LabsScreen(
 	}
 }
 
-/** Вкладка «Наборы»: наборы по дате (новые первыми), раскрытый — со значениями. */
+/** Вкладка «Наборы»: наборы по дням с заголовками (новые первыми), раскрытый — со значениями. */
 @Composable
 private fun LabsList(
 	panels: List<LabPanel>,
@@ -301,6 +310,7 @@ private fun LabsList(
 ) {
 	val valuesByPanel = remember(values) { values.groupBy { it.panelId } }
 	val sorted = remember(panels) { panels.sortedWith(compareByDescending<LabPanel> { it.date }.thenBy { it.name }) }
+	val byDay = remember(sorted) { sorted.groupBy { it.date } }
 
 	ContentWidth {
 		LazyColumn(
@@ -318,18 +328,22 @@ private fun LabsList(
 					)
 				}
 			} else {
-				itemsIndexed(sorted, key = { _, p -> p.id }) { index, panel ->
-					PanelRow(
-						panel = panel,
-						values = valuesByPanel[panel.id].orEmpty().sortedBy { it.parameterName.lowercase() },
-						references = references,
-						index = index,
-						count = sorted.size,
-						open = expandedPanel == panel.id,
-						onToggle = { onToggle(panel.id) },
-						actions = actions,
-						modifier = Modifier.animateItem(),
-					)
+				// Наборы разных дней не склеиваются: у каждого дня свой заголовок и свои скруглённые края
+				byDay.forEach { (date, dayPanels) ->
+					item(key = "day-$date") { SectionHeader(formatFullDate(date), Modifier.animateItem()) }
+					itemsIndexed(dayPanels, key = { _, p -> p.id }) { index, panel ->
+						PanelRow(
+							panel = panel,
+							values = valuesByPanel[panel.id].orEmpty().sortedBy { it.parameterName.lowercase() },
+							references = references,
+							index = index,
+							count = dayPanels.size,
+							open = expandedPanel == panel.id,
+							onToggle = { onToggle(panel.id) },
+							actions = actions,
+							modifier = Modifier.animateItem(),
+						)
+					}
 				}
 			}
 		}
@@ -360,13 +374,12 @@ private fun PanelRow(
 				onLongClickLabel = stringResource(R.string.actions),
 				shapes = ListItemDefaults.segmentedShapes(index, count),
 				colors = rowColors(),
-				leadingContent = { ItemIcon(ActionIcons.analysis) },
+				leadingContent = { LabPanelIcon(panel.imagePath) },
 				supportingContent = {
 					Column {
 						Text(
 									listOfNotNull(
-										// без названия заголовок — полная дата, здесь её не повторяем
-										formatDate(panel.date).takeIf { panel.name.isNotBlank() },
+										// дата — в заголовке дня над набором
 								panel.laboratory.takeIf { it.isNotBlank() },
 								pluralStringResource(R.plurals.labs_values_count, values.size, values.size),
 							).joinToString(" · "),
@@ -458,10 +471,12 @@ private fun ValueRow(value: LabValue, zones: ReferenceZones?, onEdit: () -> Unit
 				onLongClickLabel = stringResource(R.string.actions),
 			),
 			shape = MaterialTheme.shapes.large,
-			// Красная зона — фоном ошибки, остальные — цветом числа
-			color = if (zone == Zone.RED) colors.errorContainer else colors.surfaceContainerHigh,
+			// Обычного цвета: зона — кружком и цветом числа
+			color = colors.surfaceContainerHigh,
 		) {
 			Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+				ZoneDot(zone)
+				Spacer(Modifier.width(12.dp))
 				Column(Modifier.weight(1f)) {
 					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 					referenceText(zones?.green?.min, zones?.green?.max)?.let {

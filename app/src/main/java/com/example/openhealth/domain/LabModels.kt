@@ -3,7 +3,7 @@ package com.example.openhealth.domain
 import java.math.BigDecimal
 import java.time.LocalDate
 
-/** Набор анализов: один визит/сдача. [laboratory] — свободный текст. */
+/** Набор анализов: один визит/сдача. [laboratory] — свободный текст. [imagePath] — картинка набора, `null` — значок по умолчанию. */
 data class LabPanel(
 	val id: String,
 	val date: LocalDate,
@@ -13,6 +13,7 @@ data class LabPanel(
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
+	val imagePath: String? = null,
 )
 
 /**

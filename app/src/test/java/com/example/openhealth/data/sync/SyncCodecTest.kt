@@ -88,4 +88,17 @@ class SyncCodecTest {
 		val old = SyncDoc(SyncCodec.MEDICATIONS, "m1", med.data.replace("\"image\":\"bb.jpg\"", "\"image\":null"))
 		assertEquals(null, SyncCodec.medicationImage(old))
 	}
+
+	@Test
+	fun labPanelImageTravelsAsNameWithoutPath() {
+		val panel = com.example.openhealth.domain.LabPanel("p1", java.time.LocalDate.of(2026, 1, 10), "Тест-набор", imagePath = "/data/user/0/app/files/labs/local-path.jpg")
+		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, labImages = mapOf("p1" to "cc.jpg"), labPanels = listOf(panel)))
+		val doc = docs.single { it.type == SyncCodec.LAB_PANELS }
+		assertEquals("cc.jpg", SyncCodec.labPanelImage(doc))
+		assertEquals(false, doc.data.contains("local-path"))
+		// документ старой версии без поля читается как «картинки нет»
+		val old = SyncDoc(SyncCodec.LAB_PANELS, "p1", doc.data.replace(",\"image\":\"cc.jpg\"", ""))
+		assertEquals(null, SyncCodec.labPanelImage(old))
+		assertEquals("Тест-набор", SyncCodec.labPanel(old)?.name)
+	}
 }

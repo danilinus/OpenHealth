@@ -121,7 +121,11 @@ object SyncCodec {
 	data class SymptomDoc(val day: Long, val key: String, val count: Int, val createdAt: Long, val updatedAt: Long)
 
 	@Serializable
-	data class LabPanelDoc(val id: String, val date: Long, val name: String, val laboratory: String, val note: String, val createdAt: Long, val updatedAt: Long)
+	data class LabPanelDoc(
+		val id: String, val date: Long, val name: String, val laboratory: String, val note: String, val createdAt: Long, val updatedAt: Long,
+		/** Имя файла картинки набора на сервере; `null` — картинки нет. */
+		val image: String? = null,
+	)
 
 	@Serializable
 	data class LabValueDoc(
@@ -141,6 +145,8 @@ object SyncCodec {
 		val avatar: String? = null,
 		/** Имена файлов картинок препаратов на сервере: id препарата → имя. */
 		val medicationImages: Map<String, String> = emptyMap(),
+		/** Имена файлов картинок наборов анализов на сервере: id набора → имя. */
+		val labImages: Map<String, String> = emptyMap(),
 		val medications: List<Medication> = emptyList(),
 		val schedules: List<Schedule> = emptyList(),
 		val doseEvents: List<DoseEvent> = emptyList(),
@@ -190,7 +196,7 @@ object SyncCodec {
 			add(SyncDoc(SYMPTOMS, symptomId(it.day, it.key), json.encodeToString(SymptomDoc.serializer(), SymptomDoc(it.day.toEpochDay(), it.key, it.count, it.createdAt, it.updatedAt))))
 		}
 		snapshot.labPanels.sortedBy { it.id }.forEach {
-			add(SyncDoc(LAB_PANELS, it.id, json.encodeToString(LabPanelDoc.serializer(), LabPanelDoc(it.id, it.date.toEpochDay(), it.name, it.laboratory, it.note, it.createdAt, it.updatedAt))))
+			add(SyncDoc(LAB_PANELS, it.id, json.encodeToString(LabPanelDoc.serializer(), LabPanelDoc(it.id, it.date.toEpochDay(), it.name, it.laboratory, it.note, it.createdAt, it.updatedAt, snapshot.labImages[it.id]))))
 		}
 		snapshot.labValues.sortedBy { it.id }.forEach {
 			add(
@@ -310,6 +316,9 @@ object SyncCodec {
 		val d = json.decodeFromString(SymptomDoc.serializer(), it)
 		SymptomEntry(id = doc.id, day = LocalDate.ofEpochDay(d.day), key = d.key, count = d.count, createdAt = d.createdAt, updatedAt = d.updatedAt)
 	}
+
+	/** Имя файла картинки набора анализов на сервере из его документа; `null` — картинки нет. */
+	fun labPanelImage(doc: SyncDoc): String? = decode(doc) { json.decodeFromString(LabPanelDoc.serializer(), it).image }
 
 	fun labPanel(doc: SyncDoc): LabPanel? = decode(doc) {
 		val d = json.decodeFromString(LabPanelDoc.serializer(), it)

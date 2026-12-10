@@ -164,7 +164,8 @@ private fun ParameterCard(p: LabParameter, open: Boolean, compact: Boolean, onTo
 		onClick = onToggle,
 		modifier = modifier.fillMaxWidth(),
 		shape = MaterialTheme.shapes.large,
-		color = if (zone == Zone.RED) colors.errorContainer else colors.surfaceContainer,
+		// Карточка обычного цвета: отклонение показывает кружок зоны и цвет числа
+		color = colors.surfaceContainer,
 	) {
 		Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Row(verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +218,7 @@ private fun ParameterCard(p: LabParameter, open: Boolean, compact: Boolean, onTo
 
 /** Точка цвета зоны; без нормы — контур. */
 @Composable
-private fun ZoneDot(zone: Zone?) {
+internal fun ZoneDot(zone: Zone?) {
 	val color = zone?.let { com.example.openhealth.ui.common.zonePalette().of(it) } ?: MaterialTheme.colorScheme.outlineVariant
 	Box(Modifier.size(12.dp).clip(CircleShape).background(color))
 }
