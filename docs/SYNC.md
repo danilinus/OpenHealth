@@ -14,7 +14,7 @@
 ```
 OH_TOKEN=<длинная случайная строка, ≥16 символов> OH_DATA=./data OH_PORT=8766 ./gradlew :server:run
 ./gradlew :server:test                     # тесты сервера
-bash server/deploy/deploy-server.sh [ssh-хост]   # сборка и установка на свой Linux-сервер
+bash server/deploy/deploy-server.sh <ssh-хост>   # сборка и установка на свой Linux-сервер (или хост в OH_DEPLOY_HOST)
 ```
 `deploy-server.sh` собирает `:server:installDist`, копирует на хост и запускает `install.sh` (нужен sudo): ставит
 `openjdk-21-jre-headless`, создаёт пользователя `oh`, каталог `/opt/openhealth` (программа в `app/`, данные в `data/openhealth.db`, токен

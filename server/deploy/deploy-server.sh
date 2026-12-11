@@ -1,8 +1,13 @@
 #!/bin/bash
-# Собирает сервер и обновляет его на хосте: `bash server/deploy/deploy-server.sh [ssh-хост]`.
+# Собирает сервер и обновляет его на хосте: `bash server/deploy/deploy-server.sh <ssh-хост>`
+# (или хост в переменной OH_DEPLOY_HOST — удобно держать в своём окружении, не в репозитории).
 # Данные (/opt/openhealth/data) и токен не трогаются; нужен sudo на сервере.
 set -euo pipefail
-HOST="${1:?Укажите ssh-хост сервера}"
+HOST="${1:-${OH_DEPLOY_HOST:-}}"
+if [ -z "$HOST" ]; then
+	echo "Укажите ssh-хост сервера: bash server/deploy/deploy-server.sh <ssh-хост> (или OH_DEPLOY_HOST)" >&2
+	exit 1
+fi
 cd "$(dirname "$0")/../.."
 ./gradlew :server:installDist
 STAGE="$(mktemp -d)"
