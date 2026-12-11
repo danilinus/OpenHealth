@@ -410,7 +410,7 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 						Text(stringResource(R.string.summary_pressure_caption, pressure.systolic.field.unit.orEmpty()), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 					}
 					if (pulseSeries != null && pulseNow != null) Column {
-						Text(formatAmount(pulseNow), style = MaterialTheme.typography.headlineMedium, color = lineColors[1])
+						Text(formatAmount(pulseNow), style = MaterialTheme.typography.headlineMedium, color = lineColors[2])
 						Text(listOfNotNull(pulseSeries.field.label, pulseSeries.field.unit).joinToString(", "), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
 					}
 				}
@@ -450,20 +450,14 @@ private fun MeasurementCard(item: MeasurementItem, references: com.example.openh
 				}
 			} else if (pressure != null) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+					// Давление двумя линиями с «коридором» между ними, пульс — полосой под ними со своей шкалой и общим курсором
 					PressureChart(
-						pressure.systolic, pressure.diastolic, item.fromMillis, item.toMillis,
+						pressure.systolic, pressure.diastolic, pressure.pulse, item.fromMillis, item.toMillis,
 						systolicZones = references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pressure.systolic.field.key)),
 						diastolicZones = references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pressure.diastolic.field.key)),
+						pulseZones = pressure.pulse?.let { references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, it.field.key)) },
 					)
-					// Пульс — отдельным графиком со своей осью: у него другие числа, на общей оси давление и пульс слипаются
-					pressure.pulse?.let { pulse ->
-						RecordChart(
-							listOf(pulse), item.fromMillis, item.toMillis,
-							zones = listOf(references.measurement(com.example.openhealth.domain.ReferenceKeys.measurement(type, pulse.field.key))),
-							height = 120.dp,
-							caption = listOfNotNull(pulse.field.label, pulse.field.unit).joinToString(", "),
-						)
-					}
+					SeriesLegend(listOfNotNull(pressure.systolic.field.label, pressure.diastolic.field.label, pressure.pulse?.field?.label))
 					if (item.options.extra) Text(
 						series.joinToString("\n") { s ->
 							val values = s.points.map { it.value }

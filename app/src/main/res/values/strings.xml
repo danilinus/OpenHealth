@@ -837,6 +837,7 @@
 	<string name="symptom_masturbation">Мастурбация</string>
 	<string name="summary_pressure_caption">Давление, %1$s</string>
 	<string name="chart_hint">Коснитесь графика или проведите по нему, чтобы увидеть значения</string>
+	<string name="chart_daily_average">в среднем за день</string>
 	<string name="notify_group_title">Пора принять: %1$d</string>
 	<string name="notify_action_taken_all">Принять все</string>
 	<string name="notify_action_skipped_all">Пропустить все</string>

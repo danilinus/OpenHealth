@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.drawZones
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
@@ -373,138 +374,253 @@ internal fun RecordChart(
 }
 
 /**
- * График давления одним рисунком вместо двух линий: каждое измерение — вертикальная «капсула» от нижнего (диастолического)
- * до верхнего (систолического) значения, то есть «120/80» видно как отрезок. Пульс сюда не входит — он рисуется отдельно.
- * Капсула вне нормы окрашена цветом худшей зоны. Касание или движение по графику показывает «120/80» ближайшего измерения.
+ * График давления: две плавные линии — верхнее (систолическое) и нижнее (диастолическое) — и мягкая заливка между ними,
+ * так одно измерение читается как «120/80». За линиями — нормы полосами, точки вне нормы — цветом своей зоны. Ось — шагом
+ * 10 или 20 мм рт. ст. Пульс — отдельной полосой под давлением со своей шкалой и общим курсором: касание или движение
+ * пальцем показывает дату, время, «120/80» и пульс ближайшего измерения. За длинный период при нескольких измерениях в
+ * день линии строятся по средним за день ([DailySeries]): иначе они скачут «утро — вечер». При частых точках обычные
+ * точки не рисуются, чтобы линии не превращались в бусы; точки вне нормы видны всегда. BigDecimal → Float только для рисования.
  */
 @Composable
 internal fun PressureChart(
 	systolic: FieldSeries,
 	diastolic: FieldSeries,
+	pulse: FieldSeries?,
 	fromMillis: Long,
 	toMillis: Long,
 	modifier: Modifier = Modifier,
 	systolicZones: com.example.openhealth.domain.ReferenceZones? = null,
 	diastolicZones: com.example.openhealth.domain.ReferenceZones? = null,
+	pulseZones: com.example.openhealth.domain.ReferenceZones? = null,
 ) {
-	val colors = MaterialTheme.colorScheme
-	val grid = colors.outlineVariant
-	val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
-	val cursor = colors.outline
+	val scheme = MaterialTheme.colorScheme
+	val lineColors = seriesColors()
+	val highColor = lineColors[0]
+	val lowColor = lineColors[1]
+	val pulseColor = lineColors[2]
+	val grid = scheme.outlineVariant
+	val labelStyle = MaterialTheme.typography.labelSmall.copy(color = scheme.onSurfaceVariant)
+	val cursor = scheme.outline
+	val background = scheme.surfaceContainer
 	val measurer = rememberTextMeasurer()
 	val zone = remember { java.time.ZoneId.systemDefault() }
 	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
 	val palette = com.example.openhealth.ui.common.zonePalette()
-	// Измерение — пара «верхнее/нижнее» одного момента; запись с одним из чисел на графике не нужна
-	val pairs = remember(systolic, diastolic) {
-		val low = diastolic.points.associate { it.at to it.value }
-		systolic.points.mapNotNull { p -> low[p.at]?.let { Triple(p.at, p.value, it) } }.sortedBy { it.first }
-	}
-	val range = remember(pairs, systolicZones, diastolicZones) {
+	val periodDays = ((toMillis - fromMillis) / 86_400_000L).toInt()
+	val daily = remember(systolic, periodDays) { com.example.openhealth.domain.DailySeries.needed(systolic.points, periodDays, zone) }
+	fun prepare(points: List<com.example.openhealth.domain.SeriesPoint>) =
+		if (daily) com.example.openhealth.domain.DailySeries.average(points, zone) else points.sortedBy { it.at }
+	val highPoints = remember(systolic, daily) { prepare(systolic.points) }
+	val lowPoints = remember(diastolic, daily) { prepare(diastolic.points) }
+	val pulsePoints = remember(pulse, daily) { prepare(pulse?.points.orEmpty()) }
+	// Шкала давления: круглые числа с шагом 10 (или 20 при большом разбросе), нормы входят в масштаб
+	val scale = remember(highPoints, lowPoints, systolicZones, diastolicZones) {
 		val bounds = listOfNotNull(systolicZones, diastolicZones).flatMap { listOfNotNull(it.green.min, it.green.max) }.map { it.toFloat() }
-		val all = pairs.flatMap { listOf(it.second.toFloat(), it.third.toFloat()) } + bounds
-		var lo = all.minOrNull() ?: 0f
-		var hi = all.maxOrNull() ?: 1f
-		if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }
-		val pad = (hi - lo) * 0.1f
-		(lo - pad) to (hi + pad)
+		val all = (highPoints + lowPoints).map { it.value.toFloat() } + bounds
+		val min = all.minOrNull() ?: 60f
+		val max = all.maxOrNull() ?: 140f
+		val step = if (max - min > 70f) 20f else 10f
+		val lo = kotlin.math.floor((min - 4f) / step) * step
+		val hi = kotlin.math.ceil((max + 4f) / step) * step
+		Triple(lo, hi.coerceAtLeast(lo + step), step)
 	}
-	var selected by remember(pairs) { mutableStateOf<Long?>(null) }
+	val pulseRange = remember(pulsePoints) {
+		val values = pulsePoints.map { it.value.toFloat() }
+		val lo = values.minOrNull() ?: 0f
+		val hi = values.maxOrNull() ?: 1f
+		if (hi - lo < 10f) (lo - 5f) to (hi + 5f) else lo to hi
+	}
+	val times = remember(highPoints, lowPoints, pulsePoints) { (highPoints + lowPoints + pulsePoints).map { it.at }.distinct().sorted() }
+	var selected by remember(times) { mutableStateOf<Long?>(null) }
 	val span = (toMillis - fromMillis).coerceAtLeast(1L).toFloat()
+	val hasPulse = pulsePoints.isNotEmpty()
+	val chartHeight = if (hasPulse) 260.dp else 200.dp
 
 	fun nearest(x: Float, left: Float, right: Float): Long? {
 		val t = fromMillis + ((x - left) / (right - left).coerceAtLeast(1f)).coerceIn(0f, 1f) * span
-		return pairs.minByOrNull { kotlin.math.abs(it.first - t) }?.first
+		return times.minByOrNull { kotlin.math.abs(it - t) }
 	}
 
 	Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		Box(Modifier.fillMaxWidth().heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+		Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterStart) {
 			val at = selected
-			val pair = pairs.firstOrNull { it.first == at }
-			if (pair == null) {
-				Text(stringResource(com.example.openhealth.R.string.chart_hint), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+			if (at == null) {
+				Text(stringResource(com.example.openhealth.R.string.chart_hint), style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
 			} else {
-				val moment = java.time.Instant.ofEpochMilli(pair.first).atZone(zone).toLocalDateTime()
+				val moment = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime()
+				val high = highPoints.firstOrNull { it.at == at }?.value
+				val low = lowPoints.firstOrNull { it.at == at }?.value
+				val beat = pulsePoints.firstOrNull { it.at == at }?.value
 				Column {
 					Text(
-						moment.toLocalDate().format(dayFormat) + ", " + com.example.openhealth.ui.common.formatTime(moment.toLocalTime()),
+						moment.toLocalDate().format(dayFormat) + ", " + if (daily) {
+							stringResource(com.example.openhealth.R.string.chart_daily_average)
+						} else {
+							com.example.openhealth.ui.common.formatTime(moment.toLocalTime())
+						},
 						style = MaterialTheme.typography.labelMedium,
-						color = colors.onSurfaceVariant,
+						color = scheme.onSurfaceVariant,
 					)
-					Text(
-						com.example.openhealth.ui.common.formatAmount(pair.second) + "/" + com.example.openhealth.ui.common.formatAmount(pair.third),
-						style = MaterialTheme.typography.titleSmall,
-						color = colors.primary,
-					)
+					Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+						if (high != null || low != null) Text(
+							listOf(high, low).joinToString("/") { it?.let { v -> formatAmount(v) } ?: "—" } +
+								systolic.field.unit?.let { " $it" }.orEmpty(),
+							style = MaterialTheme.typography.titleMedium,
+							color = highColor,
+						)
+						if (beat != null) Text(
+							listOfNotNull(com.example.openhealth.ui.common.formatAmount(beat), pulse?.field?.unit).joinToString(" "),
+							style = MaterialTheme.typography.titleMedium,
+							color = pulseColor,
+						)
+					}
 				}
 			}
 		}
 		Canvas(
 			Modifier
 				.fillMaxWidth()
-				.height(180.dp)
-				.pointerInput(pairs, fromMillis, toMillis) {
+				.height(chartHeight)
+				.pointerInput(times, fromMillis, toMillis) {
 					detectTapGestures {
 						val hit = nearest(it.x, 40.dp.toPx(), size.width - 10.dp.toPx())
 						selected = if (hit == selected) null else hit
 					}
 				}
-				.pointerInput(pairs, fromMillis, toMillis) {
+				.pointerInput(times, fromMillis, toMillis) {
 					detectHorizontalDragGestures(onDragStart = { selected = nearest(it.x, 40.dp.toPx(), size.width - 10.dp.toPx()) }) { change, _ ->
 						change.consume()
 						selected = nearest(change.position.x, 40.dp.toPx(), size.width - 10.dp.toPx())
 					}
 				},
 		) {
-			val (lo, hi) = range
 			val left = 40.dp.toPx()
 			val right = size.width - 10.dp.toPx()
+			val dates = 22.dp.toPx()
 			val top = 8.dp.toPx()
-			val bottom = size.height - 22.dp.toPx()
+			// Давление сверху, пульс — нижней полосой высотой 64 dp
+			val pulseHeight = if (hasPulse) 64.dp.toPx() else 0f
+			val gap = if (hasPulse) 18.dp.toPx() else 0f
+			val bottom = size.height - dates - pulseHeight - gap
+			val (lo, hi, step) = scale
 			fun x(at: Long) = left + (at - fromMillis) / span * (right - left)
 			fun y(v: Float) = top + (hi - v) / (hi - lo) * (bottom - top)
-			val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
-			val steps = 4
-			for (k in 0..steps) {
-				val value = hi - (hi - lo) * k / steps
-				val yy = top + (bottom - top) * k / steps
+			val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 8f))
+
+			// Сетка и подписи по круглым значениям
+			var tick = lo
+			while (tick <= hi + 0.01f) {
+				val yy = y(tick)
 				drawLine(grid, Offset(left, yy), Offset(right, yy), strokeWidth = 1.dp.toPx(), pathEffect = dash)
-				val text = measurer.measure(axisLabel(value, hi - lo), labelStyle)
+				val text = measurer.measure(Math.round(tick).toString(), labelStyle)
 				drawText(text, topLeft = Offset(left - text.size.width - 6.dp.toPx(), yy - text.size.height / 2f))
+				tick += step
 			}
+			// Даты под всем графиком
+			val chartBottom = size.height - dates
 			for (k in 0..3) {
 				val at = fromMillis + (span * k / 3).toLong()
 				val text = measurer.measure(java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate().format(dayFormat), labelStyle)
 				val xx = (x(at) - text.size.width / 2f).coerceIn(0f, size.width - text.size.width)
-				drawText(text, topLeft = Offset(xx, bottom + 4.dp.toPx()))
+				drawText(text, topLeft = Offset(xx, chartBottom + 4.dp.toPx()))
 			}
-			// Нормы верхнего и нижнего давления — полосами за капсулами
+			// Нормы верхнего и нижнего — полосами
 			listOfNotNull(systolicZones, diastolicZones).filter { !it.isEmpty }.forEach { z ->
 				drawZones(z, palette, ::y, left, right, top, bottom, all = false)
 			}
-			selected?.let { drawLine(cursor, Offset(x(it), top), Offset(x(it), bottom), strokeWidth = 1.5.dp.toPx()) }
-			// Ширина капсулы зависит от числа измерений: редкие — крупнее, частые — тоньше, чтобы не сливались
-			val slot = (right - left) / pairs.size.coerceAtLeast(1)
-			val base = (slot * 0.6f).coerceIn(2.5.dp.toPx(), 8.dp.toPx())
-			pairs.forEach { (at, high, low) ->
-				val worst = maxOf(
-					systolicZones?.zone(high)?.ordinal ?: 0,
-					diastolicZones?.zone(low)?.ordinal ?: 0,
+			// Подложка полосы пульса, затем курсор через давление и пульс: линии и точки ложатся поверх него
+			if (hasPulse) {
+				drawRoundRect(
+					scheme.surfaceContainerHigh,
+					topLeft = Offset(left, bottom + gap),
+					size = androidx.compose.ui.geometry.Size(right - left, chartBottom - bottom - gap),
+					cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
 				)
-				val color = if (worst == 0) colors.primary else palette.of(com.example.openhealth.domain.Zone.entries[worst])
-				val width = if (at == selected) base + 2.dp.toPx() else base
-				val yHigh = y(high.toFloat())
-				val yLow = y(low.toFloat())
-				// Концы капсулы круглые и выступают на полширины: укорачиваем отрезок, чтобы значения остались точными
-				val cx = x(at)
-				val gap = yLow - yHigh
-				if (gap > width) {
-					drawLine(color, Offset(cx, yHigh + width / 2), Offset(cx, yLow - width / 2), strokeWidth = width, cap = StrokeCap.Round)
-				} else {
-					drawCircle(color, radius = width / 2, center = Offset(cx, (yHigh + yLow) / 2))
+			}
+			selected?.let { drawLine(cursor, Offset(x(it), top), Offset(x(it), chartBottom), strokeWidth = 1.5.dp.toPx()) }
+
+			val high = highPoints.map { Offset(x(it.at), y(it.value.toFloat())) }
+			val low = lowPoints.map { Offset(x(it.at), y(it.value.toFloat())) }
+			// Заливка между верхним и нижним: «коридор» давления
+			if (high.size > 1 && low.size > 1) {
+				val band = Path().apply {
+					moveTo(high.first().x, high.first().y)
+					smoothTo(this, high)
+					lineTo(low.last().x, low.last().y)
+					smoothTo(this, low, reversed = true)
+					close()
+				}
+				drawPath(band, highColor.copy(alpha = 0.10f))
+			}
+			val dense = times.size > 40
+			fun line(points: List<Offset>, values: List<com.example.openhealth.domain.SeriesPoint>, color: Color, zones: com.example.openhealth.domain.ReferenceZones?) {
+				if (points.size > 1) {
+					val path = Path().apply { moveTo(points.first().x, points.first().y); smoothTo(this, points) }
+					drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
+				}
+				values.forEachIndexed { i, p ->
+					val outside = zones?.zone(p.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }
+					val big = p.at == selected
+					if (dense && outside == null && !big) return@forEachIndexed
+					val dot = outside?.let(palette::of) ?: color
+					drawCircle(dot, radius = if (big) 6.dp.toPx() else if (outside != null) 4.5.dp.toPx() else 3.5.dp.toPx(), center = points[i])
+					drawCircle(background, radius = if (big) 2.5.dp.toPx() else 1.5.dp.toPx(), center = points[i])
+				}
+			}
+			line(low, lowPoints, lowColor, diastolicZones)
+			line(high, highPoints, highColor, systolicZones)
+
+			// Пульс: своя шкала (минимум и максимум за период) в нижней полосе
+			if (hasPulse) {
+				val pTop = bottom + gap
+				val pBottom = chartBottom
+				val (pLo, pHi) = pulseRange
+				fun py(v: Float) = pTop + 6.dp.toPx() + (pHi - v) / (pHi - pLo).coerceAtLeast(1f) * (pBottom - pTop - 12.dp.toPx())
+				listOf(pHi, pLo).forEach { v ->
+					val text = measurer.measure(Math.round(v).toString(), labelStyle)
+					drawText(text, topLeft = Offset(left - text.size.width - 6.dp.toPx(), py(v) - text.size.height / 2f))
+				}
+				val beats = pulsePoints.map { Offset(x(it.at), py(it.value.toFloat())) }
+				if (beats.size > 1) {
+					val path = Path().apply { moveTo(beats.first().x, beats.first().y); smoothTo(this, beats) }
+					drawPath(path, pulseColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+				}
+				pulsePoints.forEachIndexed { i, p ->
+					val outside = pulseZones?.zone(p.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }
+					val big = p.at == selected
+					if (dense && outside == null && !big) return@forEachIndexed
+					drawCircle(outside?.let(palette::of) ?: pulseColor, radius = if (big) 5.dp.toPx() else 3.dp.toPx(), center = beats[i])
 				}
 			}
 		}
+	}
+}
+
+/**
+ * Плавная линия через точки [points] (уже начатый путь стоит в первой точке, при [reversed] — в последней): кубические
+ * сегменты с монотонными касательными — кривая проходит ровно через значения и не выбегает выше или ниже соседних точек.
+ */
+private fun smoothTo(path: Path, points: List<Offset>, reversed: Boolean = false) {
+	val n = points.size
+	if (n < 2) return
+	val d = FloatArray(n - 1) { i ->
+		val dx = points[i + 1].x - points[i].x
+		if (dx == 0f) 0f else (points[i + 1].y - points[i].y) / dx
+	}
+	val m = FloatArray(n) { i ->
+		when (i) {
+			0 -> d[0]
+			n - 1 -> d[n - 2]
+			// разные знаки наклона — вершина: касательная горизонтальна; иначе гармоническое среднее
+			else -> if (d[i - 1] * d[i] <= 0f) 0f else 2f / (1f / d[i - 1] + 1f / d[i])
+		}
+	}
+	fun c1(i: Int): Offset { val h = (points[i + 1].x - points[i].x) / 3f; return Offset(points[i].x + h, points[i].y + m[i] * h) }
+	fun c2(i: Int): Offset { val h = (points[i + 1].x - points[i].x) / 3f; return Offset(points[i + 1].x - h, points[i + 1].y - m[i + 1] * h) }
+	if (!reversed) {
+		for (i in 0 until n - 1) { val a = c1(i); val b = c2(i); path.cubicTo(a.x, a.y, b.x, b.y, points[i + 1].x, points[i + 1].y) }
+	} else {
+		for (i in n - 2 downTo 0) { val a = c2(i); val b = c1(i); path.cubicTo(a.x, a.y, b.x, b.y, points[i].x, points[i].y) }
 	}
 }
 
