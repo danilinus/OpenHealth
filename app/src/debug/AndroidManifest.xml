@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+	<application>
+		<!-- Только в debug-сборке: загрузка выдуманных тестовых данных одной командой (см. docs/TESTING.md) -->
+		<receiver
+			android:name="com.example.openhealth.debug.SeedReceiver"
+			android:exported="true"
+			tools:ignore="ExportedReceiver"
+			xmlns:tools="http://schemas.android.com/tools">
+			<intent-filter>
+				<action android:name="com.danilinus.openhealth.SEED" />
+			</intent-filter>
+		</receiver>
+	</application>
+</manifest>
