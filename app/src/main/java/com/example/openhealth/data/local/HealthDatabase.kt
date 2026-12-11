@@ -117,7 +117,7 @@ interface HealthDao {
 			"UNION ALL SELECT MAX(updatedAt) FROM dose_events UNION ALL SELECT MAX(updatedAt) FROM record_types " +
 			"UNION ALL SELECT MAX(updatedAt) FROM record_entries UNION ALL SELECT MAX(updatedAt) FROM measurement_schedules " +
 			"UNION ALL SELECT MAX(updatedAt) FROM symptom_entries UNION ALL SELECT MAX(updatedAt) FROM lab_panels " +
-			"UNION ALL SELECT MAX(updatedAt) FROM lab_values)",
+			"UNION ALL SELECT MAX(updatedAt) FROM lab_values UNION ALL SELECT MAX(updatedAt) FROM lab_files)",
 	)
 	fun observeLastChange(): Flow<Long?>
 
@@ -171,11 +171,24 @@ interface HealthDao {
 	@Query("UPDATE lab_values SET deleted = 1, updatedAt = :now WHERE id = :id")
 	suspend fun markLabValueDeleted(id: String, now: Long)
 
-	/** Удаляет набор анализов вместе с его значениями. */
+	@Query("SELECT * FROM lab_files WHERE deleted = 0 ORDER BY createdAt, id")
+	fun observeLabFiles(): Flow<List<LabFileEntity>>
+
+	@Insert(onConflict = OnConflictStrategy.REPLACE)
+	suspend fun upsertLabFile(item: LabFileEntity)
+
+	@Query("UPDATE lab_files SET deleted = 1, updatedAt = :now WHERE id = :id")
+	suspend fun markLabFileDeleted(id: String, now: Long)
+
+	@Query("UPDATE lab_files SET deleted = 1, updatedAt = :now WHERE panelId = :panelId AND deleted = 0")
+	suspend fun markLabFilesDeletedFor(panelId: String, now: Long)
+
+	/** Удаляет набор анализов вместе с его значениями и файлами. */
 	@Transaction
 	suspend fun deleteLabPanelWithValues(id: String, now: Long) {
 		markLabPanelDeleted(id, now)
 		markLabValuesDeletedFor(id, now)
+		markLabFilesDeletedFor(id, now)
 	}
 
 	/** Удаляет препарат вместе с его графиками. */
@@ -204,8 +217,9 @@ interface HealthDao {
 		MedicationEntity::class, ScheduleEntity::class, DoseEventEntity::class,
 		RecordTypeEntity::class, RecordEntryEntity::class, SettingEntity::class,
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
+		LabFileEntity::class,
 	],
-	version = 13,
+	version = 14,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -404,7 +418,20 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** 13→14: файлы наборов анализов (фото бланков, PDF). */
+		val MIGRATION_13_14 = object : Migration(13, 14) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `lab_files` (`id` TEXT NOT NULL, `panelId` TEXT NOT NULL, `name` TEXT NOT NULL, " +
+						"`mime` TEXT NOT NULL, `path` TEXT, `size` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+						"`deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+				)
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_files_panelId` ON `lab_files` (`panelId`)")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_files_deleted` ON `lab_files` (`deleted`)")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
 	}
 }

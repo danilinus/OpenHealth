@@ -1,5 +1,6 @@
 package com.example.openhealth.data
 
+import com.example.openhealth.domain.LabFile
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseKey
@@ -104,6 +105,11 @@ interface HealthRepository {
 	suspend fun deleteLabPanel(id: String)
 
 	/** Значения анализов (все наборы; фильтровать по panelId на стороне вызывающего). */
+	/** Файлы наборов анализов (без удалённых), по времени добавления. */
+	fun observeLabFiles(): Flow<List<LabFile>>
+	suspend fun saveLabFile(file: LabFile)
+	suspend fun deleteLabFile(id: String)
+
 	fun observeLabValues(): Flow<List<LabValue>>
 	suspend fun saveLabValue(value: LabValue)
 	suspend fun deleteLabValue(id: String)

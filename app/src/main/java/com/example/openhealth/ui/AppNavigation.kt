@@ -42,6 +42,12 @@ private object Routes {
 	const val HEALTH_CONNECT = "healthconnect/{id}"
 	const val PROFILE_EDIT = "profileedit/{id}"
 	const val PROFILE_REFERENCES = "references/{id}"
+	const val LAB_PANEL = "labpanel/{id}/{panel}"
+
+	/** Ключ в состоянии экрана профиля: показатель, который открыть на «Показателях» после возврата с экрана набора. */
+	const val LABS_FOCUS = "labsFocus"
+
+	fun labPanel(id: String, panel: String) = "labpanel/$id/$panel"
 
 	fun profileReferences(id: String) = "references/$id"
 
@@ -127,9 +133,13 @@ fun AppNavigation(
 			}
 			composable(Routes.PROFILE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
 				val id = entry.arguments?.getString("id").orEmpty()
+				val labsFocus by entry.savedStateHandle.getStateFlow<String?>(Routes.LABS_FOCUS, null).collectAsState()
 				NavScreen(motion) {
 					ProfileScreen(
 						profileId = id,
+						onOpenLabPanel = { panel -> nav.navigateFrom(entry, Routes.labPanel(id, panel)) },
+						labsFocusRequest = labsFocus,
+						onLabsFocusHandled = { entry.savedStateHandle[Routes.LABS_FOCUS] = null },
 						deepLink = deepLink?.takeIf { it.profileId == id },
 						onDeepLinkHandled = { deepLink = null },
 						onBack = { nav.popFrom(entry) },
@@ -161,6 +171,28 @@ fun AppNavigation(
 			composable(Routes.SETTINGS) { entry ->
 				NavScreen(motion) {
 					SettingsScreen(onBack = { nav.popFrom(entry) })
+				}
+			}
+			composable(
+				Routes.LAB_PANEL,
+				arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("panel") { type = NavType.StringType }),
+			) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				val panel = entry.arguments?.getString("panel").orEmpty()
+				NavScreen(motion) {
+					ProfileTheme(id) {
+						com.example.openhealth.ui.labs.LabPanelScreen(
+							profileId = id,
+							panelId = panel,
+							onBack = { nav.popFrom(entry) },
+							onTrend = { key ->
+								if (nav.isTop(entry)) {
+									nav.previousBackStackEntry?.savedStateHandle?.set(Routes.LABS_FOCUS, key)
+									nav.popBackStack()
+								}
+							},
+						)
+					}
 				}
 			}
 			composable(Routes.PROFILE_REFERENCES, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->

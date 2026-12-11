@@ -1,5 +1,6 @@
 package com.example.openhealth.data.local
 
+import com.example.openhealth.domain.LabFile
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -22,6 +23,24 @@ data class LabPanelEntity(
 	val deleted: Boolean,
 	val imagePath: String?,
 )
+
+/** Файл набора анализов (версия 14). */
+@Entity(tableName = "lab_files", indices = [Index("panelId"), Index("deleted")])
+data class LabFileEntity(
+	@PrimaryKey val id: String,
+	val panelId: String,
+	val name: String,
+	val mime: String,
+	val path: String?,
+	val size: Long,
+	val createdAt: Long,
+	val updatedAt: Long,
+	val deleted: Boolean,
+)
+
+fun LabFileEntity.toDomain() = LabFile(id, panelId, name, mime, path, size, createdAt, updatedAt, deleted)
+
+fun LabFile.toEntity() = LabFileEntity(id, panelId, name, mime, path, size, createdAt, updatedAt, deleted)
 
 @Entity(tableName = "lab_values", indices = [Index("panelId"), Index("deleted")])
 data class LabValueEntity(

@@ -71,8 +71,8 @@ class HealthMigrationTest {
 	 * Если миграция не зарегистрирована в билдере, открытие падает — здесь проверяем саму цепочку.
 	 */
 	@Test
-	fun openingVersion1RunsWholeChainToVersion13() {
-		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+	fun openingVersion1RunsWholeChainToVersion14() {
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13, 13 to 14), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,11 +82,11 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(13, version)
+		assertEquals(14, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 13)
+			SchemaTestUtil.createSchema(expected, schemaName, 14)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
@@ -298,6 +298,26 @@ class HealthMigrationTest {
 		try {
 			SchemaTestUtil.createSchema(expected, schemaName, 13)
 			assertEquals(SchemaTestUtil.columns(expected, "lab_panels"), SchemaTestUtil.columns(conn, "lab_panels"))
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
+	fun migrate13to14AddsLabFilesAndKeepsPanels() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 13)
+		conn.execSQL("INSERT INTO lab_panels (id, date, name, laboratory, note, createdAt, updatedAt, deleted, imagePath) VALUES ('p1', 19000, 'Тест-набор', '', '', 1, 1, 0, NULL)")
+
+		HealthDatabase.MIGRATION_13_14.migrate(conn)
+
+		assertEquals(listOf(listOf("p1")), conn.rows("SELECT id FROM lab_panels"))
+		assertEquals(emptyList(), conn.rows("SELECT id FROM lab_files"))
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 14)
+			assertEquals(SchemaTestUtil.columns(expected, "lab_files"), SchemaTestUtil.columns(conn, "lab_files"))
+			assertEquals(SchemaTestUtil.indexes(expected, "lab_files"), SchemaTestUtil.indexes(conn, "lab_files"))
 		} finally {
 			expected.close()
 		}

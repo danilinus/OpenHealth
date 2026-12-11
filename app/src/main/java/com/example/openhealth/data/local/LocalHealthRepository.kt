@@ -1,5 +1,6 @@
 package com.example.openhealth.data.local
 
+import com.example.openhealth.domain.LabFile
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.BuiltinRecordTypes
@@ -196,6 +197,12 @@ class LocalHealthRepository(
 	override suspend fun saveLabPanel(panel: LabPanel) = dao.upsertLabPanel(panel.toEntity())
 
 	override suspend fun deleteLabPanel(id: String) = dao.deleteLabPanelWithValues(id, now())
+
+	override fun observeLabFiles(): Flow<List<LabFile>> = dao.observeLabFiles().map { list -> list.map { it.toDomain() } }
+
+	override suspend fun saveLabFile(file: LabFile) = dao.upsertLabFile(file.toEntity())
+
+	override suspend fun deleteLabFile(id: String) = dao.markLabFileDeleted(id, now())
 
 	override fun observeLabValues(): Flow<List<LabValue>> =
 		dao.observeLabValues().map { list -> list.map { it.toDomain() } }

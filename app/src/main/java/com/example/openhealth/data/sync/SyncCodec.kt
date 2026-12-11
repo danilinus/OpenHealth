@@ -1,5 +1,6 @@
 package com.example.openhealth.data.sync
 
+import com.example.openhealth.domain.LabFile
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
@@ -35,7 +36,7 @@ import java.time.ZoneId
  * графика совпадает на устройствах в разных поясах). Картинки (аватар, фото препаратов) пока не синхронизируются.
  *
  * Типы документов: `meta` (имя, пол), `settings`, `medications`, `schedules`, `doseEvents`, `recordTypes`, `records`,
- * `measurementSchedules`, `symptoms`, `labPanels`, `labValues`.
+ * `measurementSchedules`, `symptoms`, `labPanels`, `labValues`, `labFiles`.
  */
 object SyncCodec {
 	private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -51,6 +52,7 @@ object SyncCodec {
 	const val SYMPTOMS = "symptoms"
 	const val LAB_PANELS = "labPanels"
 	const val LAB_VALUES = "labValues"
+	const val LAB_FILES = "labFiles"
 
 	/** Имя и пол профиля. */
 	@Serializable
@@ -133,6 +135,13 @@ object SyncCodec {
 		val refMin: String?, val refMax: String?, val createdAt: Long, val updatedAt: Long,
 	)
 
+	/** Файл набора анализов: подпись и тип; сами байты лежат на сервере отдельно под именем [file] (см. [ImageSync]). */
+	@Serializable
+	data class LabFileDoc(
+		val id: String, val panelId: String, val name: String, val mime: String, val size: Long, val createdAt: Long, val updatedAt: Long,
+		val file: String? = null,
+	)
+
 	/** Всё содержимое профиля, из которого получаются документы. */
 	data class Snapshot(
 		val name: String,
@@ -156,6 +165,9 @@ object SyncCodec {
 		val symptoms: List<SymptomEntry> = emptyList(),
 		val labPanels: List<LabPanel> = emptyList(),
 		val labValues: List<LabValue> = emptyList(),
+		val labFiles: List<LabFile> = emptyList(),
+		/** Имена файлов наборов на сервере: id файла → имя. */
+		val labFileNames: Map<String, String> = emptyMap(),
 	)
 
 	data class Settings(
@@ -205,6 +217,9 @@ object SyncCodec {
 					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt)),
 				),
 			)
+		}
+		snapshot.labFiles.sortedBy { it.id }.forEach {
+			add(SyncDoc(LAB_FILES, it.id, json.encodeToString(LabFileDoc.serializer(), LabFileDoc(it.id, it.panelId, it.name, it.mime, it.size, it.createdAt, it.updatedAt, snapshot.labFileNames[it.id]))))
 		}
 	}
 
@@ -328,6 +343,15 @@ object SyncCodec {
 	fun labValue(doc: SyncDoc): LabValue? = decode(doc) {
 		val d = json.decodeFromString(LabValueDoc.serializer(), it)
 		LabValue(d.id, d.panelId, d.parameterName, BigDecimal(d.value), d.unit, d.refMin?.let(::BigDecimal), d.refMax?.let(::BigDecimal), d.createdAt, d.updatedAt)
+	}
+
+	/** Имя файла набора на сервере из его документа; `null` — байтов нет (файл слишком большой или не загружен). */
+	fun labFileName(doc: SyncDoc): String? = decode(doc) { json.decodeFromString(LabFileDoc.serializer(), it).file }
+
+	/** Файл набора без пути: путь на этом устройстве подставляет [SyncManager] после скачивания. */
+	fun labFile(doc: SyncDoc): LabFile? = decode(doc) {
+		val d = json.decodeFromString(LabFileDoc.serializer(), it)
+		LabFile(d.id, d.panelId, d.name, d.mime, null, d.size, d.createdAt, d.updatedAt)
 	}
 
 	/** Ключ и день отметки из id документа `symptoms` (`<день>-<ключ>`); `null`, если id другой формы. */

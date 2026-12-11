@@ -2,6 +2,10 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.VerticalDivider
 import com.example.openhealth.ui.common.formatFullDate
 import androidx.compose.runtime.Stable
 import com.example.openhealth.domain.LabStats
@@ -169,6 +173,7 @@ fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com
 
 /** Действия над наборами и значениями; экран сам открывает листы и подтверждения. */
 private class LabActions(
+	val onOpenPanel: (LabPanel) -> Unit,
 	val onEditPanel: (LabPanel) -> Unit,
 	val onDeletePanel: (LabPanel) -> Unit,
 	val onAddValue: (LabPanel) -> Unit,
@@ -186,10 +191,10 @@ internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?)
 }
 
 /** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля (в единице значения). */
-private fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
+internal fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
 
 /** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
-private fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
+internal fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
 
 /**
  * Раздел «Анализы» (вкладка профиля): «Наборы» (дата, лаборатория, значения) и «Показатели» (параметры за все наборы).
@@ -209,12 +214,16 @@ fun LabsScreen(
 	onFocus: (String?) -> Unit = {},
 	/** Цвет полосы вкладок: как у верхней панели. */
 	tabsColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Transparent,
+	/** Открыть набор на отдельном экране (значения, файлы). */
+	onOpenPanel: (String) -> Unit = {},
 ) {
 	// Потоки запоминаются: иначе каждая перерисовка заново подписывалась бы на базу
 	val panelsFlow = remember(repository) { repository.observeLabPanels() }
 	val valuesFlow = remember(repository) { repository.observeLabValues() }
 	val panelsOrNull by panelsFlow.collectAsState(initial = null)
 	val valuesOrNull by valuesFlow.collectAsState(initial = null)
+	val filesFlow = remember(repository) { repository.observeLabFiles() }
+	val files by filesFlow.collectAsState(initial = emptyList())
 	// Нормы профиля: дают зоны значениям без нормы из бланка и жёлтую и оранжевую зоны остальным
 	val referencesFlow = remember(repository) { repository.observeReferences() }
 	val book by referencesFlow.collectAsState(initial = ReferenceBook())
@@ -252,12 +261,14 @@ fun LabsScreen(
 				LabsList(
 					panels = panels,
 					values = values,
+					files = files,
 					references = references,
 					padding = inner,
 					state = panelsState,
 					expandedPanel = forms.expandedPanel,
 					onToggle = { id -> forms.expandedPanel = if (forms.expandedPanel == id) null else id },
 					actions = LabActions(
+						onOpenPanel = { onOpenPanel(it.id) },
 						onEditPanel = { forms.panel = PanelEdit(it) },
 						onDeletePanel = { deletePanel = it },
 						onAddValue = { forms.value = ValueEdit(it.id, null) },
@@ -276,7 +287,11 @@ fun LabsScreen(
 			text = stringResource(R.string.labs_delete_panel_text),
 			confirmLabel = stringResource(R.string.delete),
 			onConfirm = {
-				scope.launch { repository.deleteLabPanel(panel.id) }
+				scope.launch {
+					// Копии файлов набора больше не нужны
+					files.filter { it.panelId == panel.id }.forEach { LabFiles.remove(it.path) }
+					repository.deleteLabPanel(panel.id)
+				}
 				deletePanel = null
 			},
 			onDismiss = { deletePanel = null },
@@ -301,6 +316,7 @@ fun LabsScreen(
 private fun LabsList(
 	panels: List<LabPanel>,
 	values: List<LabValue>,
+	files: List<com.example.openhealth.domain.LabFile>,
 	references: LabNorms,
 	padding: PaddingValues,
 	state: LazyListState,
@@ -309,6 +325,7 @@ private fun LabsList(
 	actions: LabActions,
 ) {
 	val valuesByPanel = remember(values) { values.groupBy { it.panelId } }
+	val filesByPanel = remember(files) { files.groupingBy { it.panelId }.eachCount() }
 	val sorted = remember(panels) { panels.sortedWith(compareByDescending<LabPanel> { it.date }.thenBy { it.name }) }
 	val byDay = remember(sorted) { sorted.groupBy { it.date } }
 
@@ -335,6 +352,7 @@ private fun LabsList(
 						PanelRow(
 							panel = panel,
 							values = valuesByPanel[panel.id].orEmpty().sortedBy { it.parameterName.lowercase() },
+							files = filesByPanel[panel.id] ?: 0,
 							references = references,
 							index = index,
 							count = dayPanels.size,
@@ -350,11 +368,15 @@ private fun LabsList(
 	}
 }
 
-/** Строка набора: касание раскрывает значения, удержание или ⋮ — меню набора. */
+/**
+ * Строка набора: касание открывает набор на отдельном экране, стрелка справа (за разделителем) раскрывает значения
+ * здесь же, удержание — меню набора.
+ */
 @Composable
 private fun PanelRow(
 	panel: LabPanel,
 	values: List<LabValue>,
+	files: Int,
 	references: LabNorms,
 	index: Int,
 	count: Int,
@@ -369,7 +391,7 @@ private fun PanelRow(
 	Column(modifier) {
 		Box {
 			SegmentedListItem(
-				onClick = onToggle,
+				onClick = { actions.onOpenPanel(panel) },
 				onLongClick = { haptics.longPress(); menu = true },
 				onLongClickLabel = stringResource(R.string.actions),
 				shapes = ListItemDefaults.segmentedShapes(index, count),
@@ -382,6 +404,7 @@ private fun PanelRow(
 										// дата — в заголовке дня над набором
 								panel.laboratory.takeIf { it.isNotBlank() },
 								pluralStringResource(R.plurals.labs_values_count, values.size, values.size),
+								files.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.labs_files_count, it, it) },
 							).joinToString(" · "),
 							style = MaterialTheme.typography.bodySmall,
 							color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -396,7 +419,18 @@ private fun PanelRow(
 					}
 				},
 				trailingContent = {
-					Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)
+					// Слева от разделителя — переход к набору, справа — раскрытие значений на месте
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						VerticalDivider(Modifier.height(36.dp), color = MaterialTheme.colorScheme.outlineVariant)
+						Spacer(Modifier.width(4.dp))
+						val rotation by animateFloatAsState(if (open) 180f else 0f, label = "expand")
+						TooltipIconButton(
+							stringResource(if (open) R.string.labs_collapse else R.string.labs_expand),
+							Icons.Default.ExpandMore,
+							onToggle,
+							modifier = Modifier.rotate(rotation),
+						)
+					}
 				},
 			) {
 				Text(panel.name.ifBlank { formatFullDate(panel.date) }, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -406,6 +440,7 @@ private fun PanelRow(
 				onDismiss = { menu = false },
 				groups = listOf(
 					listOf(
+						MenuAction(stringResource(R.string.labs_open_panel), ActionIcons.show) { actions.onOpenPanel(panel) },
 						MenuAction(stringResource(R.string.labs_edit_panel), ActionIcons.edit) { actions.onEditPanel(panel) },
 						MenuAction(stringResource(R.string.labs_add_value), ActionIcons.add) { actions.onAddValue(panel) },
 					),
@@ -457,13 +492,20 @@ private fun PanelRow(
 
 /** Значение параметра: название, норма, результат с подсветкой; касание — править, удержание — меню, значок — тренд. */
 @Composable
-private fun ValueRow(value: LabValue, zones: ReferenceZones?, onEdit: () -> Unit, onDelete: () -> Unit, onTrend: () -> Unit) {
+internal fun ValueRow(
+	value: LabValue,
+	zones: ReferenceZones?,
+	onEdit: () -> Unit,
+	onDelete: () -> Unit,
+	onTrend: () -> Unit,
+	modifier: Modifier = Modifier,
+) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
 	val flag = LabTrends.flag(value.value, zones?.green?.min, zones?.green?.max)
 	val zone = zones?.zone(value.value)
 	val colors = MaterialTheme.colorScheme
-	Box {
+	Box(modifier) {
 		Surface(
 			Modifier.fillMaxWidth().combinedClickable(
 				onClick = onEdit,

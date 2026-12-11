@@ -177,13 +177,21 @@ fun ProfileScreen(
 	/** Переход из уведомления в этот профиль; `null` — обычное открытие. */
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
+	/** Открыть набор анализов на отдельном экране. */
+	onOpenLabPanel: (String) -> Unit = {},
+	/** Показатель, который надо открыть на «Показателях» (пришёл с экрана набора); `null` — ничего. */
+	labsFocusRequest: String? = null,
+	onLabsFocusHandled: () -> Unit = {},
 ) {
 	// Свои цвета профиля: интерфейс всего экрана и его листов рисуется в теме профиля
 	val app = LocalContext.current.app
 	val colors by app.registry.profile(profileId).collectAsState(initial = null)
 	val settings by app.settings.settings.collectAsState(initial = AppSettings())
 	com.example.openhealth.ui.theme.OpenHealthTheme(settings, colors?.let { com.example.openhealth.ui.theme.ProfileColors(it.colorMode, it.colorSeed) }) {
-		ProfileScreenContent(profileId, onBack, onEditProfile, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled)
+		ProfileScreenContent(
+			profileId, onBack, onEditProfile, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled,
+			onOpenLabPanel, labsFocusRequest, onLabsFocusHandled,
+		)
 	}
 }
 
@@ -196,6 +204,9 @@ private fun ProfileScreenContent(
 	onMedicationChanged: (medicationId: String) -> Unit,
 	deepLink: DeepLink?,
 	onDeepLinkHandled: () -> Unit,
+	onOpenLabPanel: (String) -> Unit,
+	labsFocusRequest: String?,
+	onLabsFocusHandled: () -> Unit,
 ) {
 	val registry = LocalContext.current.app.registry
 	val appContext = LocalContext.current.app
@@ -274,6 +285,14 @@ private fun ProfileScreenContent(
 	// Вкладка «Анализов» и раскрытый показатель: «Сводка» открывает отсюда показатели вне нормы
 	var labsPage by rememberSaveable { mutableStateOf(0) }
 	var labsFocus by rememberSaveable { mutableStateOf<String?>(null) }
+	// С экрана набора: «тренд» значения открывает этот показатель на «Показателях»
+	LaunchedEffect(labsFocusRequest) {
+		val key = labsFocusRequest ?: return@LaunchedEffect
+		labsPage = 1
+		labsFocus = key
+		sectionName = ProfileSection.LABS.name
+		onLabsFocusHandled()
+	}
 	val context = LocalContext.current
 	LaunchedEffect(profileId) { registry.markOpened(profileId) }
 	// Уведомление об объединённом приёме: когда план сегодняшнего дня загружен, открываем окно подтверждения
@@ -517,6 +536,7 @@ private fun ProfileScreenContent(
 							focus = labsFocus,
 							onFocus = { labsFocus = it },
 							tabsColor = tabsColor,
+							onOpenPanel = onOpenLabPanel,
 						)
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,

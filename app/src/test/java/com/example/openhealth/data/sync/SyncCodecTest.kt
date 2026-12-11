@@ -101,4 +101,17 @@ class SyncCodecTest {
 		assertEquals(null, SyncCodec.labPanelImage(old))
 		assertEquals("Тест-набор", SyncCodec.labPanel(old)?.name)
 	}
+
+	@Test
+	fun labFileTravelsWithNameTypeAndServerFileWithoutPath() {
+		val file = com.example.openhealth.domain.LabFile("f1", "p1", "бланк.pdf", "application/pdf", "/data/user/0/app/files/labfiles/local.pdf", 607, 1, 2)
+		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, labFiles = listOf(file), labFileNames = mapOf("f1" to "dd.pdf")))
+		val doc = docs.single { it.type == SyncCodec.LAB_FILES }
+		assertEquals("dd.pdf", SyncCodec.labFileName(doc))
+		assertEquals(false, doc.data.contains("local.pdf"))
+		assertEquals(file.copy(path = null), SyncCodec.labFile(doc))
+		// файл больше предела сервера: документ без имени — байты остаются на устройстве
+		val big = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, labFiles = listOf(file))).single { it.type == SyncCodec.LAB_FILES }
+		assertEquals(null, SyncCodec.labFileName(big))
+	}
 }

@@ -92,3 +92,19 @@ object LabTrends {
 			.distinctBy { it.lowercase() }
 			.sortedBy { it.lowercase() }
 }
+
+/**
+ * Файл, прикреплённый к набору анализов: фото бланка или PDF из лаборатории. Хранится копия во внутренней памяти
+ * приложения ([path]); [name] — имя, под которым файл показывается, [mime] — тип для открытия, [size] — байты.
+ */
+data class LabFile(
+	val id: String,
+	val panelId: String,
+	val name: String,
+	val mime: String,
+	val path: String?,
+	val size: Long = 0,
+	val createdAt: Long = 0,
+	val updatedAt: Long = 0,
+	val deleted: Boolean = false,
+)

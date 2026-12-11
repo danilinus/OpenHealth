@@ -141,6 +141,9 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		registry.repository(profileId).observeLabPanels().first().forEach { panel ->
 			panel.imagePath?.let { path -> images.nameOf(path)?.let { files["labs/$it"] = File(path) } }
 		}
+		registry.repository(profileId).observeLabFiles().first().forEach { file ->
+			file.path?.let { path -> images.nameOf(path)?.let { files["$LAB_FILES_FOLDER/$it"] = File(path) } }
+		}
 		return files
 	}
 
@@ -148,7 +151,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	fun restoreImage(key: String, bytes: ByteArray) {
 		val folder = key.substringBefore('/')
 		val name = key.substringAfter('/')
-		if (folder !in setOf("avatars", "medications", "labs") || '/' in name || name.startsWith(".")) return
+		if (folder !in setOf("avatars", "medications", "labs", LAB_FILES_FOLDER) || '/' in name || name.startsWith(".")) return
 		images.fileFor(folder, name).takeIf { !it.isFile }?.writeBytes(bytes)
 	}
 
@@ -188,6 +191,10 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		}
 		registry.repository(profileId).observeLabPanels().first().forEach { panel ->
 			panel.imagePath?.let { path -> images.nameOf(path)?.let { files[it] = File(path) } }
+		}
+		// Файлы наборов больше предела сервера остаются только на устройстве (и в резервной копии)
+		registry.repository(profileId).observeLabFiles().first().forEach { file ->
+			file.path?.let(::File)?.takeIf { it.length() <= MAX_FILE_BYTES }?.let { f -> images.nameOf(f.path)?.let { files[it] = f } }
 		}
 		if (files.isEmpty()) return
 		try {
@@ -229,6 +236,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 			val profile = registry.profile(id).first() ?: error("Профиль не найден")
 			val medications = repo.observeMedications().first()
 			val labPanels = repo.observeLabPanels().first()
+			val labFiles = repo.observeLabFiles().first()
 			val snapshot = SyncCodec.Snapshot(
 				avatar = images.nameOf(profile.avatarPath),
 				medicationImages = medications.mapNotNull { med -> images.nameOf(med.imagePath)?.let { med.id to it } }.toMap(),
@@ -255,6 +263,10 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 				symptoms = repo.observeSymptoms(LocalDate.of(1970, 1, 1), LocalDate.of(2200, 1, 1)).first(),
 				labPanels = labPanels,
 				labValues = repo.observeLabValues().first(),
+				labFiles = labFiles,
+				labFileNames = labFiles.mapNotNull { file ->
+					file.path?.let(::File)?.takeIf { it.length() <= MAX_FILE_BYTES }?.let { images.nameOf(it.path) }?.let { file.id to it }
+				}.toMap(),
 			)
 			return SyncCodec.toDocs(snapshot)
 		}
@@ -298,6 +310,13 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						repo.saveLabPanel(panel.copy(imagePath = path))
 					}
 					SyncCodec.LAB_VALUES -> SyncCodec.labValue(doc)?.let { repo.saveLabValue(it) }
+					SyncCodec.LAB_FILES -> SyncCodec.labFile(doc)?.let { file ->
+						val current = repo.observeLabFiles().first().firstOrNull { it.id == file.id }?.path
+						// Байтов на сервере нет (файл больше предела) — остаётся свой файл, если он есть
+						val name = SyncCodec.labFileName(doc)
+						val path = if (name == null) current else resolveImage(remote, id, LAB_FILES_FOLDER, name, current)
+						repo.saveLabFile(file.copy(path = path))
+					}
 				}
 			}
 			for (doc in deletes) {
@@ -311,6 +330,10 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 					SyncCodec.SYMPTOMS -> SyncCodec.symptomKey(doc.id)?.let { (day, key) -> repo.setSymptom(day, key, 0) }
 					SyncCodec.LAB_PANELS -> repo.deleteLabPanel(doc.id)
 					SyncCodec.LAB_VALUES -> repo.deleteLabValue(doc.id)
+					SyncCodec.LAB_FILES -> {
+						repo.observeLabFiles().first().firstOrNull { it.id == doc.id }?.path?.let { File(it).delete() }
+						repo.deleteLabFile(doc.id)
+					}
 				}
 			}
 			// График, отметки и виды могли измениться: напоминания переставляются по новым данным
@@ -321,5 +344,11 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	companion object {
 		private const val DEBOUNCE_MS = 2_000L
 		private const val POLL_MS = 120_000L
+
+		/** Папка файлов наборов анализов во внутренней памяти и на сервере. */
+		const val LAB_FILES_FOLDER = "labfiles"
+
+		/** Предел размера файла на сервере (как `MAX_FILE_BYTES` в `:server`). */
+		private const val MAX_FILE_BYTES = 10L * 1024 * 1024
 	}
 }

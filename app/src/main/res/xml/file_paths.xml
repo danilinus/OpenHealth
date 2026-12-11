@@ -2,4 +2,6 @@
 <paths>
 	<!-- Отчёты для врача: PDF во внутреннем кэше, который отдаётся по адресу FileProvider -->
 	<cache-path name="reports" path="reports/" />
+	<!-- Файлы наборов анализов: открываются другими приложениями по адресу FileProvider -->
+	<files-path name="labfiles" path="labfiles/" />
 </paths>
