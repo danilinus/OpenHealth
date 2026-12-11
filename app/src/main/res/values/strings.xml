@@ -620,6 +620,40 @@
 	<string name="lab_file_kind_pdf">PDF</string>
 	<string name="lab_file_kind_image">Изображение</string>
 	<string name="lab_file_kind_other">Файл</string>
+	<string name="lab_recognize_action">Распознать значения</string>
+	<string name="lab_recognize_running">Распознаю…</string>
+	<string name="lab_recognize_title">Распознанные значения</string>
+	<string name="lab_recognize_hint">Найдено в «%1$s» на устройстве, файл никуда не отправлялся. Проверьте строки: под каждой — как она записана в бланке.</string>
+	<string name="lab_recognize_panel">Набор</string>
+	<string name="lab_recognize_date">Дата из бланка: %1$s</string>
+	<string name="lab_recognize_lab">Лаборатория: %1$s</string>
+	<plurals name="lab_recognize_found">
+		<item quantity="one">Найдено %1$d значение</item>
+		<item quantity="few">Найдено %1$d значения</item>
+		<item quantity="many">Найдено %1$d значений</item>
+		<item quantity="other">Найдено %1$d значения</item>
+	</plurals>
+	<plurals name="lab_recognize_add">
+		<item quantity="one">Добавить %1$d</item>
+		<item quantity="few">Добавить %1$d</item>
+		<item quantity="many">Добавить %1$d</item>
+		<item quantity="other">Добавить %1$d</item>
+	</plurals>
+	<plurals name="lab_recognize_added">
+		<item quantity="one">Добавлено %1$d значение</item>
+		<item quantity="few">Добавлено %1$d значения</item>
+		<item quantity="many">Добавлено %1$d значений</item>
+		<item quantity="other">Добавлено %1$d значения</item>
+	</plurals>
+	<string name="lab_recognize_exists">уже есть в наборе</string>
+	<string name="lab_recognize_not_in_catalog">нет в справочнике — проверьте название</string>
+	<string name="lab_recognize_bound">в бланке граница («&lt;» или «&gt;»), а не точное число</string>
+	<string name="lab_recognize_only_pdf">Распознаются пока только PDF с текстом. Фото и сканы — позже.</string>
+	<string name="lab_recognize_nothing">В файле не нашлось значений анализов в виде таблицы.</string>
+	<string name="lab_recognize_scan">В PDF нет текста — это скан или фото. Такие файлы распознаются позже.</string>
+	<string name="lab_recognize_unreadable">Текст в PDF записан без кодировки символов и не читается.</string>
+	<string name="lab_recognize_protected">PDF защищён паролем.</string>
+	<string name="lab_recognize_failed">Не удалось открыть PDF.</string>
 	<string name="labs_delete_value_title">Удалить значение?</string>
 	<string name="labs_delete_value_text">Значение «%1$s» будет удалено.</string>
 	<string name="labs_edit_value">Изменить значение</string>

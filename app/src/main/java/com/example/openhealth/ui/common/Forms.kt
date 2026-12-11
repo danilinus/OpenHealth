@@ -58,6 +58,7 @@ fun FormScreen(
 	onSave: () -> Unit,
 	dirty: Boolean,
 	saveLabel: String = stringResource(R.string.save),
+	canSave: Boolean = true,
 	content: @Composable ColumnScope.() -> Unit,
 ) {
 	var confirmDiscard by remember { mutableStateOf(false) }
@@ -87,7 +88,7 @@ fun FormScreen(
 					title = { Text(title, maxLines = 1) },
 					navigationIcon = { TooltipIconButton(stringResource(R.string.close), ActionIcons.close, requestClose) },
 					actions = {
-						Button(onClick = onSave, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = 12.dp)) {
+						Button(onClick = onSave, enabled = canSave, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = 12.dp)) {
 							Text(saveLabel, maxLines = 1)
 						}
 					},

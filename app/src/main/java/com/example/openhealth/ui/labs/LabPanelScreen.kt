@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.material.icons.rounded.DocumentScanner
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,12 +125,30 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 	var deleteValue by remember { mutableStateOf<com.example.openhealth.domain.LabValue?>(null) }
 	var deleteFile by remember { mutableStateOf<LabFile?>(null) }
 
-	// Прикрепление: документы (картинки и PDF) — сразу несколько; снимок камерой — в заранее созданный файл
+	// Распознавание PDF на устройстве: найденное показывается на проверку, в набор попадает только после «Добавить»
+	var recognition by remember { mutableStateOf<Recognition.Found?>(null) }
+	var recognizing by remember { mutableStateOf(false) }
+	fun runRecognition(targets: List<LabFile>) {
+		if (recognizing) return
+		recognizing = true
+		scope.launch {
+			val result = recognize(context, targets, catalog)
+			recognizing = false
+			when (result) {
+				is Recognition.Found -> recognition = result
+				is Recognition.Nothing -> android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_LONG).show()
+			}
+		}
+	}
+
+	// Прикрепление: документы (картинки и PDF) — сразу несколько; снимок камерой — в заранее созданный файл.
+	// Прикреплённые PDF сразу распознаются
 	val attach = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
 		scope.launch {
-			uris.forEach { uri ->
-				runCatching { LabFiles.import(context, panelId, uri) }.getOrNull()?.let { repository.saveLabFile(it) }
+			val added = uris.mapNotNull { uri ->
+				runCatching { LabFiles.import(context, panelId, uri) }.getOrNull()?.also { repository.saveLabFile(it) }
 			}
+			added.filter { LabFiles.isPdf(it.mime) }.takeIf { it.isNotEmpty() }?.let { runRecognition(it) }
 		}
 	}
 	var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,8 +262,21 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 						onOpen = { LabFiles.open(context, file) },
 						onShare = { LabFiles.share(context, file) },
 						onDelete = { deleteFile = file },
+						onRecognize = if (LabFiles.isPdf(file.mime)) { { runRecognition(listOf(file)) } } else null,
 						modifier = Modifier.animateItem(),
 					)
+				}
+				if (recognizing || files.any { LabFiles.isPdf(it.mime) }) {
+					item(key = "files-recognize") {
+						Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+							TextButton(onClick = { runRecognition(files) }, enabled = !recognizing, shapes = ButtonDefaults.shapes()) {
+								Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+								Spacer(Modifier.width(8.dp))
+								Text(stringResource(if (recognizing) R.string.lab_recognize_running else R.string.lab_recognize_action))
+							}
+							if (recognizing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+						}
+					}
 				}
 				item(key = "files-add") {
 					FlowRow(
@@ -323,6 +355,28 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 		repository,
 		catalogSex = profile?.takeIf { it.kind == ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
 	)
+	val found = recognition
+	if (found != null && panel != null) {
+		RecognitionForm(
+			panel = panel,
+			existing = values,
+			result = found,
+			catalog = catalog,
+			onDismiss = { recognition = null },
+			onSave = { added, updated ->
+				recognition = null
+				scope.launch {
+					added.forEach { repository.saveLabValue(it) }
+					updated?.let { repository.saveLabPanel(it) }
+				}
+				if (added.isNotEmpty()) android.widget.Toast.makeText(
+					context,
+					context.resources.getQuantityString(R.plurals.lab_recognize_added, added.size, added.size),
+					android.widget.Toast.LENGTH_SHORT,
+				).show()
+			},
+		)
+	}
 }
 
 /** Шапка набора: картинка, сколько значений и файлов, сколько вне нормы, заметка. */
@@ -372,6 +426,7 @@ private fun FileRow(
 	onOpen: () -> Unit,
 	onShare: () -> Unit,
 	onDelete: () -> Unit,
+	onRecognize: (() -> Unit)?,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -409,7 +464,7 @@ private fun FileRow(
 				listOf(
 					MenuAction(stringResource(R.string.lab_file_open), ActionIcons.show) { onOpen() },
 					MenuAction(stringResource(R.string.lab_file_share), Icons.Rounded.Share) { onShare() },
-				),
+				) + listOfNotNull(onRecognize?.let { MenuAction(stringResource(R.string.lab_recognize_action), Icons.Rounded.DocumentScanner) { it() } }),
 				listOf(MenuAction(stringResource(R.string.lab_file_delete), ActionIcons.delete, destructive = true) { onDelete() }),
 			),
 		)

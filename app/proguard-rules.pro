@@ -19,3 +19,5 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# pdfbox-android: декодер JPEG 2000 — необязательная зависимость, для текста PDF не нужна
+-dontwarn com.gemalto.jp2.**

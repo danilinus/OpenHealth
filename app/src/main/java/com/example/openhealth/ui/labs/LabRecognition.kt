@@ -1,0 +1,185 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package com.example.openhealth.ui.labs
+
+import android.content.Context
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.example.openhealth.R
+import com.example.openhealth.data.labs.PdfTextReader
+import com.example.openhealth.domain.LabFile
+import com.example.openhealth.domain.LabPanel
+import com.example.openhealth.domain.LabReport
+import com.example.openhealth.domain.LabReportParser
+import com.example.openhealth.domain.LabValue
+import com.example.openhealth.domain.RecognizedValue
+import com.example.openhealth.domain.ReferenceCatalog
+import com.example.openhealth.domain.LabStats
+import com.example.openhealth.ui.common.FormScreen
+import com.example.openhealth.ui.common.FormSection
+import com.example.openhealth.ui.common.SwitchLine
+import com.example.openhealth.ui.common.formatAmount
+import com.example.openhealth.ui.common.formatFullDate
+import java.io.File
+import java.util.UUID
+
+/** Итог распознавания файлов набора: найденные значения или причина, почему их нет (строка для сообщения). */
+internal sealed interface Recognition {
+	data class Found(val report: LabReport, val files: List<String>) : Recognition
+
+	data class Nothing(val message: Int) : Recognition
+}
+
+/**
+ * Распознаёт значения в PDF набора на устройстве — по текстовому слою, без отправки куда-либо. Несколько файлов
+ * сводятся в один список; дата и лаборатория — из первого файла, где нашлись. Картинки пока не распознаются.
+ */
+internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?): Recognition {
+	val pdfs = files.filter { LabFiles.isPdf(it.mime) && it.path?.let { p -> File(p).isFile } == true }
+	if (pdfs.isEmpty()) return Recognition.Nothing(R.string.lab_recognize_only_pdf)
+	val reports = ArrayList<LabReport>()
+	val used = ArrayList<String>()
+	var problem: Int? = null
+	for (file in pdfs) {
+		when (val text = PdfTextReader.read(context, File(file.path!!))) {
+			is PdfTextReader.Result.Text -> {
+				val report = LabReportParser.parse(text.lines, catalog)
+				if (report.values.isNotEmpty()) {
+					reports += report
+					used += file.name
+				} else {
+					problem = problem ?: R.string.lab_recognize_nothing
+				}
+			}
+			PdfTextReader.Result.NoText -> problem = problem ?: R.string.lab_recognize_scan
+			PdfTextReader.Result.Unreadable -> problem = problem ?: R.string.lab_recognize_unreadable
+			PdfTextReader.Result.Protected -> problem = problem ?: R.string.lab_recognize_protected
+			PdfTextReader.Result.Failed -> problem = problem ?: R.string.lab_recognize_failed
+		}
+	}
+	if (reports.isEmpty()) return Recognition.Nothing(problem ?: R.string.lab_recognize_nothing)
+	val values = LinkedHashMap<String, RecognizedValue>()
+	reports.forEach { r -> r.values.forEach { v -> values.putIfAbsent(v.catalogCode ?: ReferenceCatalog.normalize(v.name), v) } }
+	return Recognition.Found(
+		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList()),
+		used,
+	)
+}
+
+/**
+ * Проверка распознанного перед добавлением в набор: строки с галочками (уже есть в наборе — без галочки), под каждой —
+ * исходная строка бланка, предупреждения «нет в справочнике» и «в бланке граница». Дату и лабораторию из файла можно
+ * подставить в набор. Ничего не сохраняется без нажатия «Добавить».
+ */
+@Composable
+internal fun RecognitionForm(
+	panel: LabPanel,
+	existing: List<LabValue>,
+	result: Recognition.Found,
+	catalog: ReferenceCatalog?,
+	onDismiss: () -> Unit,
+	onSave: (values: List<LabValue>, panel: LabPanel?) -> Unit,
+) {
+	val report = result.report
+	val present = remember(existing) { existing.map { LabStats.key(it.parameterName, catalog) }.toSet() }
+	val checked = remember(report) {
+		mutableStateListOf(*report.values.map { LabStats.key(it.name, catalog) !in present }.toTypedArray())
+	}
+	val dateDiffers = report.date != null && report.date != panel.date
+	val labMissing = report.laboratory != null && panel.laboratory.isBlank()
+	var useDate by remember { mutableStateOf(dateDiffers) }
+	var useLab by remember { mutableStateOf(labMissing) }
+	val count = checked.count { it }
+
+	FormScreen(
+		title = stringResource(R.string.lab_recognize_title),
+		onDismiss = onDismiss,
+		onSave = {
+			val now = System.currentTimeMillis()
+			val values = report.values.filterIndexed { i, _ -> checked[i] }.map { v ->
+				LabValue(UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now)
+			}
+			val updated = panel.takeIf { (useDate && dateDiffers) || (useLab && labMissing) }?.copy(
+				date = if (useDate && dateDiffers) report.date!! else panel.date,
+				laboratory = if (useLab && labMissing) report.laboratory!! else panel.laboratory,
+				updatedAt = now,
+			)
+			onSave(values, updated)
+		},
+		dirty = count > 0,
+		saveLabel = pluralStringResource(R.plurals.lab_recognize_add, count, count),
+		canSave = count > 0 || (useDate && dateDiffers) || (useLab && labMissing),
+	) {
+		Text(
+			stringResource(R.string.lab_recognize_hint, result.files.joinToString(", ")),
+			style = MaterialTheme.typography.bodyMedium,
+			color = MaterialTheme.colorScheme.onSurfaceVariant,
+		)
+		if (dateDiffers || labMissing) {
+			FormSection(stringResource(R.string.lab_recognize_panel)) {
+				if (dateDiffers) SwitchLine(stringResource(R.string.lab_recognize_date, formatFullDate(report.date!!)), useDate, { useDate = it })
+				if (labMissing) SwitchLine(stringResource(R.string.lab_recognize_lab, report.laboratory!!), useLab, { useLab = it })
+			}
+		}
+		FormSection(pluralStringResource(R.plurals.lab_recognize_found, report.values.size, report.values.size)) {
+			report.values.forEachIndexed { i, v ->
+				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present) { checked[i] = it }
+			}
+		}
+	}
+}
+
+@Composable
+private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Boolean, onChange: (Boolean) -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }) {
+		Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+			Checkbox(checked = checked, onCheckedChange = onChange)
+			Spacer(Modifier.width(4.dp))
+			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+					Text(
+						(if (value.approximate) "≈ " else "") + listOf(formatAmount(value.value), value.unit).filter { it.isNotBlank() }.joinToString(" "),
+						style = MaterialTheme.typography.titleMediumEmphasized,
+					)
+				}
+				referenceText(value.refMin, value.refMax)?.let {
+					Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+				}
+				// Исходная строка бланка: по ней видно, правильно ли разобрано
+				Text(value.source, style = MaterialTheme.typography.labelSmall, color = colors.outline, maxLines = 2)
+				val notes = listOfNotNull(
+					stringResource(R.string.lab_recognize_exists).takeIf { exists },
+					stringResource(R.string.lab_recognize_not_in_catalog).takeIf { value.catalogCode == null },
+					stringResource(R.string.lab_recognize_bound).takeIf { value.approximate },
+				)
+				if (notes.isNotEmpty()) {
+					Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.tertiary)
+				}
+			}
+		}
+	}
+}

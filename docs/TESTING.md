@@ -39,3 +39,16 @@ adb shell am broadcast -a com.danilinus.openhealth.SEED -n com.danilinus.openhea
 - `replace` — удалить профиль с таким именем и создать заново (по умолчанию); `false` — добавить в существующий.
 - `type` — `BuiltinRecordType` (вид включается сам), `values` — ключи полей из `BuiltinRecordTypes`, числа строками.
 - `files` — файлы рядом с JSON во внешней папке приложения; копируются в набор, как прикреплённые пользователем.
+
+## Бланк для распознавания
+
+`tools/seed/lab_report.html` — выдуманный бланк анализов (таблица, нормы в разных видах, качественная строка, дата
+рождения и дата взятия). PDF с текстовым слоем получается печатью в браузере:
+
+```
+chrome --headless --no-pdf-header-footer --print-to-pdf=build/seed/lab-report.pdf tools/seed/lab_report.html
+adb push build/seed/lab-report.pdf /sdcard/Download/
+```
+
+Дальше в наборе — «Прикрепить файл» → Downloads: форма «Распознанные» открывается сама. Ожидается 9 значений (HBsAg
+«отрицательно» пропускается), дата набора из бланка — дата взятия, не дата рождения и не выдачи.
