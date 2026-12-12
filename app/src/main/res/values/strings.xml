@@ -1033,6 +1033,9 @@
 	<string name="ai_provider_openai">OpenAI-совместимый сервер</string>
 	<string name="ai_provider_openai_hint">Groq, OpenRouter, свой сервер (Ollama, LM Studio, llama.cpp, vLLM) — любой сервис с /chat/completions и картинками; адрес обычно заканчивается на /v1. Для домашнего сервера впишите адрес компьютера, например http://192.168.1.50:11434/v1. Модель нужна с поддержкой изображений. PDF отправляется страницами-картинками.</string>
 	<string name="ai_models_load">Загрузить список моделей</string>
+	<string name="ai_check">Проверить подключение</string>
+	<string name="ai_check_ok">Подключено: ключ принят, модель «%1$s» доступна</string>
+	<string name="ai_check_no_model">Сервис отвечает и ключ принят, но модели «%1$s» в его списке нет — проверьте название или выберите из списка стрелкой</string>
 	<string name="ai_url">Адрес сервиса</string>
 	<string name="ai_key">Ключ API</string>
 	<string name="ai_key_optional">Ключ API (если нужен)</string>

@@ -14,6 +14,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.runtime.rememberCoroutineScope
 import com.example.openhealth.data.labs.AiException
 import com.example.openhealth.data.labs.AiRecognizer
@@ -233,6 +239,50 @@ private fun AiSheet(initial: AiConfig?, onDismiss: () -> Unit, onSave: (AiConfig
 						models.forEach { id ->
 							DropdownMenuItem(text = { Text(id) }, onClick = { model = id; models = emptyList() })
 						}
+					}
+				}
+				// Проверка подключения: список моделей сервиса — бесплатно и без данных анализов; видно, принят ли ключ
+				// и есть ли у сервиса выбранная модель. Результат сбрасывается при любой правке полей
+				var checking by remember { mutableStateOf(false) }
+				var check by remember(provider, url, key, model) { mutableStateOf<Pair<Boolean, String>?>(null) }
+				Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+					OutlinedButton(
+						enabled = valid && !checking,
+						onClick = {
+							val config = AiConfig(provider!!.code, AiProtocol.normalizeUrl(url), key.trim(), model.trim())
+							checking = true
+							scope.launch {
+								check = try {
+									val found = AiRecognizer.models(config)
+									if (found.any { it.equals(config.model, ignoreCase = true) }) {
+										true to context.getString(R.string.ai_check_ok, config.model)
+									} else {
+										false to context.getString(R.string.ai_check_no_model, config.model)
+									}
+								} catch (e: AiException) {
+									false to listOfNotNull(context.getString(e.messageRes), e.detail).joinToString(": ")
+								} finally {
+									checking = false
+								}
+							}
+						},
+					) {
+						if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+						else Icon(Icons.Rounded.NetworkCheck, null, Modifier.size(18.dp))
+						Spacer(Modifier.width(8.dp))
+						Text(stringResource(R.string.ai_check))
+					}
+				}
+				check?.let { (ok, message) ->
+					Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+						Icon(
+							if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+							null,
+							tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+							modifier = Modifier.size(20.dp),
+						)
+						Spacer(Modifier.width(8.dp))
+						Text(message, style = MaterialTheme.typography.bodyMedium, color = if (ok) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error)
 					}
 				}
 				Text(
