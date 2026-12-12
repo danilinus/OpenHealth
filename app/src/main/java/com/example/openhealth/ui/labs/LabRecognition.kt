@@ -11,6 +11,9 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
@@ -214,6 +217,7 @@ internal fun RecognitionForm(
 			catalog = catalog,
 			norms = norms,
 			onDismiss = { editing = null },
+			blankLine = source.source,
 			onSave = { edited, _ ->
 				rows[index] = source.edited(edited, catalog)
 				checked[index] = true
@@ -261,32 +265,46 @@ private fun RecognizedRow(
 		if (value.catalogCode != null || catalog == null) null
 		else com.example.openhealth.domain.LabNameMatch.suggest(value.name, value.unit, value.specimen, catalog, language, limit = 1).firstOrNull()?.name(language)
 	}
-	// Раскрыта ли строка бланка целиком (свёрнута — одной строкой) и все варианты нормы
+	// Раскрыты ли все варианты нормы из бланка (свёрнуто — два первых)
 	var open by remember(value) { mutableStateOf(false) }
 	val result = resultText(value.value, value.comparator, value.text, value.unit)
 	val variants = remember(value.refText) { com.example.openhealth.domain.LabReferenceText.variants(value.refText) }
 	val showVariants = variants.size > 1 || (variants.size == 1 && value.refMin == null && value.refMax == null && value.refWords.isEmpty())
-	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
-		Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 12.dp).animateContentSize()) {
-			// Первая строка: галочка, название и справа значение с отметкой зоны (значение не шире ~половины строки)
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				Checkbox(checked = checked, onCheckedChange = onChange)
-				Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
-				Text(
-					result,
-					style = MaterialTheme.typography.titleMediumEmphasized,
-					color = zoneColor(verdict.zone),
-					textAlign = androidx.compose.ui.text.style.TextAlign.End,
-					modifier = Modifier.widthIn(max = 180.dp),
-				)
-				Spacer(Modifier.width(8.dp))
-				Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
-					if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
+	val foldable = showVariants && variants.size > 2
+	// Касание карточки — галочка; правка — карандаш и поле вокруг него справа
+	Surface(
+		checked = checked,
+		onCheckedChange = onChange,
+		shape = MaterialTheme.shapes.large,
+		color = colors.surfaceContainerHigh,
+		modifier = Modifier.fillMaxWidth(),
+	) {
+		Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp).animateContentSize()) {
+				// Первая строка: галочка, название и справа значение с отметкой зоны; длинное значение — строкой ниже,
+				// чтобы название не рвалось посреди слова
+				val valueView: @Composable () -> Unit = {
+					Text(
+						result,
+						style = MaterialTheme.typography.titleMediumEmphasized,
+						color = zoneColor(verdict.zone),
+						textAlign = androidx.compose.ui.text.style.TextAlign.End,
+					)
+					Spacer(Modifier.width(8.dp))
+					Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
+					}
 				}
-			}
-			// Ниже — на всю ширину карточки (от края галочки), карандаш справа
-			Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+				val inline = result.length <= 12
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Checkbox(checked = checked, onCheckedChange = onChange)
+					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
+					if (inline) valueView()
+				}
+				if (!inline) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { valueView() }
+				// Отступ снизу — у всей строки, чтобы и карандаш не прилипал к краю карточки
+				Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp)) {
+				// Ниже — от края галочки: норма, пометки и варианты нормы из бланка
+				Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp).align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 					val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
 					Text(
 						listOfNotNull(reference, specimenLabel(value.specimen)).joinToString(" · "),
@@ -301,39 +319,39 @@ private fun RecognizedRow(
 							else -> stringResource(R.string.lab_recognize_not_in_catalog)
 						},
 					).forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
-					// Как в бланке: строка и варианты нормы. Свёрнуто — строка в одну линию и два варианта; касание раскрывает
-					Column(
-						Modifier.padding(top = 4.dp).clip(MaterialTheme.shapes.small).clickable { open = !open },
-						verticalArrangement = Arrangement.spacedBy(2.dp),
-					) {
-						Row(verticalAlignment = Alignment.CenterVertically) {
-							Text(stringResource(R.string.lab_recognize_blank), style = MaterialTheme.typography.labelSmall, color = colors.outline)
-							Icon(
-								if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-								contentDescription = null,
-								tint = colors.outline,
-								modifier = Modifier.size(16.dp),
-							)
-						}
-						Text(
-							value.source,
-							style = MaterialTheme.typography.bodySmall,
-							color = colors.onSurfaceVariant,
-							maxLines = if (open) Int.MAX_VALUE else 1,
-							overflow = TextOverflow.Ellipsis,
-						)
-						if (showVariants) {
+					if (showVariants) {
+						Column(
+							Modifier.padding(top = 4.dp).clip(MaterialTheme.shapes.small)
+								.then(if (foldable) Modifier.clickable { open = !open } else Modifier),
+							verticalArrangement = Arrangement.spacedBy(2.dp),
+						) {
+							Row(verticalAlignment = Alignment.CenterVertically) {
+								Text(stringResource(R.string.lab_recognize_ref_variants), style = MaterialTheme.typography.labelSmall, color = colors.outline)
+								if (foldable) Icon(
+									if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+									contentDescription = null,
+									tint = colors.outline,
+									modifier = Modifier.size(16.dp),
+								)
+							}
 							val shown = if (open) variants else variants.take(2)
 							shown.forEach {
-								Text("• $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+								Text("• $it", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
 							}
 							if (variants.size > shown.size) {
-								Text(stringResource(R.string.lab_recognize_ref_more, variants.size - shown.size), style = MaterialTheme.typography.bodySmall, color = colors.outline)
+								Text(stringResource(R.string.lab_recognize_ref_more, variants.size - shown.size), style = MaterialTheme.typography.labelMedium, color = colors.outline)
 							}
 						}
 					}
 				}
-				Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+				// Правка — карандаш и поле вокруг него справа от подробностей
+				Box(
+					Modifier.fillMaxHeight().widthIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+						.clickable(onClickLabel = stringResource(R.string.edit), onClick = onEdit),
+					contentAlignment = Alignment.Center,
+				) {
+					Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant)
+				}
 			}
 		}
 	}

@@ -63,6 +63,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -549,7 +550,7 @@ internal fun ValueRow(
 	val colors = MaterialTheme.colorScheme
 	Box(modifier) {
 		Surface(
-			Modifier.fillMaxWidth().combinedClickable(
+			Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).combinedClickable(
 				onClick = onEdit,
 				onLongClick = { haptics.longPress(); menu = true },
 				onLongClickLabel = stringResource(R.string.actions),

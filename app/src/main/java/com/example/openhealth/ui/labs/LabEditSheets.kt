@@ -349,6 +349,8 @@ internal fun ValueEditSheet(
 	 * показываются.
 	 */
 	onSaveZones: ((String, String, ReferenceZones) -> Unit)? = null,
+	/** Строка бланка, из которой распознано значение, — для сверки над полями; `null` — значение введено руками. */
+	blankLine: String? = null,
 ) {
 	val language = stringResource(R.string.catalog_language)
 	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
@@ -521,6 +523,14 @@ internal fun ValueEditSheet(
 		dirty = rememberDirty(name, value, unit, refMin, refMax, refWords),
 	) {
 		Column {
+			if (!blankLine.isNullOrBlank()) {
+				Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+					Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+						Text(stringResource(R.string.lab_recognize_blank), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+						Text(blankLine, style = MaterialTheme.typography.bodyMedium)
+					}
+				}
+			}
 			AppTextField(
 				value = name,
 				onValueChange = { name = it; picked = false },

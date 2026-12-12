@@ -640,8 +640,8 @@
 	<string name="lab_recognize_action">Распознать значения</string>
 	<string name="lab_recognize_running">Распознаю…</string>
 	<string name="lab_recognize_title">Распознанные значения</string>
-	<string name="lab_recognize_hint">Найдено в «%1$s» на устройстве, файл никуда не отправлялся. Проверьте строки: под каждой — как она записана в бланке; касание строки — исправить.</string>
-	<string name="lab_recognize_hint_ai">Распознано сервисом %2$s по «%1$s». Проверьте строки: касание строки — исправить название, результат, единицу или норму.</string>
+	<string name="lab_recognize_hint">Найдено в «%1$s» на устройстве, файл никуда не отправлялся. Касание карточки отмечает значение, карандаш — исправить и сверить со строкой бланка.</string>
+	<string name="lab_recognize_hint_ai">Распознано сервисом %2$s по «%1$s». Касание карточки отмечает значение, карандаш — исправить название, результат, единицу или норму.</string>
 	<string name="lab_recognize_panel">Набор</string>
 	<string name="lab_recognize_date">Дата из бланка: %1$s</string>
 	<string name="lab_recognize_lab">Лаборатория: %1$s</string>
@@ -667,6 +667,7 @@
 	<string name="lab_recognize_not_in_catalog">нет в справочнике — проверьте название</string>
 	<string name="lab_recognize_ref_more">и ещё %1$d…</string>
 	<string name="lab_recognize_blank">Как в бланке</string>
+	<string name="lab_recognize_ref_variants">Нормы в бланке</string>
 	<string name="lab_specimen_serum">сыворотка</string>
 	<string name="lab_specimen_plasma">плазма</string>
 	<string name="lab_specimen_blood">кровь</string>
