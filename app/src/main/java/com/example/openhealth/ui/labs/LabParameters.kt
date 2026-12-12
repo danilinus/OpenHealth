@@ -270,21 +270,30 @@ internal fun agoText(date: LocalDate, today: LocalDate = LocalDate.now()): Strin
 }
 
 /**
- * Плитка показателя: название, крупное последнее значение с отметкой зоны (кружок — в норме, треугольник вверх или вниз —
- * выше или ниже нормы), давность, а внизу от края до края — мини-график с полосой нормы.
+ * Плитка показателя: название, мини-график от края до края с полосой нормы, а в правом нижнем углу — крупное последнее
+ * значение с отметкой зоны (кружок — в норме, треугольник вверх или вниз — выше или ниже нормы) и давность.
  */
 @Composable
 private fun ParameterTile(p: LabParameter, onClick: () -> Unit, modifier: Modifier = Modifier) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
 		Column {
-			Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
-				Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
-				Spacer(Modifier.size(6.dp))
+			Text(
+				p.name,
+				style = MaterialTheme.typography.titleSmall,
+				maxLines = 2,
+				minLines = 2,
+				overflow = TextOverflow.Ellipsis,
+				modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
+			)
+			// Мини-график от края до края, под ним в правом нижнем углу — значение и давность
+			LabSparkline(p, Modifier.fillMaxWidth().height(44.dp).padding(top = 6.dp))
+			Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp), horizontalAlignment = Alignment.End) {
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Text(
 						formatAmount(p.latest.value),
 						style = MaterialTheme.typography.headlineSmallEmphasized,
+						color = zoneColor(p.zone),
 						maxLines = 1,
 					)
 					if (p.unit.isNotBlank()) Text(
@@ -306,7 +315,6 @@ private fun ParameterTile(p: LabParameter, onClick: () -> Unit, modifier: Modifi
 					overflow = TextOverflow.Ellipsis,
 				)
 			}
-			LabSparkline(p, Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp))
 		}
 	}
 }
