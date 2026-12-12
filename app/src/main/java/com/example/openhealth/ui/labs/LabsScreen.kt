@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.ui.common.tabTransition
 import androidx.compose.ui.draw.rotate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.height
@@ -253,7 +254,12 @@ fun LabsScreen(
 			Tab(selected = page == 1, onClick = { select(1) }, text = { Text(stringResource(R.string.labs_tab_parameters)) })
 		}
 		val inner = PaddingValues(bottom = padding.calculateBottomPadding())
-		Box(Modifier.weight(1f)) {
+		androidx.compose.animation.AnimatedContent(
+			targetState = page,
+			modifier = Modifier.weight(1f),
+			transitionSpec = { tabTransition() },
+			label = "labsTab",
+		) { page ->
 			if (panels == null || values == null) {
 				LoadingPane(inner)
 			} else if (page == 1) {

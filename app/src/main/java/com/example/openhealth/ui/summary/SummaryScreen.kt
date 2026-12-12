@@ -2,13 +2,8 @@
 
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.tabTransition
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -164,11 +159,7 @@ fun SummaryScreen(
 		AnimatedContent(
 			targetState = tab,
 			modifier = Modifier.weight(1f),
-			transitionSpec = {
-				val dir = if (targetState > initialState) 1 else -1
-				(fadeIn(tween(220, delayMillis = 90)) + slideInHorizontally(tween(320)) { it / 6 * dir })
-					.togetherWith(fadeOut(tween(90)) + slideOutHorizontally(tween(320)) { -it / 6 * dir })
-			},
+			transitionSpec = { tabTransition() },
 			label = "summaryTab",
 		) { page ->
 			if (page == 1) SummaryHistory(repository, inner, historyState)
