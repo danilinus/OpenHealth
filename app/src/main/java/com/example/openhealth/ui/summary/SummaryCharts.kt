@@ -1,7 +1,10 @@
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.drawEndDot
+import com.example.openhealth.ui.common.drawNormBand
+import com.example.openhealth.ui.common.drawZoneLine
+
 import com.example.openhealth.ui.common.formatAmount
-import com.example.openhealth.ui.common.drawZones
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.res.stringResource
@@ -344,42 +347,87 @@ internal fun RecordChart(
 				val xx = (x(at) - text.size.width / 2f).coerceIn(0f, size.width - text.size.width)
 				drawText(text, topLeft = Offset(xx, bottom + 4.dp.toPx()))
 			}
-			// Зоны референса: у одной линии с нормой — все, у нескольких — только нормы, чтобы зоны не перекрывались
-			val withZones = zones.filterNotNull().filter { !it.isEmpty }
-			withZones.forEach { z ->
-				drawZones(z, palette, ::y, left, right, top, bottom, all = withZones.size == 1)
-			}
+			// Нормы — полосами со штриховкой
+			zones.filterNotNull().filter { !it.isEmpty }.forEach { z -> normBand(z, ::y, left, right, top, bottom, palette.green) }
 			selected?.let { drawLine(cursor, Offset(x(it), top), Offset(x(it), bottom), strokeWidth = 1.5.dp.toPx()) }
+			val dense = times.size > 16
 			series.forEachIndexed { i, s ->
 				val color = colors[i % colors.size]
-				val pts = s.points.map { Offset(x(it.at), y(it.value.toFloat())) }
-				if (pts.size > 1) {
-					val path = Path().apply {
-						moveTo(pts[0].x, pts[0].y)
-						pts.drop(1).forEach { lineTo(it.x, it.y) }
-					}
-					drawPath(path, color, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
-				}
 				val lineZones = zones.getOrNull(i)
-				s.points.forEachIndexed { index, point ->
-					val big = point.at == selected
-					// Точка вне нормы — цветом своей зоны
-					val dot = lineZones?.zone(point.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }?.let(palette::of) ?: color
-					drawCircle(dot, radius = if (big) 7.dp.toPx() else 4.5.dp.toPx(), center = pts[index])
-					drawCircle(background, radius = if (big) 3.dp.toPx() else 2.dp.toPx(), center = pts[index])
+				val pts = s.points.map { Offset(x(it.at), y(it.value.toFloat())) }
+				val dots = s.points.map { zoneColor(lineZones, it.value, palette, color) }
+				zoneLine(pts, dots, lineZones, ::y, 3.dp.toPx())
+				pts.forEachIndexed { index, center ->
+					val point = s.points[index]
+					when {
+						index == pts.lastIndex -> {
+							drawLine(grid, center, Offset(center.x, bottom), strokeWidth = 1.dp.toPx(), pathEffect = dash)
+							drawEndDot(center, dots[index], background, if (point.at == selected) 7.dp.toPx() else 6.dp.toPx(), 2.5.dp.toPx())
+						}
+						point.at == selected -> drawEndDot(center, dots[index], background, 6.dp.toPx(), 2.dp.toPx())
+						!dense -> drawEndDot(center, dots[index], background, 3.5.dp.toPx(), 1.5.dp.toPx())
+					}
 				}
 			}
 		}
+		// У единственной линии — начало и последнее значение периода и изменение, как «было → стало»
+		val single = series.singleOrNull()?.takeIf { it.points.size > 1 }
+		if (single != null) StartToNow(single, colors[0])
 	}
 }
+
+/** «Начало 71,4 кг · +1,5 кг · Последнее 72,9 кг»: первое и последнее значение ряда за период. */
+@Composable
+private fun StartToNow(series: FieldSeries, color: Color) {
+	val first = series.points.minBy { it.at }.value
+	val last = series.points.maxBy { it.at }.value
+	val unit = series.field.unit?.let { " $it" }.orEmpty()
+	val delta = last - first
+	val labelStyle = MaterialTheme.typography.labelMedium
+	val muted = MaterialTheme.colorScheme.onSurfaceVariant
+	Row(Modifier.fillMaxWidth().padding(start = 40.dp), verticalAlignment = Alignment.Bottom) {
+		Column(Modifier.weight(1f)) {
+			Text(stringResource(com.example.openhealth.R.string.chart_start), style = labelStyle, color = muted)
+			Text(formatAmount(first) + unit, style = MaterialTheme.typography.titleSmall)
+		}
+		Text(
+			(if (delta.signum() > 0) "+" else if (delta.signum() < 0) "−" else "") + formatAmount(delta.abs()) + unit,
+			style = MaterialTheme.typography.labelLarge,
+			color = muted,
+			modifier = Modifier.padding(bottom = 2.dp),
+		)
+		Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+			Text(stringResource(com.example.openhealth.R.string.chart_last), style = labelStyle, color = muted)
+			Text(formatAmount(last) + unit, style = MaterialTheme.typography.titleSmall, color = color)
+		}
+	}
+}
+
+/** Цвет точки: в норме и без нормы — цвет линии [line], вне нормы — цвет зоны. */
+private fun zoneColor(zones: com.example.openhealth.domain.ReferenceZones?, value: java.math.BigDecimal, palette: com.example.openhealth.ui.common.ZonePalette, line: Color): Color =
+	zones?.takeIf { !it.isEmpty }?.zone(value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }?.let(palette::of) ?: line
+
+/** Полоса нормы [zones] между [left] и [right], обрезанная по высоте графика. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.normBand(
+	zones: com.example.openhealth.domain.ReferenceZones, y: (Float) -> Float, left: Float, right: Float, top: Float, bottom: Float, color: Color,
+) {
+	val upper = zones.green.max?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: top
+	val lower = zones.green.min?.let { y(it.toFloat()) }?.coerceIn(top, bottom) ?: bottom
+	drawNormBand(androidx.compose.ui.geometry.Rect(left, upper, right, lower), color)
+}
+
+/** Плавная линия цветами точек; цвет меняется там, где линия пересекает границу нормы [zones]. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.zoneLine(
+	points: List<Offset>, colors: List<Color>, zones: com.example.openhealth.domain.ReferenceZones?, y: (Float) -> Float, width: Float,
+) = drawZoneLine(points, colors, width, zones?.green?.max?.let { y(it.toFloat()) }, zones?.green?.min?.let { y(it.toFloat()) })
 
 /**
  * График давления: две плавные линии — верхнее (систолическое) и нижнее (диастолическое) — и мягкая заливка между ними,
  * так одно измерение читается как «120/80». За линиями — нормы полосами, точки вне нормы — цветом своей зоны. Ось — шагом
  * 10 или 20 мм рт. ст. Пульс — отдельной полосой под давлением со своей шкалой и общим курсором: касание или движение
  * пальцем показывает дату, время, «120/80» и пульс ближайшего измерения. За длинный период при нескольких измерениях в
- * день линии строятся по средним за день ([DailySeries]): иначе они скачут «утро — вечер». При частых точках обычные
- * точки не рисуются, чтобы линии не превращались в бусы; точки вне нормы видны всегда. BigDecimal → Float только для рисования.
+ * день линии строятся по средним за день ([DailySeries]): иначе они скачут «утро — вечер». При частых точках (больше 16) обычные
+ * точки не рисуются, чтобы линии не превращались в бусы: зону показывает цвет линии. BigDecimal → Float только для рисования.
  */
 @Composable
 internal fun PressureChart(
@@ -525,9 +573,7 @@ internal fun PressureChart(
 				drawText(text, topLeft = Offset(xx, chartBottom + 4.dp.toPx()))
 			}
 			// Нормы верхнего и нижнего — полосами
-			listOfNotNull(systolicZones, diastolicZones).filter { !it.isEmpty }.forEach { z ->
-				drawZones(z, palette, ::y, left, right, top, bottom, all = false)
-			}
+			listOfNotNull(systolicZones, diastolicZones).filter { !it.isEmpty }.forEach { z -> normBand(z, ::y, left, right, top, bottom, palette.green) }
 			// Подложка полосы пульса, затем курсор через давление и пульс: линии и точки ложатся поверх него
 			if (hasPulse) {
 				drawRoundRect(
@@ -552,19 +598,17 @@ internal fun PressureChart(
 				}
 				drawPath(band, highColor.copy(alpha = 0.10f))
 			}
-			val dense = times.size > 40
+			val dense = times.size > 16
 			fun line(points: List<Offset>, values: List<com.example.openhealth.domain.SeriesPoint>, color: Color, zones: com.example.openhealth.domain.ReferenceZones?) {
-				if (points.size > 1) {
-					val path = Path().apply { moveTo(points.first().x, points.first().y); smoothTo(this, points) }
-					drawPath(path, color, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round))
-				}
+				val dots = values.map { zoneColor(zones, it.value, palette, color) }
+				zoneLine(points, dots, zones, ::y, 2.5.dp.toPx())
 				values.forEachIndexed { i, p ->
-					val outside = zones?.zone(p.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }
 					val big = p.at == selected
-					if (dense && outside == null && !big) return@forEachIndexed
-					val dot = outside?.let(palette::of) ?: color
-					drawCircle(dot, radius = if (big) 6.dp.toPx() else if (outside != null) 4.5.dp.toPx() else 3.5.dp.toPx(), center = points[i])
-					drawCircle(background, radius = if (big) 2.5.dp.toPx() else 1.5.dp.toPx(), center = points[i])
+					when {
+						i == values.lastIndex -> drawEndDot(points[i], dots[i], background, if (big) 6.dp.toPx() else 5.dp.toPx(), 2.dp.toPx())
+						big -> drawEndDot(points[i], dots[i], background, 5.dp.toPx(), 2.dp.toPx())
+						!dense -> drawEndDot(points[i], dots[i], background, 3.dp.toPx(), 1.5.dp.toPx())
+					}
 				}
 			}
 			line(low, lowPoints, lowColor, diastolicZones)
@@ -581,15 +625,15 @@ internal fun PressureChart(
 					drawText(text, topLeft = Offset(left - text.size.width - 6.dp.toPx(), py(v) - text.size.height / 2f))
 				}
 				val beats = pulsePoints.map { Offset(x(it.at), py(it.value.toFloat())) }
-				if (beats.size > 1) {
-					val path = Path().apply { moveTo(beats.first().x, beats.first().y); smoothTo(this, beats) }
-					drawPath(path, pulseColor, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
-				}
+				val beatColors = pulsePoints.map { zoneColor(pulseZones, it.value, palette, pulseColor) }
+				drawZoneLine(beats, beatColors, 2.dp.toPx())
 				pulsePoints.forEachIndexed { i, p ->
-					val outside = pulseZones?.zone(p.value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }
 					val big = p.at == selected
-					if (dense && outside == null && !big) return@forEachIndexed
-					drawCircle(outside?.let(palette::of) ?: pulseColor, radius = if (big) 5.dp.toPx() else 3.dp.toPx(), center = beats[i])
+					when {
+						i == pulsePoints.lastIndex -> drawEndDot(beats[i], beatColors[i], scheme.surfaceContainerHigh, if (big) 5.dp.toPx() else 4.dp.toPx(), 1.5.dp.toPx())
+						big -> drawEndDot(beats[i], beatColors[i], scheme.surfaceContainerHigh, 4.dp.toPx(), 1.5.dp.toPx())
+						!dense -> drawCircle(beatColors[i], 2.5.dp.toPx(), beats[i])
+					}
 				}
 			}
 		}

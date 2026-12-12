@@ -3,6 +3,16 @@
 package com.example.openhealth.ui.labs
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.openhealth.ui.common.ContentMaxWidth
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,10 +101,10 @@ private fun LabParameter.valueText(value: java.math.BigDecimal = latest.value): 
 	listOf(formatAmount(value), unit).filter { it.isNotBlank() }.joinToString(" ")
 
 /**
- * Вкладка «Показатели»: каждый параметр за все наборы — последнее значение с зоной и тренд. Сверху — что вне нормы
- * сейчас, ниже — по группам справочника. У каждой карточки — низкий график тренда; касание раскрывает все значения.
- * [focus] — раскрытый параметр: раскрытый снаружи (из набора, из «Сводки») прокручивается к себе, раскрытый касанием —
- * нет, чтобы список не прыгал.
+ * Вкладка «Показатели»: каждый параметр за все наборы — плитка с последним значением, отметкой зоны, давностью и
+ * мини-графиком тренда. Сверху — что вне нормы сейчас, ниже — по группам справочника. Касание плитки открывает окно
+ * показателя с подробным графиком и всеми значениями ([focus]); открытый снаружи (из набора, из «Сводки») показатель
+ * сначала прокручивается в вид.
  */
 @Composable
 internal fun ParametersList(
@@ -115,31 +125,33 @@ internal fun ParametersList(
 			.sortedBy { (group, _) -> group?.let(order::indexOf) ?: Int.MAX_VALUE }
 			.map { (group, items) -> (catalog?.groupName(group, language) ?: other) to items }
 	}
-	// Раскрытый касанием в самом списке — без прокрутки
+	// Плиток в ряд: две на телефоне, больше — на широком экране (но не шире ContentMaxWidth)
+	val width = minOf(LocalConfiguration.current.screenWidthDp, ContentMaxWidth.value.toInt())
+	val columns = (width / 170).coerceIn(2, 4)
+	// Открытый касанием в самом списке — без прокрутки
 	var tapped by remember { mutableStateOf<String?>(null) }
-	fun toggle(key: String) {
-		val next = if (focus == key) null else key
-		tapped = next
-		onFocus(next)
-	}
-	// Раскрытый снаружи параметр (значок тренда в наборе, строка «Сводки», карточка «Вне нормы») — прокрутить к нему
 	LaunchedEffect(focus, parameters.isEmpty()) {
 		val key = focus ?: return@LaunchedEffect
 		if (key == tapped) return@LaunchedEffect
-		var index = if (outside.isNotEmpty()) 1 + outside.size else 0
+		var index = if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
 		for ((_, items) in groups) {
 			index += 1
 			val at = items.indexOfFirst { it.key == key }
-			if (at >= 0) { state.animateScrollToItem(index + at); break }
-			index += items.size
+			if (at >= 0) { state.animateScrollToItem(index + at / columns); break }
+			index += (items.size + columns - 1) / columns
 		}
 	}
+	fun open(key: String) {
+		tapped = key
+		onFocus(key)
+	}
+	val outsideTitle = stringResource(R.string.labs_outside_title)
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
 			state = state,
 			contentPadding = listPadding(padding),
-			verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+			verticalArrangement = Arrangement.spacedBy(8.dp),
 		) {
 			if (parameters.isEmpty()) {
 				item(key = "empty") {
@@ -151,78 +163,157 @@ internal fun ParametersList(
 				}
 				return@LazyColumn
 			}
-			if (outside.isNotEmpty()) {
-				item(key = "outside") { SectionHeader(stringResource(R.string.labs_outside_title)) }
-				items(outside, key = { "out-${it.key}" }) { p ->
-					ParameterCard(p, open = false, compact = true, onToggle = { tapped = null; onFocus(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+			fun section(title: String, keyPrefix: String, items: List<LabParameter>) {
+				item(key = "h-$keyPrefix$title") { SectionHeader(title) }
+				items.chunked(columns).forEach { row ->
+					item(key = keyPrefix + row.first().key) {
+						Row(Modifier.fillMaxWidth().animateItem(fadeInSpec = null, fadeOutSpec = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							row.forEach { p -> ParameterTile(p, onClick = { open(p.key) }, modifier = Modifier.weight(1f)) }
+							repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+						}
+					}
 				}
 			}
-			groups.forEach { (title, items) ->
-				item(key = "group-$title") { SectionHeader(title) }
-				items(items, key = { it.key }) { p ->
-					ParameterCard(p, open = focus == p.key, compact = false, onToggle = { toggle(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+			if (outside.isNotEmpty()) section(outsideTitle, "out-", outside)
+			groups.forEach { (title, items) -> section(title, "", items) }
+		}
+	}
+	parameters.firstOrNull { it.key == focus }?.let { p ->
+		ParameterSheet(p, onDismiss = { tapped = null; onFocus(null) })
+	}
+}
+
+/** «сегодня», «вчера», «15 дн. назад», «3 мес. назад», «2 г. назад». */
+@Composable
+internal fun agoText(date: LocalDate, today: LocalDate = LocalDate.now()): String {
+	val days = ChronoUnit.DAYS.between(date, today)
+	return when {
+		days <= 0L -> stringResource(R.string.labs_ago_today)
+		days == 1L -> stringResource(R.string.labs_ago_yesterday)
+		days < 45L -> stringResource(R.string.labs_ago_days, days.toInt())
+		days < 365L -> stringResource(R.string.labs_ago_months, (days / 30).toInt())
+		else -> stringResource(R.string.labs_ago_years, (days / 365).toInt())
+	}
+}
+
+/**
+ * Плитка показателя: название, крупное последнее значение с отметкой зоны (кружок — в норме, треугольник вверх или вниз —
+ * выше или ниже нормы), давность, а внизу от края до края — мини-график с полосой нормы.
+ */
+@Composable
+private fun ParameterTile(p: LabParameter, onClick: () -> Unit, modifier: Modifier = Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
+		Column {
+			Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+				Text(p.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+				Spacer(Modifier.size(6.dp))
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text(
+						formatAmount(p.latest.value),
+						style = MaterialTheme.typography.headlineSmallEmphasized,
+						maxLines = 1,
+					)
+					if (p.unit.isNotBlank()) Text(
+						" " + p.unit,
+						style = MaterialTheme.typography.labelMedium,
+						color = colors.onSurfaceVariant,
+						maxLines = 1,
+						overflow = TextOverflow.Ellipsis,
+						modifier = Modifier.weight(1f, fill = false),
+					)
+					Spacer(Modifier.width(6.dp))
+					ZoneMark(p.zone, p.latest.flag)
 				}
+				Text(
+					agoText(p.latest.date),
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.onSurfaceVariant,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+				)
 			}
+			LabSparkline(p, Modifier.fillMaxWidth().height(48.dp).padding(top = 8.dp))
 		}
 	}
 }
 
-/** Карточка параметра: название, последнее значение с зоной и прошлое, низкий график тренда; раскрытая — все значения. */
+/**
+ * Отметка зоны значения: кружок — в норме, треугольник вершиной вверх или вниз — выше или ниже нормы, цветом зоны.
+ * Без нормы — ничего.
+ */
 @Composable
-private fun ParameterCard(p: LabParameter, open: Boolean, compact: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-	val colors = MaterialTheme.colorScheme
-	val zone = p.zone
-	Surface(
-		onClick = onToggle,
-		modifier = modifier.fillMaxWidth(),
-		shape = MaterialTheme.shapes.large,
-		// Карточка обычного цвета: отклонение показывает кружок зоны и цвет числа
-		color = colors.surfaceContainer,
-	) {
-		Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			Row(verticalAlignment = Alignment.CenterVertically) {
-				ZoneDot(zone)
-				Spacer(Modifier.width(12.dp))
-				Column(Modifier.weight(1f)) {
-					Text(p.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					val previous = p.previous
-					Text(
-						listOfNotNull(
-							formatDate(p.latest.date),
-							previous?.let { stringResource(R.string.labs_previous, p.valueText(it.value)) },
-							referenceText(p.latest.refMin, p.latest.refMax).takeIf { !compact },
-						).joinToString(" · "),
-						style = MaterialTheme.typography.bodySmall,
-						color = colors.onSurfaceVariant,
-						maxLines = 2,
-					)
+internal fun ZoneMark(zone: Zone?, flag: LabFlag, size: androidx.compose.ui.unit.Dp = 12.dp) {
+	val color = zone?.let { com.example.openhealth.ui.common.zonePalette().of(it) } ?: return
+	val description = flagText(flag)
+	androidx.compose.foundation.Canvas(Modifier.size(size).semantics { contentDescription = description }) {
+		when (flag) {
+			LabFlag.ABOVE, LabFlag.BELOW -> {
+				val up = flag == LabFlag.ABOVE
+				val path = androidx.compose.ui.graphics.Path().apply {
+					if (up) { moveTo(this@Canvas.size.width / 2, 0f); lineTo(this@Canvas.size.width, this@Canvas.size.height); lineTo(0f, this@Canvas.size.height) }
+					else { moveTo(0f, 0f); lineTo(this@Canvas.size.width, 0f); lineTo(this@Canvas.size.width / 2, this@Canvas.size.height) }
+					close()
 				}
-				Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp)) {
-					Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(zone))
-					val flag = p.latest.flag
-					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW) {
-						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
-					}
-				}
-				if (!compact) Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
+				drawPath(path, color)
 			}
-			if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth().padding(end = 8.dp), compact = true)
-			AnimatedVisibility(visible = open) {
-				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-					p.points.asReversed().forEach { point ->
-						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-							Text(formatDate(point.date), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
-							Text(p.valueText(point.value), style = MaterialTheme.typography.titleSmall, color = zoneColor(point.zone))
+			else -> drawCircle(color)
+		}
+	}
+}
+
+/** Окно показателя: последнее значение с нормой, подробный график и все значения от новых к старым. */
+@Composable
+private fun ParameterSheet(p: LabParameter, onDismiss: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	androidx.compose.material3.ModalBottomSheet(
+		onDismissRequest = onDismiss,
+		sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+		containerColor = colors.surfaceContainerLow,
+	) {
+		Column(
+			Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp),
+			verticalArrangement = Arrangement.spacedBy(12.dp),
+		) {
+			Text(p.name, style = MaterialTheme.typography.headlineSmall)
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Text(formatAmount(p.latest.value), style = MaterialTheme.typography.displaySmallEmphasized)
+				if (p.unit.isNotBlank()) Text(" " + p.unit, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+				Spacer(Modifier.width(10.dp))
+				ZoneMark(p.zone, p.latest.flag, 16.dp)
+			}
+			Text(
+				listOfNotNull(
+					formatDate(p.latest.date),
+					flagText(p.latest.flag).takeIf { p.latest.flag == LabFlag.ABOVE || p.latest.flag == LabFlag.BELOW },
+					referenceText(p.latest.refMin, p.latest.refMax),
+				).joinToString(" · "),
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.onSurfaceVariant,
+			)
+			if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+				p.points.asReversed().forEachIndexed { index, point ->
+					Surface(
+						shape = ListItemDefaults.segmentedShapes(index, p.points.size).shape,
+						color = colors.surfaceContainer,
+						modifier = Modifier.fillMaxWidth(),
+					) {
+						Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+							Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+							Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone))
+							Spacer(Modifier.width(8.dp))
+							Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
 						}
 					}
-					if (p.skipped > 0) {
-						Text(
-							pluralStringResource(R.plurals.labs_skipped, p.skipped, p.skipped, p.unit),
-							style = MaterialTheme.typography.bodySmall,
-							color = colors.onSurfaceVariant,
-						)
-					}
 				}
+			}
+			if (p.skipped > 0) {
+				Text(
+					pluralStringResource(R.plurals.labs_skipped, p.skipped, p.skipped, p.unit),
+					style = MaterialTheme.typography.bodySmall,
+					color = colors.onSurfaceVariant,
+				)
 			}
 		}
 	}
@@ -270,12 +361,20 @@ fun LabOutsideCard(parameters: List<LabParameter>, onOpen: ((String?) -> Unit)?,
 					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).then(if (onOpen != null) Modifier.clickable { onOpen(p.key) } else Modifier).padding(vertical = 4.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
-					ZoneDot(p.zone)
+					// Мини-график тренда слева, как миниатюра; у единственного значения — просто отметка зоны
+					Box(Modifier.size(width = 56.dp, height = 36.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+						if (p.points.size > 1) LabSparkline(p, Modifier.fillMaxSize().padding(vertical = 2.dp), lineWidth = 2.dp, dotRadius = 3.5.dp, guide = false)
+						else ZoneMark(p.zone, p.latest.flag)
+					}
 					Spacer(Modifier.width(12.dp))
-					Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-					Text(formatDate(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+					Column(Modifier.weight(1f)) {
+						Text(p.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+						Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+					}
 					Spacer(Modifier.width(12.dp))
-					Text(p.valueText(), style = MaterialTheme.typography.titleSmall, color = zoneColor(p.zone))
+					Text(p.valueText(), style = MaterialTheme.typography.titleSmall)
+					Spacer(Modifier.width(6.dp))
+					ZoneMark(p.zone, p.latest.flag, 10.dp)
 				}
 			}
 			if (onOpen != null) {

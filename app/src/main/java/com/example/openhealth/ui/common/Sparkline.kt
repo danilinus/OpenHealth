@@ -1,0 +1,152 @@
+package com.example.openhealth.ui.common
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/** Точка мини-графика: [x] — время (дни, миллисекунды — что угодно возрастающее), [y] — значение, [color] — цвет зоны. */
+data class SparkPoint(val x: Float, val y: Float, val color: Color)
+
+/** Ряд мини-графика: точки по времени и необязательная норма — полоса от [normMin] до [normMax] (одна граница — до края). */
+data class SparkSeries(val points: List<SparkPoint>, val normMin: Float? = null, val normMax: Float? = null, val normColor: Color? = null) {
+	val hasNorm: Boolean get() = normMin != null || normMax != null
+}
+
+/**
+ * Мини-график тренда: норма — мягкая полоса со штриховкой, линия окрашена зонами точек (переход цвета — плавный),
+ * последняя точка — крупная, с ободком и тонкой линией вниз. Несколько рядов (давление) — на общей шкале.
+ * Рисуется от края до края: его ставят внизу карточки или слева в строке списка.
+ */
+@Composable
+fun Sparkline(series: List<SparkSeries>, modifier: Modifier = Modifier, lineWidth: Dp = 2.5.dp, dotRadius: Dp = 5.dp, guide: Boolean = true) {
+	val ring = MaterialTheme.colorScheme.surfaceContainer
+	val guideColor = MaterialTheme.colorScheme.outlineVariant
+	val green = zonePalette().green
+	val range = remember(series) { sparkRange(series) }
+	Canvas(modifier) {
+		val (xs, ys) = range ?: return@Canvas
+		val dot = dotRadius.toPx()
+		val ringWidth = 2.dp.toPx()
+		val padTop = dot + ringWidth
+		val padBottom = 4.dp.toPx()
+		val right = size.width - dot - ringWidth - 2.dp.toPx()
+		fun x(v: Float) = if (xs.endInclusive == xs.start) right else (v - xs.start) / (xs.endInclusive - xs.start) * right
+		fun y(v: Float) = padTop + (ys.endInclusive - v) / (ys.endInclusive - ys.start) * (size.height - padTop - padBottom)
+
+		series.filter { it.hasNorm }.forEach { s ->
+			val top = s.normMax?.let(::y)?.coerceIn(0f, size.height) ?: 0f
+			val bottom = s.normMin?.let(::y)?.coerceIn(0f, size.height) ?: size.height
+			drawNormBand(Rect(0f, top, size.width, bottom), s.normColor ?: green)
+		}
+		series.forEach { s ->
+			val offsets = s.points.map { Offset(x(it.x), y(it.y)) }
+			drawZoneLine(offsets, s.points.map { it.color }, lineWidth.toPx(), s.normMax?.let(::y), s.normMin?.let(::y))
+			val last = offsets.lastOrNull() ?: return@forEach
+			if (guide) {
+				drawLine(guideColor, Offset(last.x, last.y), Offset(last.x, size.height), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+			}
+			drawEndDot(last, s.points.last().color, ring, dot, ringWidth)
+		}
+	}
+}
+
+/** Общие диапазоны времени и значений рядов: значения и границы норм плюс запас. `null` — точек нет. */
+internal fun sparkRange(series: List<SparkSeries>): Pair<ClosedFloatingPointRange<Float>, ClosedFloatingPointRange<Float>>? {
+	val points = series.flatMap { it.points }
+	if (points.isEmpty()) return null
+	val values = points.map { it.y } + series.flatMap { listOfNotNull(it.normMin, it.normMax) }
+	var lo = values.min()
+	var hi = values.max()
+	if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }
+	val pad = (hi - lo) * 0.12f
+	return points.minOf { it.x }..points.maxOf { it.x } to (lo - pad)..(hi + pad)
+}
+
+/** Полоса нормы: мягкая заливка цвета [color] и диагональная штриховка поверх, по краям — тонкие линии. */
+fun DrawScope.drawNormBand(rect: Rect, color: Color) {
+	if (rect.height <= 0f) return
+	drawRect(color.copy(alpha = 0.14f), rect.topLeft, rect.size)
+	val step = 6.dp.toPx()
+	val stroke = 1.dp.toPx()
+	clipRect(rect.left, rect.top, rect.right, rect.bottom) {
+		var start = rect.left - rect.height
+		while (start < rect.right) {
+			drawLine(color.copy(alpha = 0.32f), Offset(start, rect.bottom), Offset(start + rect.height, rect.top), strokeWidth = stroke)
+			start += step
+		}
+	}
+	drawLine(color.copy(alpha = 0.45f), Offset(rect.left, rect.top), Offset(rect.right, rect.top), strokeWidth = stroke)
+	drawLine(color.copy(alpha = 0.45f), Offset(rect.left, rect.bottom), Offset(rect.right, rect.bottom), strokeWidth = stroke)
+}
+
+/**
+ * Плавная линия через [points], каждый отрезок — градиентом от цвета начала к цвету конца: из зелёной зоны в жёлтую
+ * линия желтеет постепенно. Кривая с монотонными касательными не выбегает выше и ниже соседних точек.
+ */
+fun DrawScope.drawZoneLine(points: List<Offset>, colors: List<Color>, width: Float, bandTop: Float? = null, bandBottom: Float? = null) {
+	if (points.size < 2) return
+	val tangents = monotoneTangents(points)
+	for (i in 1 until points.size) {
+		val a = points[i - 1]
+		val b = points[i]
+		val dx = (b.x - a.x) / 3
+		val path = Path().apply {
+			moveTo(a.x, a.y)
+			cubicTo(a.x + dx, a.y + tangents[i - 1] * dx, b.x - dx, b.y - tangents[i] * dx, b.x, b.y)
+		}
+		val brush = if (colors[i - 1] == colors[i] || b.x - a.x < 1f) Brush.linearGradient(listOf(colors[i], colors[i]))
+		else {
+			// Цвет меняется там, где отрезок пересекает границу нормы; без нормы — плавно по всему отрезку
+			val edge = listOfNotNull(bandTop, bandBottom).firstOrNull { (a.y - it) * (b.y - it) < 0f }
+			val t = edge?.let { ((it - a.y) / (b.y - a.y)).coerceIn(0f, 1f) }
+			if (t == null) Brush.horizontalGradient(listOf(colors[i - 1], colors[i]), startX = a.x, endX = b.x)
+			else Brush.horizontalGradient(
+				0f to colors[i - 1], (t - 0.12f).coerceAtLeast(0f) to colors[i - 1], (t + 0.12f).coerceAtMost(1f) to colors[i], 1f to colors[i],
+				startX = a.x, endX = b.x,
+			)
+		}
+		drawPath(path, brush, style = Stroke(width = width, cap = StrokeCap.Round))
+	}
+}
+
+/** Крупная последняя точка: заливка цветом зоны и ободок цвета фона карточки. */
+fun DrawScope.drawEndDot(center: Offset, color: Color, ring: Color, radius: Float, ringWidth: Float) {
+	drawCircle(ring, radius + ringWidth, center)
+	drawCircle(color, radius, center)
+}
+
+/** Касательные Фрича — Карлсона: монотонная кубическая интерполяция. */
+private fun monotoneTangents(p: List<Offset>): FloatArray {
+	val n = p.size
+	val slopes = FloatArray(n - 1) { i -> val dx = p[i + 1].x - p[i].x; if (dx == 0f) 0f else (p[i + 1].y - p[i].y) / dx }
+	val m = FloatArray(n)
+	m[0] = slopes[0]
+	m[n - 1] = slopes[n - 2]
+	for (i in 1 until n - 1) m[i] = if (slopes[i - 1] * slopes[i] <= 0f) 0f else (slopes[i - 1] + slopes[i]) / 2
+	for (i in 0 until n - 1) {
+		if (slopes[i] == 0f) { m[i] = 0f; m[i + 1] = 0f; continue }
+		val a = m[i] / slopes[i]
+		val b = m[i + 1] / slopes[i]
+		val s = a * a + b * b
+		if (s > 9f) {
+			val t = 3f / kotlin.math.sqrt(s)
+			m[i] = t * a * slopes[i]
+			m[i + 1] = t * b * slopes[i]
+		}
+	}
+	return m
+}

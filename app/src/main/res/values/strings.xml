@@ -1005,6 +1005,13 @@
 	<string name="catalog_region_common">Общие нормы</string>
 	<!-- Справочник анализов: просмотр всей базы -->
 	<string name="catalog_title">Справочник анализов</string>
+	<string name="labs_ago_today">сегодня</string>
+	<string name="chart_start">Начало</string>
+	<string name="chart_last">Последнее</string>
+	<string name="labs_ago_yesterday">вчера</string>
+	<string name="labs_ago_days">%1$d дн. назад</string>
+	<string name="labs_ago_months">%1$d мес. назад</string>
+	<string name="labs_ago_years">%1$d г. назад</string>
 	<string name="catalog_row_hint">Все параметры, сокращения, единицы и нормы по полу, возрасту и беременности</string>
 	<string name="catalog_count">Параметров: %1$d</string>
 	<string name="catalog_search">Название или сокращение</string>
