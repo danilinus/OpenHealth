@@ -59,6 +59,25 @@ class LabUnitsTest {
 	}
 
 	@Test
+	fun newUnitsOfCatalogV6() {
+		// Газы крови: кПа ↔ мм рт. ст.
+		assertEquals(d("39.98"), LabUnits.convert(d("5.33"), "кПа", "мм рт. ст."))
+		assertTrue(LabUnits.same("mmHg", "мм рт.ст."))
+		// мМЕ/мл — то же, что МЕ/л; кЕд/л (специфический IgE) — то же, что Ед/мл
+		assertTrue(LabUnits.same("мМЕ/мл", "Ед/л"))
+		assertTrue(LabUnits.same("kU/L", "Ед/мл"))
+		assertTrue(LabUnits.same("мг/100 мл", "мг/дл"))
+		// По Нечипоренко — клеток в 1 мл; в эякуляте — миллионов в 1 мл
+		assertEquals(d("2"), LabUnits.convert(d("2000"), "/мл", "/мкл"))
+		assertEquals(d("15"), LabUnits.convert(d("15"), "млн/мл", "×10⁹/л"))
+		// Суточная моча в концентрацию не переводится
+		assertNull(LabUnits.convert(d("5"), "ммоль/сут", "ммоль/л"))
+		// Азот мочевины (BUN, мг/дл) → мочевина, ммоль/л: ×0,357
+		val bun = catalog.lab("bun")!!
+		assertEquals(d("4.998"), LabUnits.convert(d("14"), "мг/дл", "ммоль/л", bun))
+	}
+
+	@Test
 	fun zonesConvertWholeAndChoicesStartWithParameterUnits() {
 		val glucose = catalog.find("Глюкоза")!!
 		val zones = ReferenceZones(r("3.9", "5.5"), yellow = r(null, "6.9"))
