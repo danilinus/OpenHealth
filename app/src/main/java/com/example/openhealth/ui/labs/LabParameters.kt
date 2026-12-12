@@ -36,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -90,7 +92,9 @@ private fun LabParameter.valueText(value: java.math.BigDecimal = latest.value): 
 
 /**
  * Вкладка «Показатели»: каждый параметр за все наборы — последнее значение с зоной и тренд. Сверху — что вне нормы
- * сейчас, ниже — по группам справочника. Касание раскрывает график и все значения; [focus] — раскрытый параметр.
+ * сейчас, ниже — по группам справочника. У каждой карточки — низкий график тренда; касание раскрывает все значения.
+ * [focus] — раскрытый параметр: раскрытый снаружи (из набора, из «Сводки») прокручивается к себе, раскрытый касанием —
+ * нет, чтобы список не прыгал.
  */
 @Composable
 internal fun ParametersList(
@@ -111,9 +115,17 @@ internal fun ParametersList(
 			.sortedBy { (group, _) -> group?.let(order::indexOf) ?: Int.MAX_VALUE }
 			.map { (group, items) -> (catalog?.groupName(group, language) ?: other) to items }
 	}
-	// Раскрытый снаружи параметр (значок тренда в наборе) — прокрутить к нему
+	// Раскрытый касанием в самом списке — без прокрутки
+	var tapped by remember { mutableStateOf<String?>(null) }
+	fun toggle(key: String) {
+		val next = if (focus == key) null else key
+		tapped = next
+		onFocus(next)
+	}
+	// Раскрытый снаружи параметр (значок тренда в наборе, строка «Сводки», карточка «Вне нормы») — прокрутить к нему
 	LaunchedEffect(focus, parameters.isEmpty()) {
 		val key = focus ?: return@LaunchedEffect
+		if (key == tapped) return@LaunchedEffect
 		var index = if (outside.isNotEmpty()) 1 + outside.size else 0
 		for ((_, items) in groups) {
 			index += 1
@@ -142,20 +154,20 @@ internal fun ParametersList(
 			if (outside.isNotEmpty()) {
 				item(key = "outside") { SectionHeader(stringResource(R.string.labs_outside_title)) }
 				items(outside, key = { "out-${it.key}" }) { p ->
-					ParameterCard(p, open = false, compact = true, onToggle = { onFocus(p.key) }, modifier = Modifier.animateItem())
+					ParameterCard(p, open = false, compact = true, onToggle = { tapped = null; onFocus(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
 				}
 			}
 			groups.forEach { (title, items) ->
 				item(key = "group-$title") { SectionHeader(title) }
 				items(items, key = { it.key }) { p ->
-					ParameterCard(p, open = focus == p.key, compact = false, onToggle = { onFocus(if (focus == p.key) null else p.key) }, modifier = Modifier.animateItem())
+					ParameterCard(p, open = focus == p.key, compact = false, onToggle = { toggle(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
 				}
 			}
 		}
 	}
 }
 
-/** Карточка параметра: название, последнее значение с зоной и прошлое; раскрытая — график и все значения. */
+/** Карточка параметра: название, последнее значение с зоной и прошлое, низкий график тренда; раскрытая — все значения. */
 @Composable
 private fun ParameterCard(p: LabParameter, open: Boolean, compact: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
 	val colors = MaterialTheme.colorScheme
@@ -194,9 +206,9 @@ private fun ParameterCard(p: LabParameter, open: Boolean, compact: Boolean, onTo
 				}
 				if (!compact) Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, modifier = Modifier.padding(start = 4.dp))
 			}
+			if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth().padding(end = 8.dp), compact = true)
 			AnimatedVisibility(visible = open) {
 				Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-					if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth())
 					p.points.asReversed().forEach { point ->
 						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 							Text(formatDate(point.date), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
