@@ -33,9 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewList
 import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -217,26 +214,17 @@ internal fun ParametersList(
 	}
 }
 
-/** Переключатель вида «Показателей»: плитки или список строк, справа над списком. */
+/** Переключатель вида «Показателей»: плитки или список строк — связанные кнопки, как у других выборов приложения. */
 @Composable
 private fun ParametersViewSwitch(asList: Boolean, onChange: (Boolean) -> Unit) {
 	Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-		SingleChoiceSegmentedButtonRow {
-			listOf(false, true).forEachIndexed { index, list ->
-				SegmentedButton(
-					selected = asList == list,
-					onClick = { onChange(list) },
-					shape = SegmentedButtonDefaults.itemShape(index, 2),
-					icon = {},
-				) {
-					Icon(
-						if (list) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-						contentDescription = stringResource(if (list) R.string.labs_view_list else R.string.labs_view_tiles),
-						modifier = Modifier.size(20.dp),
-					)
-				}
-			}
-		}
+		com.example.openhealth.ui.common.ConnectedChoice(
+			options = listOf(false to stringResource(R.string.labs_view_tiles), true to stringResource(R.string.labs_view_list)),
+			selected = asList,
+			onSelect = onChange,
+			fillWidth = false,
+			icons = listOf(Icons.Rounded.GridView, Icons.AutoMirrored.Rounded.ViewList),
+		)
 	}
 }
 
@@ -254,14 +242,16 @@ private fun ParameterRow(p: LabParameter, onClick: () -> Unit, modifier: Modifie
 				else ZoneMark(p.zone, p.latest.flag)
 			}
 			Spacer(Modifier.width(12.dp))
+			// Название — на всю ширину справа от графика; ниже давность слева и значение в правом нижнем углу
 			Column(Modifier.weight(1f)) {
 				Text(p.name, style = MaterialTheme.typography.bodyLarge)
-				Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+				Row(verticalAlignment = Alignment.CenterVertically) {
+					Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
+					Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(p.zone))
+					Spacer(Modifier.width(6.dp))
+					ZoneMark(p.zone, p.latest.flag, 10.dp)
+				}
 			}
-			Spacer(Modifier.width(12.dp))
-			Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(p.zone))
-			Spacer(Modifier.width(6.dp))
-			ZoneMark(p.zone, p.latest.flag, 10.dp)
 		}
 	}
 }

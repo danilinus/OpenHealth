@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -66,7 +68,10 @@ fun ItemIcon(icon: ImageVector, modifier: Modifier = Modifier) {
 	}
 }
 
-/** Связанная группа переключаемых кнопок: одна выбрана из [options]. [fillWidth] — кнопки делят ширину поровну. */
+/**
+ * Связанная группа переключаемых кнопок: одна выбрана из [options]. [fillWidth] — кнопки делят ширину поровну;
+ * [icons] — значки перед подписями, по одному на вариант.
+ */
 @Composable
 fun <T> ConnectedChoice(
 	options: List<Pair<T, String>>,
@@ -74,6 +79,7 @@ fun <T> ConnectedChoice(
 	onSelect: (T) -> Unit,
 	modifier: Modifier = Modifier,
 	fillWidth: Boolean = true,
+	icons: List<ImageVector>? = null,
 ) {
 	Row(modifier, horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
 		options.forEachIndexed { i, (value, label) ->
@@ -87,6 +93,10 @@ fun <T> ConnectedChoice(
 					else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
 				},
 			) {
+				icons?.getOrNull(i)?.let {
+					Icon(it, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+					Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
+				}
 				Text(label, maxLines = 1, softWrap = false)
 			}
 		}
