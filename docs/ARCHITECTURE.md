@@ -9,7 +9,9 @@ data/
   SettingsRepository общие настройки приложения (DataStore): тема, Monet, AMOLED, отсрочка, вкладки по умолчанию
   CatalogStore       справочник референсов: встроенный (assets, из catalog/references.json) или скачанный с сервера — новее
   local/             Room-база профиля: сущности, DAO, конвертеры, LocalHealthRepository
-  labs/              PdfTextReader: текстовый слой PDF на устройстве (pdfbox-android) — строки с ячейками для LabReportParser
+  labs/              PdfTextReader: текстовый слой PDF на устройстве (pdfbox-android) — строки с ячейками для LabReportParser;
+                     AiProtocol / AiRecognizer: внешний распознаватель по настройке пользователя (Anthropic, Gemini,
+                     OpenAI-совместимый), HttpURLConnection без библиотек; AiSettingsStore — filesDir/ai, вне копий
   registry/          ProfileRegistry (отдельная Room-БД) + открытие баз профилей по id
 reminders/           напоминания: AlarmManager, приёмники, уведомления, разрешения (Android, без UI)
 ui/                  Compose-экраны, ViewModel рядом с экраном, навигация, тема

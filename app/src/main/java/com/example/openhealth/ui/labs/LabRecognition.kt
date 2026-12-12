@@ -51,8 +51,35 @@ import java.util.UUID
 internal sealed interface Recognition {
 	data class Found(val report: LabReport, val files: List<String>) : Recognition
 
-	data class Nothing(val message: Int) : Recognition
+	/** Ничего не нашлось: [message] — строка интерфейса, [detail] — подробность от внешнего сервиса, если есть. */
+	data class Nothing(val message: Int, val detail: String? = null) : Recognition
 }
+
+/**
+ * Распознавание файлов набора внешним сервисом, который подключил пользователь ([config]); вызывается только после
+ * его подтверждения. Картинки и PDF, в том числе сканы без текста.
+ */
+internal suspend fun recognizeWithAi(
+	context: Context,
+	config: com.example.openhealth.data.labs.AiConfig,
+	files: List<LabFile>,
+	catalog: ReferenceCatalog?,
+	sex: Sex,
+): Recognition {
+	val targets = files.filter { (LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime)) && it.path?.let { p -> File(p).isFile } == true }
+	if (targets.isEmpty()) return Recognition.Nothing(R.string.ai_error_no_files)
+	return try {
+		val report = com.example.openhealth.data.labs.AiRecognizer.recognize(context, config, targets, catalog, sex)
+		if (report.values.isEmpty()) Recognition.Nothing(R.string.lab_recognize_nothing)
+		else Recognition.Found(report, targets.map { it.name })
+	} catch (e: com.example.openhealth.data.labs.AiException) {
+		Recognition.Nothing(e.messageRes, e.detail)
+	}
+}
+
+/** Текст сообщения «ничего не нашлось» с подробностью сервиса. */
+internal fun Recognition.Nothing.text(context: Context): String =
+	listOfNotNull(context.getString(message), detail?.takeIf { it.isNotBlank() }).joinToString(": ")
 
 /**
  * Распознаёт значения в PDF набора на устройстве — по текстовому слою, без отправки куда-либо. Несколько файлов

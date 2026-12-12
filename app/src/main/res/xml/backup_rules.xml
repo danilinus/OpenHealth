@@ -2,4 +2,6 @@
 <full-backup-content>
 	<!-- Токен сервера синхронизации не уходит в облачную копию Android -->
 	<exclude domain="file" path="sync/" />
+	<!-- Ключ внешнего распознавателя бланков — тоже -->
+	<exclude domain="file" path="ai/" />
 </full-backup-content>

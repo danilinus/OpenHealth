@@ -3,8 +3,10 @@
 	<cloud-backup>
 		<!-- Токен сервера синхронизации не уходит в облачную копию Android -->
 		<exclude domain="file" path="sync/" />
+		<exclude domain="file" path="ai/" />
 	</cloud-backup>
 	<device-transfer>
 		<exclude domain="file" path="sync/" />
+		<exclude domain="file" path="ai/" />
 	</device-transfer>
 </data-extraction-rules>

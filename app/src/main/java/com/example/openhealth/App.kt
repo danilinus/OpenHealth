@@ -24,6 +24,8 @@ class App : Application() {
 
 	/** Справочник референсов: встроенный и обновления с сервера. */
 	val catalog: com.example.openhealth.data.CatalogStore by lazy { com.example.openhealth.data.CatalogStore(this) }
+	/** Внешний распознаватель бланков (ИИ по ключу пользователя или свой сервер); по умолчанию не задан. */
+	val ai: com.example.openhealth.data.labs.AiSettingsStore by lazy { com.example.openhealth.data.labs.AiSettingsStore(this) }
 
 	val backup: com.example.openhealth.data.backup.BackupManager by lazy { com.example.openhealth.data.backup.BackupManager(this) }
 

@@ -3,6 +3,7 @@
 package com.example.openhealth.ui.labs
 
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.AutoAwesome
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.result.contract.ActivityResultContracts
@@ -128,6 +129,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 	// Распознавание PDF на устройстве: найденное показывается на проверку, в набор попадает только после «Добавить»
 	var recognition by remember { mutableStateOf<Recognition.Found?>(null) }
 	var recognizing by remember { mutableStateOf(false) }
+	var aiConfirm by remember { mutableStateOf<List<LabFile>?>(null) }
 	fun runRecognition(targets: List<LabFile>) {
 		if (recognizing) return
 		recognizing = true
@@ -136,7 +138,27 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 			recognizing = false
 			when (result) {
 				is Recognition.Found -> recognition = result
-				is Recognition.Nothing -> android.widget.Toast.makeText(context, result.message, android.widget.Toast.LENGTH_LONG).show()
+				// На телефоне не вышло (скан, фото) — если подключён внешний распознаватель, сразу предложить его
+				is Recognition.Nothing -> if (context.app.ai.config.value != null) {
+					aiConfirm = targets.filter { LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime) }.ifEmpty { null }
+				} else {
+					android.widget.Toast.makeText(context, result.text(context), android.widget.Toast.LENGTH_LONG).show()
+				}
+			}
+		}
+	}
+	// Внешний распознаватель (ИИ по ключу пользователя или свой сервер): только если подключён и только после подтверждения
+	val aiConfig by context.app.ai.config.collectAsState()
+	fun runAi(targets: List<LabFile>) {
+		val config = aiConfig ?: return
+		if (recognizing) return
+		recognizing = true
+		scope.launch {
+			val result = recognizeWithAi(context, config, targets, catalog, profile?.takeIf { it.kind == ProfileKind.HUMAN }?.sex ?: Sex.UNSPECIFIED)
+			recognizing = false
+			when (result) {
+				is Recognition.Found -> recognition = result
+				is Recognition.Nothing -> android.widget.Toast.makeText(context, result.text(context), android.widget.Toast.LENGTH_LONG).show()
 			}
 		}
 	}
@@ -271,16 +293,24 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 						onShare = { LabFiles.share(context, file) },
 						onDelete = { deleteFile = file },
 						onRecognize = if (LabFiles.isPdf(file.mime)) { { runRecognition(listOf(file)) } } else null,
+						onRecognizeAi = if (aiConfig != null && (LabFiles.isPdf(file.mime) || LabFiles.isImage(file.mime))) { { aiConfirm = listOf(file) } } else null,
 						modifier = Modifier.animateItem(),
 					)
 				}
-				if (recognizing || files.any { LabFiles.isPdf(it.mime) }) {
+				val hasPdf = files.any { LabFiles.isPdf(it.mime) }
+				val aiTargets = files.filter { LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime) }
+				if (recognizing || hasPdf || (aiConfig != null && aiTargets.isNotEmpty())) {
 					item(key = "files-recognize") {
 						Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-							TextButton(onClick = { runRecognition(files) }, enabled = !recognizing, shapes = ButtonDefaults.shapes()) {
+							if (hasPdf || recognizing) TextButton(onClick = { runRecognition(files) }, enabled = !recognizing, shapes = ButtonDefaults.shapes()) {
 								Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
 								Spacer(Modifier.width(8.dp))
 								Text(stringResource(if (recognizing) R.string.lab_recognize_running else R.string.lab_recognize_action))
+							}
+							if (aiConfig != null && aiTargets.isNotEmpty() && !recognizing) TextButton(onClick = { aiConfirm = aiTargets }, shapes = ButtonDefaults.shapes()) {
+								Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+								Spacer(Modifier.width(8.dp))
+								Text(stringResource(R.string.ai_action))
 							}
 							if (recognizing) androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
 						}
@@ -340,6 +370,17 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 				deleteValue = null
 			},
 			onDismiss = { deleteValue = null },
+		)
+	}
+	aiConfirm?.let { targets ->
+		ConfirmDialog(
+			title = stringResource(R.string.ai_confirm_title),
+			text = stringResource(R.string.ai_confirm_text, targets.size, aiConfig?.host.orEmpty()),
+			confirmLabel = stringResource(R.string.ai_confirm_send),
+			onConfirm = { aiConfirm = null; runAi(targets) },
+			onDismiss = { aiConfirm = null },
+			destructive = false,
+			icon = Icons.Rounded.AutoAwesome,
 		)
 	}
 	deleteFile?.let { file ->
@@ -435,6 +476,7 @@ private fun FileRow(
 	onShare: () -> Unit,
 	onDelete: () -> Unit,
 	onRecognize: (() -> Unit)?,
+	onRecognizeAi: (() -> Unit)? = null,
 	modifier: Modifier = Modifier,
 ) {
 	val context = LocalContext.current
@@ -472,7 +514,10 @@ private fun FileRow(
 				listOf(
 					MenuAction(stringResource(R.string.lab_file_open), ActionIcons.show) { onOpen() },
 					MenuAction(stringResource(R.string.lab_file_share), Icons.Rounded.Share) { onShare() },
-				) + listOfNotNull(onRecognize?.let { MenuAction(stringResource(R.string.lab_recognize_action), Icons.Rounded.DocumentScanner) { it() } }),
+				) + listOfNotNull(
+					onRecognize?.let { MenuAction(stringResource(R.string.lab_recognize_action), Icons.Rounded.DocumentScanner) { it() } },
+					onRecognizeAi?.let { MenuAction(stringResource(R.string.ai_action_file), Icons.Rounded.AutoAwesome) { it() } },
+				),
 				listOf(MenuAction(stringResource(R.string.lab_file_delete), ActionIcons.delete, destructive = true) { onDelete() }),
 			),
 		)

@@ -177,6 +177,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 			item { SectionHeader(stringResource(R.string.app_icon_title)) }
 			item { IconSection() }
 			reminderSettingsItems()
+			aiSettingsItems()
 			backupSettingsItems()
 		}
 		}
