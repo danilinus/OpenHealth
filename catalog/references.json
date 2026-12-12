@@ -1,5 +1,5 @@
 {
-	"version": 4,
+	"version": 5,
 	"note": "Общие ориентиры; норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана. Правила norms: sex, age (годы, до — не включая), trimester (0 — любой срок), regions. Собирается tools/catalog/build_catalog.py.",
 	"groups": {
 		"cbc": {
@@ -69,6 +69,10 @@
 		"urine": {
 			"ru": "Анализ мочи",
 			"en": "Urinalysis"
+		},
+		"swab": {
+			"ru": "Мазок и ПЦР",
+			"en": "Swab and PCR"
 		},
 		"other": {
 			"ru": "Другое",
@@ -684,6 +688,40 @@
 			"norms": [
 				{
 					"green": "47..72"
+				}
+			]
+		},
+		{
+			"code": "band_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Палочкоядерные нейтрофилы, абс.",
+				"en": "Band neutrophils, absolute"
+			},
+			"aliases": [
+				"Палочкоядерные, абс."
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "0.04..0.3"
+				}
+			]
+		},
+		{
+			"code": "seg_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Сегментоядерные нейтрофилы, абс.",
+				"en": "Segmented neutrophils, absolute"
+			},
+			"aliases": [
+				"Сегментоядерные, абс."
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "2.0..5.5"
 				}
 			]
 		},
@@ -4101,7 +4139,9 @@
 			},
 			"aliases": [
 				"Прозрачность (моча)",
-				"Прозрачность"
+				"Прозрачность",
+				"Мутность",
+				"Мутность мочи"
 			],
 			"specimen": "urine",
 			"normWords": {
@@ -4142,6 +4182,7 @@
 				"Удельный вес (моча)",
 				"Удельный вес",
 				"Относительная плотность мочи",
+				"Относительная плотность",
 				"Плотность мочи",
 				"SG"
 			],
@@ -4589,7 +4630,9 @@
 			},
 			"aliases": [
 				"Дрожжевидные клетки (моча)",
-				"Дрожжевые грибы (моча)"
+				"Дрожжевые грибы (моча)",
+				"Дрожжеподобные грибы (моча)",
+				"Дрожжеподобные клетки (моча)"
 			],
 			"unit": "/мкл",
 			"specimen": "urine",
@@ -4608,7 +4651,6 @@
 			},
 			"aliases": [
 				"Кристаллы (моча)",
-				"Кристаллы (оксалаты) (моча)",
 				"Соли (моча)"
 			],
 			"unit": "/мкл",
@@ -4616,6 +4658,44 @@
 			"norms": [
 				{
 					"green": "..10"
+				}
+			]
+		},
+		{
+			"code": "urine_oxalate",
+			"group": "urine",
+			"names": {
+				"ru": "Оксалаты кальция в моче",
+				"en": "Urine calcium oxalate crystals"
+			},
+			"aliases": [
+				"Кристаллы оксалата кальция (моча)",
+				"Кристаллы (оксалаты) (моча)",
+				"Оксалаты (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..10"
+				}
+			]
+		},
+		{
+			"code": "urine_atypical",
+			"group": "urine",
+			"names": {
+				"ru": "Атипичные клетки в моче",
+				"en": "Urine atypical cells"
+			},
+			"aliases": [
+				"Атипичные клетки (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
 				}
 			]
 		},
@@ -4733,6 +4813,300 @@
 				"Посев мочи на флору"
 			],
 			"specimen": "urine"
+		},
+		{
+			"code": "swab_wbc",
+			"group": "swab",
+			"names": {
+				"ru": "Лейкоциты в мазке",
+				"en": "Smear white blood cells"
+			},
+			"aliases": [
+				"Лейкоциты (мазок)",
+				"Лейкоциты в п/з (мазок)"
+			],
+			"specimen": "swab",
+			"norms": [
+				{
+					"green": "..5"
+				}
+			]
+		},
+		{
+			"code": "swab_epith",
+			"group": "swab",
+			"names": {
+				"ru": "Эпителий в мазке",
+				"en": "Smear epithelium"
+			},
+			"aliases": [
+				"Эпителий (мазок)",
+				"Эпителий в п/з (мазок)"
+			],
+			"specimen": "swab"
+		},
+		{
+			"code": "swab_flora",
+			"group": "swab",
+			"names": {
+				"ru": "Флора в мазке",
+				"en": "Smear flora"
+			},
+			"aliases": [
+				"Флора (мазок)",
+				"Микрофлора (мазок)"
+			],
+			"specimen": "swab"
+		},
+		{
+			"code": "swab_trichomonas",
+			"group": "swab",
+			"names": {
+				"ru": "Трихомонады в мазке",
+				"en": "Smear Trichomonas"
+			},
+			"aliases": [
+				"Трихомонады (мазок)",
+				"Trichomonas (мазок)"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "swab_gonococci",
+			"group": "swab",
+			"names": {
+				"ru": "Гонококки в мазке",
+				"en": "Smear gonococci"
+			},
+			"aliases": [
+				"Гонококки (мазок)",
+				"Gonococci (мазок)"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "swab_mucus",
+			"group": "swab",
+			"names": {
+				"ru": "Слизь в мазке",
+				"en": "Smear mucus"
+			},
+			"aliases": [
+				"Слизь (мазок)"
+			],
+			"specimen": "swab"
+		},
+		{
+			"code": "swab_yeast",
+			"group": "swab",
+			"names": {
+				"ru": "Дрожжевые грибы в мазке",
+				"en": "Smear yeast"
+			},
+			"aliases": [
+				"Дрожжевые грибы (мазок)",
+				"Дрожжеподобные грибы (мазок)",
+				"Грибы (мазок)"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "swab_key_cells",
+			"group": "swab",
+			"names": {
+				"ru": "Ключевые клетки в мазке",
+				"en": "Clue cells"
+			},
+			"aliases": [
+				"Ключевые клетки (мазок)"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_ngo",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Neisseria gonorrhoeae",
+				"en": "Neisseria gonorrhoeae DNA"
+			},
+			"aliases": [
+				"Neisseria gonorrhoeae",
+				"N. gonorrhoeae",
+				"Гонококк ПЦР"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_ctr",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Chlamydia trachomatis",
+				"en": "Chlamydia trachomatis DNA"
+			},
+			"aliases": [
+				"Chlamydia trachomatis",
+				"C. trachomatis",
+				"Хламидии ПЦР"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_mge",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Mycoplasma genitalium",
+				"en": "Mycoplasma genitalium DNA"
+			},
+			"aliases": [
+				"Mycoplasma genitalium",
+				"M. genitalium"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_mho",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Mycoplasma hominis",
+				"en": "Mycoplasma hominis DNA"
+			},
+			"aliases": [
+				"Mycoplasma hominis",
+				"M. hominis"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_uur",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Ureaplasma urealyticum",
+				"en": "Ureaplasma urealyticum DNA"
+			},
+			"aliases": [
+				"Ureaplasma urealyticum",
+				"U. urealyticum"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_upa",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Ureaplasma parvum",
+				"en": "Ureaplasma parvum DNA"
+			},
+			"aliases": [
+				"Ureaplasma parvum",
+				"U. parvum"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_tva",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Trichomonas vaginalis",
+				"en": "Trichomonas vaginalis DNA"
+			},
+			"aliases": [
+				"Trichomonas vaginalis",
+				"T. vaginalis"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_hsv",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК Herpes simplex virus 1/2",
+				"en": "Herpes simplex virus 1/2 DNA"
+			},
+			"aliases": [
+				"Herpes simplex virus",
+				"ВПГ 1/2",
+				"HSV 1/2"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
+		},
+		{
+			"code": "pcr_hpv_hr",
+			"group": "swab",
+			"names": {
+				"ru": "ДНК ВПЧ высокого риска",
+				"en": "High-risk HPV DNA"
+			},
+			"aliases": [
+				"ВПЧ высокого канцерогенного риска",
+				"HPV high risk",
+				"ВПЧ ВКР"
+			],
+			"specimen": "swab",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
 		},
 		{
 			"code": "calprotectin",

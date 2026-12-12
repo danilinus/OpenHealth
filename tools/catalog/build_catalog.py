@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-VERSION = 4
+VERSION = 5
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "catalog", "references.json")
@@ -43,6 +43,7 @@ GROUPS = {
     "markers": ("Онкомаркеры", "Tumor markers"),
     "infections": ("Инфекции", "Infections"),
     "urine": ("Анализ мочи", "Urinalysis"),
+    "swab": ("Мазок и ПЦР", "Swab and PCR"),
     "other": ("Другое", "Other"),
 }
 
@@ -147,6 +148,8 @@ lab("neut_pct", "cbc", "Нейтрофилы, %", "Neutrophils, %", ["NEUT%", "�
 lab("neut_abs", "cbc", "Нейтрофилы, абс.", "Neutrophils, absolute", ["NEUT#", "NEUT", "NE#", "Нейтрофильные гранулоциты"], "×10⁹/л", [z("1.8..6.5"), z("1.5..8.5", age="1..16")])
 lab("band_pct", "cbc", "Палочкоядерные нейтрофилы", "Band neutrophils", ["Палочкоядерные", "Палочкоядерные нейтрофилы, %"], "%", [z("1..6")])
 lab("seg_pct", "cbc", "Сегментоядерные нейтрофилы", "Segmented neutrophils", ["Сегментоядерные", "Сегментоядерные нейтрофилы, %"], "%", [z("47..72")])
+lab("band_abs", "cbc", "Палочкоядерные нейтрофилы, абс.", "Band neutrophils, absolute", ["Палочкоядерные, абс."], "×10⁹/л", [z("0.04..0.3")])
+lab("seg_abs", "cbc", "Сегментоядерные нейтрофилы, абс.", "Segmented neutrophils, absolute", ["Сегментоядерные, абс."], "×10⁹/л", [z("2.0..5.5")])
 lab("lymph_pct", "cbc", "Лимфоциты, %", "Lymphocytes, %", ["LYM%", "LYMPH%", "Лимфоциты", "LY%"], "%", [z("19..37"), z("30..60", age="1..6"), z("25..50", age="6..16")])
 lab("lymph_abs", "cbc", "Лимфоциты, абс.", "Lymphocytes, absolute", ["LYM#", "LYMPH#", "LYMPH", "LY#"], "×10⁹/л", [z("1.0..4.8")])
 lab("mono_pct", "cbc", "Моноциты, %", "Monocytes, %", ["MON%", "MONO%", "Моноциты", "MO%"], "%", [z("3..11")])
@@ -367,10 +370,10 @@ lab("rh_factor", "infections", "Резус-фактор", "Rh factor", ["Rh", "�
 U = "urine"
 lab("urine_color", "urine", "Цвет мочи", "Urine color", ["Цвет (моча)", "Цвет"], specimen=U,
     words=["соломенно-жёлтый", "светло-жёлтый", "жёлтый"])
-lab("urine_clarity", "urine", "Прозрачность мочи", "Urine clarity", ["Прозрачность (моча)", "Прозрачность"], specimen=U,
+lab("urine_clarity", "urine", "Прозрачность мочи", "Urine clarity", ["Прозрачность (моча)", "Прозрачность", "Мутность", "Мутность мочи"], specimen=U,
     words=["прозрачная"])
 lab("urine_ph", "urine", "Реакция мочи (pH)", "Urine pH", ["pH мочи", "Реакция мочи", "pH (моча)", "Кислотность мочи"], "", [z("5.0..7.0", yellow="4.5..8.0")], specimen=U)
-lab("urine_sg", "urine", "Удельный вес мочи", "Urine specific gravity", ["Удельный вес (моча)", "Удельный вес", "Относительная плотность мочи", "Плотность мочи", "SG"], "", [z("1.010..1.025", yellow="1.005..1.030")], specimen=U)
+lab("urine_sg", "urine", "Удельный вес мочи", "Urine specific gravity", ["Удельный вес (моча)", "Удельный вес", "Относительная плотность мочи", "Относительная плотность", "Плотность мочи", "SG"], "", [z("1.010..1.025", yellow="1.005..1.030")], specimen=U)
 lab("urine_protein", "urine", "Белок в моче", "Urine protein", ["Белок мочи", "Белок (моча)", "PRO"], "г/л", [z("..0.14")], specimen=U)
 lab("urine_glucose", "urine", "Глюкоза в моче", "Urine glucose", ["Глюкоза мочи", "Глюкоза (моча)", "GLU (моча)"], "ммоль/л", [z("..2.8")], specimen=U)
 lab("urine_ketones", "urine", "Кетоновые тела в моче", "Urine ketones", ["Кетоновые тела", "Кетоновые тела (моча)", "Кетоны", "KET"], "ммоль/л", [z("..0.5")], specimen=U)
@@ -395,14 +398,37 @@ lab("urine_casts", "urine", "Цилиндры в моче", "Urine casts", ["Ц�
 lab("urine_casts_hyaline", "urine", "Гиалиновые цилиндры в моче", "Urine hyaline casts", ["Гиалиновые цилиндры (моча)"], "/мкл", [z("..1")], specimen=U)
 lab("urine_casts_path", "urine", "Негиалиновые цилиндры в моче", "Urine pathological casts", ["Негиалиновые цилиндры (моча)", "Патологические цилиндры (моча)"], "/мкл", [z("..0")], specimen=U)
 lab("urine_bacteria", "urine", "Бактерии в моче", "Urine bacteria", ["Бактерии (моча)"], "/мкл", [z("..100")], specimen=U)
-lab("urine_yeast", "urine", "Дрожжевые клетки в моче", "Urine yeast", ["Дрожжевидные клетки (моча)", "Дрожжевые грибы (моча)"], "/мкл", [z("..1")], specimen=U)
-lab("urine_crystals", "urine", "Кристаллы в моче", "Urine crystals", ["Кристаллы (моча)", "Кристаллы (оксалаты) (моча)", "Соли (моча)"], "/мкл", [z("..10")], specimen=U)
+lab("urine_yeast", "urine", "Дрожжевые клетки в моче", "Urine yeast", ["Дрожжевидные клетки (моча)", "Дрожжевые грибы (моча)", "Дрожжеподобные грибы (моча)", "Дрожжеподобные клетки (моча)"], "/мкл", [z("..1")], specimen=U)
+lab("urine_crystals", "urine", "Кристаллы в моче", "Urine crystals", ["Кристаллы (моча)", "Соли (моча)"], "/мкл", [z("..10")], specimen=U)
+lab("urine_oxalate", "urine", "Оксалаты кальция в моче", "Urine calcium oxalate crystals", ["Кристаллы оксалата кальция (моча)", "Кристаллы (оксалаты) (моча)", "Оксалаты (моча)"], "/мкл", [z("..10")], specimen=U)
+lab("urine_atypical", "urine", "Атипичные клетки в моче", "Urine atypical cells", ["Атипичные клетки (моча)"], "/мкл", [z("..1")], specimen=U)
 lab("urine_mucus", "urine", "Слизь в моче", "Urine mucus", ["Слизь (моча)"], "/мкл", [z("..1")], specimen=U)
 lab("urine_sperm", "urine", "Сперматозоиды в моче", "Urine sperm", ["Сперматозоиды (моча)"], "/мкл", [z("..0")], specimen=U)
 lab("urine_albumin", "urine", "Микроальбумин в моче", "Urine albumin", ["Микроальбумин", "Альбумин в моче", "Альбумин (моча)", "MAU"], "мг/л", [z("..20", yellow="..200")], specimen=U)
 lab("urine_acr", "urine", "Альбумин/креатинин в моче", "Urine albumin/creatinine ratio", ["АКС", "ACR", "Соотношение альбумин/креатинин"], "мг/ммоль", [z("..3", yellow="..30")], specimen=U)
 lab("urine_creatinine", "urine", "Креатинин в моче", "Urine creatinine", ["Креатинин (моча)"], "ммоль/л", [f("2.5..20"), m("3.5..25")], specimen=U)
 lab("urine_culture", "urine", "Посев мочи", "Urine culture", ["Бактериологический посев мочи", "Посев мочи на флору"], specimen=U)
+
+# ---------------------------------------------------------------- Мазок (урогенитальный): микроскопия и ПЦР
+S = "swab"
+NO = ["не обнаружено"]
+lab("swab_wbc", "swab", "Лейкоциты в мазке", "Smear white blood cells", ["Лейкоциты (мазок)", "Лейкоциты в п/з (мазок)"], "", [z("..5")], specimen=S)
+lab("swab_epith", "swab", "Эпителий в мазке", "Smear epithelium", ["Эпителий (мазок)", "Эпителий в п/з (мазок)"], specimen=S)
+lab("swab_flora", "swab", "Флора в мазке", "Smear flora", ["Флора (мазок)", "Микрофлора (мазок)"], specimen=S)
+lab("swab_trichomonas", "swab", "Трихомонады в мазке", "Smear Trichomonas", ["Трихомонады (мазок)", "Trichomonas (мазок)"], specimen=S, words=NO)
+lab("swab_gonococci", "swab", "Гонококки в мазке", "Smear gonococci", ["Гонококки (мазок)", "Gonococci (мазок)"], specimen=S, words=NO)
+lab("swab_mucus", "swab", "Слизь в мазке", "Smear mucus", ["Слизь (мазок)"], specimen=S)
+lab("swab_yeast", "swab", "Дрожжевые грибы в мазке", "Smear yeast", ["Дрожжевые грибы (мазок)", "Дрожжеподобные грибы (мазок)", "Грибы (мазок)"], specimen=S, words=NO)
+lab("swab_key_cells", "swab", "Ключевые клетки в мазке", "Clue cells", ["Ключевые клетки (мазок)"], specimen=S, words=NO)
+lab("pcr_ngo", "swab", "ДНК Neisseria gonorrhoeae", "Neisseria gonorrhoeae DNA", ["Neisseria gonorrhoeae", "N. gonorrhoeae", "Гонококк ПЦР"], specimen=S, words=NO)
+lab("pcr_ctr", "swab", "ДНК Chlamydia trachomatis", "Chlamydia trachomatis DNA", ["Chlamydia trachomatis", "C. trachomatis", "Хламидии ПЦР"], specimen=S, words=NO)
+lab("pcr_mge", "swab", "ДНК Mycoplasma genitalium", "Mycoplasma genitalium DNA", ["Mycoplasma genitalium", "M. genitalium"], specimen=S, words=NO)
+lab("pcr_mho", "swab", "ДНК Mycoplasma hominis", "Mycoplasma hominis DNA", ["Mycoplasma hominis", "M. hominis"], specimen=S, words=NO)
+lab("pcr_uur", "swab", "ДНК Ureaplasma urealyticum", "Ureaplasma urealyticum DNA", ["Ureaplasma urealyticum", "U. urealyticum"], specimen=S, words=NO)
+lab("pcr_upa", "swab", "ДНК Ureaplasma parvum", "Ureaplasma parvum DNA", ["Ureaplasma parvum", "U. parvum"], specimen=S, words=NO)
+lab("pcr_tva", "swab", "ДНК Trichomonas vaginalis", "Trichomonas vaginalis DNA", ["Trichomonas vaginalis", "T. vaginalis"], specimen=S, words=NO)
+lab("pcr_hsv", "swab", "ДНК Herpes simplex virus 1/2", "Herpes simplex virus 1/2 DNA", ["Herpes simplex virus", "ВПГ 1/2", "HSV 1/2"], specimen=S, words=NO)
+lab("pcr_hpv_hr", "swab", "ДНК ВПЧ высокого риска", "High-risk HPV DNA", ["ВПЧ высокого канцерогенного риска", "HPV high risk", "ВПЧ ВКР"], specimen=S, words=NO)
 
 # ---------------------------------------------------------------- Другое
 lab("calprotectin", "other", "Кальпротектин", "Calprotectin", ["Фекальный кальпротектин"], "мкг/г", [z("..50", yellow="..200")], specimen="stool")

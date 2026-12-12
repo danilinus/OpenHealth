@@ -30,7 +30,8 @@ enum class LabSpecimen(val code: String, val ru: String) {
 			PLASMA to Regex("(?iu)плазм|plasma"),
 			SALIVA to Regex("(?iu)слюн|saliva"),
 			CSF to Regex("(?iu)ликвор|спинномозг|csf"),
-			SWAB to Regex("(?iu)мазок|соскоб|swab"),
+			// Мазок: «Уретра», «отделяемое мочеполовых органов», «ИППП» — раздел или шапка бланка
+			SWAB to Regex("(?iu)мазок|мазк[аеиу]|соскоб|уретр|цервикал|влагалищ|урогенит|отделяем|мочеполов|(?<!\\p{L})ИППП(?!\\p{L})|swab"),
 			SEMEN to Regex("(?iu)эякулят|спермограм|semen"),
 			BLOOD to Regex("(?iu)кров[ьиая]|(?<!\\p{L})ОАК(?!\\p{L})|blood"),
 		)
