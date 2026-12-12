@@ -27,6 +27,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import com.example.openhealth.domain.NormContext
 import com.example.openhealth.domain.ReferenceBook
+import com.example.openhealth.domain.LabReference
+import com.example.openhealth.domain.LabZones
+import com.example.openhealth.domain.ReferenceRange
+import com.example.openhealth.domain.ReferenceZones
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -148,7 +152,8 @@ internal fun RecognitionForm(
 	references: ReferenceBook = ReferenceBook(),
 	norms: NormContext? = null,
 	onDismiss: () -> Unit,
-	onSave: (values: List<LabValue>, panel: LabPanel?) -> Unit,
+	/** [zones] — зоны из уровней бланка для норм профиля ([recognizedZones]). */
+	onSave: (values: List<LabValue>, panel: LabPanel?, zones: List<LabReference>) -> Unit,
 ) {
 	val report = result.report
 	// Нормы для оценки строк: из бланка, профиля и справочника — как у значений набора
@@ -182,7 +187,8 @@ internal fun RecognitionForm(
 				laboratory = if (useLab && labMissing) report.laboratory!! else panel.laboratory,
 				updatedAt = now,
 			)
-			onSave(values, updated)
+			val zones = recognizedZones(rows.filterIndexed { i, _ -> checked[i] }, references, catalog)
+			onSave(values, updated, zones)
 		},
 		dirty = count > 0 || rows.toList() != report.values,
 		saveLabel = pluralStringResource(R.plurals.lab_recognize_add, count, count),
@@ -202,7 +208,12 @@ internal fun RecognitionForm(
 		}
 		FormSection(pluralStringResource(R.plurals.lab_recognize_found, report.values.size, report.values.size)) {
 			rows.forEachIndexed { i, v ->
-				val verdict = remember(v, labNorms) { v.toLabValue(panel.id).verdict(labNorms) }
+				val verdict = remember(v, labNorms) {
+					val value = v.toLabValue(panel.id)
+					// Уровни из бланка — свои зоны значения; без них — нормы бланка, профиля и справочника
+					if (v.refOuter.isEmpty()) value.verdict(labNorms)
+					else LabZones.verdict(value.value, value.text, v.zones(), value.words(labNorms))
+				}
 				RecognizedRow(v, verdict, checked[i], LabStats.key(v.name, catalog) in present, catalog, onEdit = { editing = i }) { checked[i] = it }
 			}
 		}
@@ -218,14 +229,31 @@ internal fun RecognitionForm(
 			norms = norms,
 			onDismiss = { editing = null },
 			blankLine = source.source,
+			// Зоны распознанного — его собственные (из уровней бланка или добавленные здесь), в профиль — при «Добавить»
+			initialOuter = source.refOuter,
+			onSaveZones = { _, _, zones -> rows[index] = rows[index].copy(refOuter = zones.outer) },
 			onSave = { edited, _ ->
-				rows[index] = source.edited(edited, catalog)
+				rows[index] = rows[index].edited(edited, catalog)
 				checked[index] = true
 				editing = null
 			},
 		)
 	}
 }
+
+/** Норма и зоны из уровней бланка. */
+private fun RecognizedValue.zones() = ReferenceZones(ReferenceRange(refMin, refMax), refOuter)
+
+/**
+ * Зоны распознанных значений для норм профиля: у показателя без своих настораживающих зон (или с зонами из
+ * справочника) — зоны из уровней бланка в единице значения.
+ */
+private fun recognizedZones(values: List<RecognizedValue>, references: ReferenceBook, catalog: ReferenceCatalog?): List<LabReference> =
+	values.filter { it.refOuter.isNotEmpty() && it.zones().isValid }.mapNotNull { v ->
+		val stored = references.lab(v.name)
+		if (stored != null && stored.custom && stored.zones.hasOuterZones) return@mapNotNull null
+		LabReference(v.name, v.unit, v.zones().compact(), stored?.code ?: v.catalogCode ?: catalog?.find(v.name)?.code, custom = true)
+	}
 
 /** Распознанное значение как значение набора — для формы правки. */
 private fun RecognizedValue.toLabValue(panelId: String) = LabValue(
@@ -294,7 +322,9 @@ private fun RecognizedRow(
 						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
 					}
 				}
-				val inline = result.length <= 12
+				// Значение рядом с названием, если обоим хватит места; длинное слово в названии («ЛПНП-холестерин») не рвём
+				val longestWord = value.name.split(' ').maxOf { it.length }
+				val inline = result.length <= 12 && longestWord + result.length <= 24
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Checkbox(checked = checked, onCheckedChange = onChange)
 					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
@@ -307,7 +337,11 @@ private fun RecognizedRow(
 				Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp).align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 					val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
 					Text(
-						listOfNotNull(reference, specimenLabel(value.specimen)).joinToString(" · "),
+						listOfNotNull(
+							reference,
+							value.refOuter.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.lab_recognize_zones, it, it) },
+							specimenLabel(value.specimen),
+						).joinToString(" · "),
 						style = MaterialTheme.typography.bodyMedium,
 						color = colors.onSurfaceVariant,
 					)

@@ -24,6 +24,8 @@ data class RecognizedValue(
 	val refText: String = "",
 	/** Норма словами — допустимые результаты («соломенно-жёлтый», «жёлтый»). */
 	val refWords: List<String> = emptyList(),
+	/** Настораживающие зоны из шкалы уровней бланка ([LabReferenceText.levels]), изнутри наружу; норма — [refMin]…[refMax]. */
+	val refOuter: List<ReferenceRange> = emptyList(),
 ) {
 	/** В бланке граница («< 0,5»), а не точное число. */
 	val approximate: Boolean get() = comparator != LabComparator.EXACT
@@ -130,7 +132,9 @@ object LabReportParser {
 		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit, isText) }
 		val shownName = lab?.name("ru") ?: withSpecimen(name, specimen)
 		val reference = row.reference.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(unitSplit?.groupValues?.get(2)) }
-		val range = LabReferenceText.choose(reference, patient)
+		// Шкала уровней («оптимальный / выше оптимального / … / очень высокий»): первый уровень — норма, остальные — зоны
+		val levels = LabReferenceText.levels(reference)
+		val range = levels?.green?.let { LabRange(it.min, it.max) } ?: LabReferenceText.choose(reference, patient)
 		val refText = reference.joinToString("\n").takeIf { range == null || reference.size > 1 }.orEmpty()
 		val source = listOf(row.name, row.result, row.unit, reference.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" ")
 		val number = VALUE_CELL.matchEntire(result)
@@ -146,6 +150,7 @@ object LabReportParser {
 				comparator = if (number.groupValues[3].isNotBlank()) LabComparator.TRACE else LabComparator.of(number.groupValues[1]),
 				specimen = specimen,
 				refText = refText,
+				refOuter = levels?.outer.orEmpty(),
 			)
 		}
 		// Результат не числом: «соломенный», «не обнаружены», «+-»; норма словами «не обнаружено» — до 0

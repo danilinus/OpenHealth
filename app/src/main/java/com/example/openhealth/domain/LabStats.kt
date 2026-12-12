@@ -70,7 +70,7 @@ object LabStats {
 
 	/** Параметры, у которых последнее значение вне нормы: сначала красная зона, затем оранжевая и жёлтая. */
 	fun outside(parameters: List<LabParameter>): List<LabParameter> =
-		parameters.filter { it.zone != null && it.zone != Zone.GREEN }.sortedWith(compareByDescending<LabParameter> { it.zone }.thenBy { it.name.lowercase() })
+		parameters.filter { it.zone != null && !it.zone!!.isGreen }.sortedWith(compareByDescending<LabParameter> { it.zone }.thenBy { it.name.lowercase() })
 
 	/** Значение [v] в единице [unit] (вместе с нормой из бланка); `null` — перевода нет. */
 	private fun inUnit(v: LabValue, unit: String, lab: CatalogLab?): LabValue? {

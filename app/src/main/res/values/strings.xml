@@ -648,6 +648,12 @@
 	<string name="lab_recognize_panel">Набор</string>
 	<string name="lab_recognize_date">Дата из бланка: %1$s</string>
 	<string name="lab_recognize_lab">Лаборатория: %1$s</string>
+	<plurals name="lab_recognize_zones">
+		<item quantity="one">ещё %1$d зона</item>
+		<item quantity="few">ещё %1$d зоны</item>
+		<item quantity="many">ещё %1$d зон</item>
+		<item quantity="other">ещё %1$d зоны</item>
+	</plurals>
 	<plurals name="lab_recognize_found">
 		<item quantity="one">Найдено %1$d значение</item>
 		<item quantity="few">Найдено %1$d значения</item>
@@ -952,7 +958,7 @@
 	<string name="measurement_already_recorded">Измерение уже внесено</string>
 	<string name="references_title">Нормы</string>
 	<string name="references_row_hint">Нормы и цели измерений и анализов: зоны на графиках и цвет значений</string>
-	<string name="references_hint">Нормы и цели этого профиля. По ним окрашиваются значения и рисуются зоны на графиках; вне зелёной, жёлтой и оранжевой зон — красная.</string>
+	<string name="references_hint">Нормы и цели этого профиля. По ним окрашиваются значения и рисуются зоны на графиках; за последней зоной — красная.</string>
 	<string name="references_tab_measurements">Измерения</string>
 	<string name="references_tab_labs">Анализы</string>
 	<string name="references_not_set">Не задано</string>
@@ -971,15 +977,14 @@
 	<string name="references_sync_done">Нормы загружены (справочник, версия %1$d)</string>
 	<string name="references_sync_offline">Сервер недоступен — нормы взяты из встроенного справочника (версия %1$d)</string>
 	<string name="references_green">Норма (зелёная зона)</string>
-	<string name="references_yellow">Жёлтая зона</string>
-	<string name="references_orange">Оранжевая зона</string>
-	<string name="references_add_yellow">Добавить жёлтую зону</string>
-	<string name="references_add_orange">Добавить оранжевую зону</string>
+	<string name="references_zone_n">Зона %1$d</string>
+	<string name="references_zone_short">зона %1$d: %2$s</string>
+	<string name="references_add_zone">Добавить зону</string>
+	<string name="references_zone_remove">Убрать зону</string>
+	<string name="references_zone_drag">Перетащить зону</string>
 	<string name="labs_zones_hint">Зоны общие для всех значений этого показателя и сохраняются в «Нормы» профиля. Пустая граница — как у зоны внутри.</string>
-	<string name="references_zones_hint">Пустая граница совпадает с границей зоны внутри. Всё, что вне зон, — красная зона.</string>
-	<string name="references_zones_error">Зоны вкладываются друг в друга: норма внутри жёлтой, жёлтая внутри оранжевой</string>
-	<string name="references_zone_yellow_short">жёлтая %1$s</string>
-	<string name="references_zone_orange_short">оранжевая %1$s</string>
+	<string name="references_zones_hint">Зоны идут от нормы наружу: каждая шире предыдущей, цвет — от жёлтого к красному. Пустая граница совпадает с границей зоны внутри. Всё, что за последней зоной, — красная.</string>
+	<string name="references_zones_error">Зоны вкладываются друг в друга: норма внутри первой зоны, каждая следующая шире предыдущей</string>
 	<string name="references_empty_measurements">В профиле нет измерений с числами. Включите вес, давление или другое измерение на вкладке «Лечение».</string>
 	<string name="measurement_skipped">Пропущено</string>
 	<string name="record_type_change">Нажмите, чтобы сменить вид</string>

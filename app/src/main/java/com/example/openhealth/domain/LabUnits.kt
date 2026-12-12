@@ -92,7 +92,7 @@ object LabUnits {
 			r.min?.let { convert(it, from, to, lab) ?: return null },
 			r.max?.let { convert(it, from, to, lab) ?: return null },
 		)
-		return ReferenceZones(range(zones.green) ?: return null, range(zones.yellow) ?: return null, range(zones.orange) ?: return null)
+		return ReferenceZones(range(zones.green) ?: return null, zones.outer.map { range(it) ?: return null })
 	}
 
 	/** Можно ли перевести из [from] в [to]. */

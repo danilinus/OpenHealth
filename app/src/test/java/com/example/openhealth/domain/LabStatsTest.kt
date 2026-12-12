@@ -62,7 +62,7 @@ class LabStatsTest {
 		val outside = LabStats.outside(params)
 		// По последнему значению: глюкоза сейчас в жёлтой зоне (январская красная не считается), ферритин в норме
 		assertEquals(listOf("АЛТ", "Глюкоза"), outside.map { it.name })
-		assertEquals(listOf(Zone.RED, Zone.YELLOW), outside.map { it.zone })
-		assertTrue(params.first { it.name == "Глюкоза" }.points.first().zone == Zone.RED)
+		assertEquals(listOf(Zone.RED, Zone(1, 1)), outside.map { it.zone })
+		assertTrue(params.first { it.name == "Глюкоза" }.points.first().zone!!.isRed)
 	}
 }

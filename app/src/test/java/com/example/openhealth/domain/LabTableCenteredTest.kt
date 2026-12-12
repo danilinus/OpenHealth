@@ -47,4 +47,30 @@ class LabTableCenteredTest {
 		assertEquals(listOf("Гемоглобин", "Белок"), rows.map { it.name })
 		assertEquals("Общий анализ мочи", rows[1].section)
 	}
+
+	@Test
+	fun centeredTopGluedToRowAboveMovesDown() {
+		// Норма строки выше — в две строки по центру; верх нормы следующей строки вплотную под ней
+		val rows = LabTableReader.read(header + listOf(
+			f(400f, 122f, "<2,59 оптимальный; 2,59-3,34"),
+			f(80f, 130f, "Тест-показатель"), f(220f, 130f, "3,22"), f(320f, 130f, "ммоль/л"),
+			f(400f, 138f, "выше оптимального"),
+			f(400f, 154f, "Мужчины: 62 - 106; Женщины:"),
+			f(80f, 165f, "Креатинин"), f(220f, 165f, "88"), f(320f, 165f, "мкмоль/л"),
+			f(400f, 172f, "44 - 80"),
+		))!!
+		assertEquals(listOf("<2,59 оптимальный; 2,59-3,34", "выше оптимального"), rows[0].reference)
+		assertEquals(listOf("Мужчины: 62 - 106; Женщины:", "44 - 80"), rows[1].reference)
+	}
+
+	@Test
+	fun hyphenAfterAbbreviationStays() {
+		val rows = LabTableReader.read(header + listOf(
+			f(80f, 130f, "ЛПНП-"), f(220f, 130f, "3,22"), f(320f, 130f, "ммоль/л"), f(400f, 130f, "до 3"),
+			f(80f, 144f, "холестерин"),
+			f(80f, 170f, "Гемо-"), f(220f, 170f, "141"), f(320f, 170f, "г/л"), f(400f, 170f, "130 - 160"),
+			f(80f, 184f, "глобин"),
+		))!!
+		assertEquals(listOf("ЛПНП-холестерин", "Гемоглобин"), rows.map { it.name })
+	}
 }

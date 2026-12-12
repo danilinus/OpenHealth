@@ -11,7 +11,9 @@ import kotlinx.serialization.json.Json
 /**
  * Референсы профиля в текст и обратно: так они лежат в настройках профиля и в документе синхронизации.
  * Числа — десятичные строки ([java.math.BigDecimal.toPlainString]), без потерь. `min`/`max` — норма (зелёная зона),
- * `yellow*`/`orange*` — внешние зоны; `catalog` — значение из справочника (без отметки — правка пользователя).
+ * `zones` — настораживающие зоны изнутри наружу (`"от..до"`, пустая сторона — граница не задана); `yellow*`/`orange*` —
+ * две первые из них в прежнем виде, для версий приложения без `zones`; `catalog` — значение из справочника (без отметки —
+ * правка пользователя).
  */
 object ReferenceCodec {
 	private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -24,6 +26,7 @@ object ReferenceCodec {
 		val yellowMax: String? = null,
 		val orangeMin: String? = null,
 		val orangeMax: String? = null,
+		val zones: List<String>? = null,
 		val catalog: Boolean = false,
 	)
 
@@ -38,6 +41,7 @@ object ReferenceCodec {
 		val yellowMax: String? = null,
 		val orangeMin: String? = null,
 		val orangeMax: String? = null,
+		val zones: List<String>? = null,
 		val catalog: Boolean = false,
 	)
 
@@ -49,11 +53,11 @@ object ReferenceCodec {
 		BookDto(
 			measurements = book.measurements.toSortedMap().mapValues { (_, m) ->
 				val z = m.zones
-				ZonesDto(z.green.min.s, z.green.max.s, z.yellow.min.s, z.yellow.max.s, z.orange.min.s, z.orange.max.s, !m.custom)
+				ZonesDto(z.green.min.s, z.green.max.s, z.yellow.min.s, z.yellow.max.s, z.orange.min.s, z.orange.max.s, outerText(z), !m.custom)
 			},
 			labs = book.labs.map {
 				val z = it.zones
-				LabDto(it.name, it.unit, it.code, z.green.min.s, z.green.max.s, z.yellow.min.s, z.yellow.max.s, z.orange.min.s, z.orange.max.s, !it.custom)
+				LabDto(it.name, it.unit, it.code, z.green.min.s, z.green.max.s, z.yellow.min.s, z.yellow.max.s, z.orange.min.s, z.orange.max.s, outerText(z), !it.custom)
 			},
 		),
 	)
@@ -64,10 +68,10 @@ object ReferenceCodec {
 		val dto = runCatching { json.decodeFromString(BookDto.serializer(), text) }.getOrNull() ?: return ReferenceBook()
 		return ReferenceBook(
 			measurements = dto.measurements.mapNotNull { (key, z) ->
-				zones(z.min, z.max, z.yellowMin, z.yellowMax, z.orangeMin, z.orangeMax)?.let { key to MeasurementReference(it, custom = !z.catalog) }
+				zones(z.zones, z.min, z.max, z.yellowMin, z.yellowMax, z.orangeMin, z.orangeMax)?.let { key to MeasurementReference(it, custom = !z.catalog) }
 			}.toMap(),
 			labs = dto.labs.filter { it.name.isNotBlank() }.mapNotNull { l ->
-				zones(l.min, l.max, l.yellowMin, l.yellowMax, l.orangeMin, l.orangeMax)?.let {
+				zones(l.zones, l.min, l.max, l.yellowMin, l.yellowMax, l.orangeMin, l.orangeMax)?.let {
 					LabReference(l.name.trim(), l.unit, it, l.code, custom = !l.catalog)
 				}
 			},
@@ -76,8 +80,19 @@ object ReferenceCodec {
 
 	private val java.math.BigDecimal?.s: String? get() = this?.toPlainString()
 
-	private fun zones(vararg bounds: String?): ReferenceZones? {
+	/** Больше двух настораживающих зон — списком `zones`; одна-две помещаются в прежние поля. */
+	private fun outerText(z: ReferenceZones): List<String>? =
+		z.outer.takeIf { it.size > 2 }?.map { "${it.min.s.orEmpty()}..${it.max.s.orEmpty()}" }
+
+	private fun zones(outer: List<String>?, vararg bounds: String?): ReferenceZones? {
 		val b = bounds.map { it?.toBigDecimalOrNull() }
-		return ReferenceZones(ReferenceRange(b[0], b[1]), ReferenceRange(b[2], b[3]), ReferenceRange(b[4], b[5])).takeIf { it.isValid }
+		val green = ReferenceRange(b[0], b[1])
+		val zones = if (outer != null) {
+			ReferenceZones(green, outer.map { CatalogCodec.range(it) ?: return null })
+		} else {
+			ReferenceZones(green, ReferenceRange(b[2], b[3]), ReferenceRange(b[4], b[5]))
+		}
+		return zones.takeIf { it.isValid }
 	}
+
 }

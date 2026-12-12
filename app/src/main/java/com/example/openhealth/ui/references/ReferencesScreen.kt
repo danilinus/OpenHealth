@@ -31,6 +31,23 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.toMutableStateList
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.ButtonDefaults
@@ -366,17 +383,22 @@ private fun LazyListScope.labItems(labs: List<LabReference>, onAdd: () -> Unit, 
 	}
 }
 
-/** Подпись строки: норма с единицей, ниже — жёлтая и оранжевая зоны, если заданы. */
+/** Подпись строки: норма с единицей, ниже — настораживающие зоны, если заданы. */
+/** Настораживающие зоны одной строкой: «зона 1: 90 – 129 · зона 2: …». */
+@Composable
+internal fun outerZonesText(zones: ReferenceZones): String {
+	val parts = zones.effective.withIndex().filter { !zones.outer[it.index].isEmpty }.map { (i, r) -> i + 1 to rangeText(r, null) }
+	val context = androidx.compose.ui.platform.LocalContext.current
+	return parts.joinToString(" · ") { (n, text) -> context.getString(R.string.references_zone_short, n, text) }
+}
+
 @Composable
 private fun ZonesSummary(zones: ReferenceZones?, unit: String?) {
 	Column {
 		Text(rangeText(zones?.green, unit))
 		if (zones != null && zones.hasOuterZones) {
 			Text(
-				listOfNotNull(
-					stringResource(R.string.references_zone_yellow_short, rangeText(zones.outerYellow, null)).takeIf { !zones.yellow.isEmpty },
-					stringResource(R.string.references_zone_orange_short, rangeText(zones.outerOrange, null)).takeIf { !zones.orange.isEmpty },
-				).joinToString(" · "),
+				outerZonesText(zones),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
@@ -401,7 +423,7 @@ internal fun rangeText(range: ReferenceRange?, unit: String?): String {
 private fun String.toAmount(): BigDecimal? = normalizeAmount(this).toBigDecimalOrNull()
 
 /** Поля одной зоны: «от» и «до». */
-private class RangeInput(range: ReferenceRange?) {
+internal class RangeInput(range: ReferenceRange?) {
 	var min by mutableStateOf(formatAmount(range?.min))
 	var max by mutableStateOf(formatAmount(range?.max))
 	val minOk get() = min.isBlank() || min.toAmount() != null
@@ -430,20 +452,18 @@ private fun ZonesSheet(
 	var nameText by remember { mutableStateOf(name.orEmpty()) }
 	var unitText by remember { mutableStateOf(unit.orEmpty()) }
 	val green = remember { RangeInput(initial?.green) }
-	val yellow = remember { RangeInput(initial?.yellow) }
-	val orange = remember { RangeInput(initial?.orange) }
-	// Сколько внешних зон открыто: 0 — только норма, 1 — и жёлтая, 2 — и оранжевая; добавляются по одной
-	var shown by remember { mutableStateOf(if (initial == null) 0 else if (!initial.orange.isEmpty) 2 else if (!initial.yellow.isEmpty) 1 else 0) }
-	val zones = ReferenceZones(green.range, if (shown >= 1) yellow.range else ReferenceRange(), if (shown >= 2) orange.range else ReferenceRange())
-	val fieldsOk = green.ok && (shown < 1 || yellow.ok) && (shown < 2 || orange.ok)
+	// Настораживающие зоны изнутри наружу; добавляются по одной, сколько угодно
+	val outer = remember { (initial?.outer.orEmpty()).map { RangeInput(it) }.toMutableStateList() }
+	val zones = ReferenceZones(green.range, outer.map { it.range })
+	val fieldsOk = green.ok && outer.all { it.ok }
 	val nested = !fieldsOk || zones.isValid
 	EditSheet(
 		title = title,
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = fieldsOk && nested && (name == null || nameText.isNotBlank()),
 		onDismiss = onDismiss,
-		onSave = { onSave(name?.let { nameText.trim() }, unitText.trim(), zones) },
-		dirty = rememberDirty(nameText, unitText, green.min, green.max, yellow.min, yellow.max, orange.min, orange.max, shown),
+		onSave = { onSave(name?.let { nameText.trim() }, unitText.trim(), zones.compact()) },
+		dirty = rememberDirty(nameText, unitText, green.min, green.max, outer.map { it.min to it.max }),
 		extraAction = if (canDelete) stringResource(R.string.references_delete) to onDelete else null,
 	) {
 		if (name != null) {
@@ -467,35 +487,103 @@ private fun ZonesSheet(
 				modifier = Modifier.fillMaxWidth(),
 			)
 		}
-		val palette = zonePalette()
-		ZoneFields(stringResource(R.string.references_green), palette.green, green)
-		if (shown >= 1) ZoneFields(stringResource(R.string.references_yellow), palette.yellow, yellow)
-		if (shown >= 2) ZoneFields(stringResource(R.string.references_orange), palette.orange, orange)
-		if (shown >= 1) {
-			Text(
-				stringResource(if (nested) R.string.references_zones_hint else R.string.references_zones_error),
-				style = MaterialTheme.typography.bodySmall,
-				color = if (nested) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-			)
-		}
-		if (shown < 2) {
-			TextButton(onClick = { shown += 1 }, shapes = ButtonDefaults.shapes()) {
-				Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-				Spacer(Modifier.width(8.dp))
-				Text(stringResource(if (shown == 0) R.string.references_add_yellow else R.string.references_add_orange))
+		ZoneFields(stringResource(R.string.references_green), zonePalette().green, green)
+		OuterZonesEditor(outer, nested, stringResource(R.string.references_zones_hint))
+	}
+}
+
+/**
+ * Настораживающие зоны вокруг нормы: «Зона 1», «Зона 2»… с цветной точкой (от жёлтого к красному по номеру) и кнопкой
+ * удаления; «Добавить зону» — следующую снаружи. [nested] — зоны вложены правильно; [hint] — подсказка под зонами.
+ */
+@Composable
+internal fun OuterZonesEditor(outer: SnapshotStateList<RangeInput>, nested: Boolean, hint: String) {
+	val palette = zonePalette()
+	val haptics = com.example.openhealth.ui.common.rememberHaptics()
+	// Перестановка зон (если распозналось не в том порядке): ручка слева, когда зон две и больше. Шаг — расстояние
+	// между верхами соседних зон: зоны меняются местами, когда перетаскиваемая сдвинулась больше чем на полшага
+	var dragging by remember { mutableStateOf<RangeInput?>(null) }
+	var dragOffset by remember { mutableFloatStateOf(0f) }
+	val tops = remember { mutableStateMapOf<RangeInput, Float>() }
+	outer.forEachIndexed { i, input ->
+		key(input) {
+			val isDragged = dragging === input
+			Box(
+				Modifier
+					.onGloballyPositioned { tops[input] = it.positionInParent().y }
+					.zIndex(if (isDragged) 1f else 0f)
+					.offset { IntOffset(0, if (isDragged) dragOffset.roundToInt() else 0) }
+					.graphicsLayer { alpha = if (isDragged) 0.9f else 1f },
+			) {
+				ZoneFields(
+					stringResource(R.string.references_zone_n, i + 1),
+					palette.outer(i + 1, outer.size),
+					input,
+					onRemove = { outer.removeAt(i) },
+					dragHandle = if (outer.size < 2) null else Modifier.pointerInput(input) {
+						detectDragGestures(
+							onDragStart = { haptics.longPress(); dragging = input; dragOffset = 0f },
+							onDragEnd = { dragging = null; dragOffset = 0f },
+							onDragCancel = { dragging = null; dragOffset = 0f },
+							onDrag = { change, amount ->
+								change.consume()
+								dragOffset += amount.y
+								val at = outer.indexOf(input)
+								val here = tops[input] ?: return@detectDragGestures
+								val below = outer.getOrNull(at + 1)?.let { tops[it] }
+								val above = outer.getOrNull(at - 1)?.let { tops[it] }
+								if (below != null && dragOffset > (below - here) / 2) {
+									outer.add(at + 1, outer.removeAt(at))
+									dragOffset -= below - here
+									haptics.tick()
+								} else if (above != null && dragOffset < -(here - above) / 2) {
+									outer.add(at - 1, outer.removeAt(at))
+									dragOffset += here - above
+									haptics.tick()
+								}
+							},
+						)
+					},
+				)
 			}
 		}
+	}
+	if (outer.isNotEmpty()) {
+		Text(
+			if (nested) hint else stringResource(R.string.references_zones_error),
+			style = MaterialTheme.typography.bodySmall,
+			color = if (nested) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+		)
+	}
+	TextButton(onClick = { outer.add(RangeInput(null)) }, shapes = ButtonDefaults.shapes()) {
+		Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+		Spacer(Modifier.width(8.dp))
+		Text(stringResource(R.string.references_add_zone))
 	}
 }
 
 /** Подпись зоны с цветной точкой и два поля: «от» и «до». */
 @Composable
-private fun ZoneFields(label: String, color: Color, input: RangeInput) {
+private fun ZoneFields(label: String, color: Color, input: RangeInput, onRemove: (() -> Unit)? = null, dragHandle: Modifier? = null) {
 	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
+		Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+			if (dragHandle != null) {
+				Icon(
+					com.example.openhealth.ui.common.ActionIcons.dragHandle,
+					contentDescription = stringResource(R.string.references_zone_drag),
+					tint = MaterialTheme.colorScheme.onSurfaceVariant,
+					modifier = Modifier.size(32.dp).then(dragHandle).padding(4.dp),
+				)
+				Spacer(Modifier.width(4.dp))
+			}
 			Box(Modifier.size(10.dp).clip(CircleShape).background(color))
 			Spacer(Modifier.width(8.dp))
-			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+			if (onRemove != null) {
+				IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
+					Icon(Icons.Default.Close, stringResource(R.string.references_zone_remove), modifier = Modifier.size(18.dp))
+				}
+			}
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			AppTextField(

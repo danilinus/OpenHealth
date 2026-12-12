@@ -228,7 +228,7 @@ internal fun LabValue.verdict(norms: LabNorms, zones: ReferenceZones? = zones(no
 	LabZones.verdict(value, text, zones, words(norms))
 
 /** Значение вне нормы (в жёлтой, оранжевой или красной зоне или не из допустимых слов). */
-internal fun LabValue.outside(norms: LabNorms): Boolean = verdict(norms).zone.let { it != null && it != Zone.GREEN }
+internal fun LabValue.outside(norms: LabNorms): Boolean = verdict(norms).zone.let { it != null && !it.isGreen }
 
 /**
  * Раздел «Анализы» (вкладка профиля): «Наборы» (дата, лаборатория, значения) и «Показатели» (параметры за все наборы).
@@ -562,24 +562,31 @@ internal fun ValueRow(
 			Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 				ZoneDot(zone)
 				Spacer(Modifier.width(12.dp))
+				// Значение — не шире половины строки, чтобы название помещалось целиком (переносится по словам); если длинное
+				// слово названия («ЛПНП-холестерин») рядом со значением не влезет — значение строкой под названием
+				val result = resultText(value)
+				val stacked = value.parameterName.split(' ').maxOf { it.length } + result.length > 26
+				val valueColumn = @Composable { mod: Modifier ->
+					Column(mod.widthIn(max = 168.dp), horizontalAlignment = Alignment.End) {
+						Text(
+							result,
+							style = MaterialTheme.typography.titleMediumEmphasized,
+							color = zoneColor(zone),
+							textAlign = androidx.compose.ui.text.style.TextAlign.End,
+						)
+						if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW || flag == LabFlag.OUTSIDE) {
+							Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
+						}
+					}
+				}
 				Column(Modifier.weight(1f)) {
 					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge)
+					if (stacked) valueColumn(Modifier.align(Alignment.End))
 					referenceText(zones?.green?.min, zones?.green?.max, words.takeIf { value.value == null }.orEmpty())?.let {
 						Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
-				// Значение — не шире половины строки, чтобы название помещалось целиком (переносится по словам)
-				Column(Modifier.padding(start = 8.dp).widthIn(max = 168.dp), horizontalAlignment = Alignment.End) {
-					Text(
-						resultText(value),
-						style = MaterialTheme.typography.titleMediumEmphasized,
-						color = zoneColor(zone),
-						textAlign = androidx.compose.ui.text.style.TextAlign.End,
-					)
-					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW || flag == LabFlag.OUTSIDE) {
-						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
-					}
-				}
+				if (!stacked) valueColumn(Modifier.padding(start = 8.dp))
 				if (onTrend != null) TooltipIconButton(stringResource(R.string.labs_show_trend), ActionIcons.trend, onTrend)
 				else Spacer(Modifier.width(12.dp))
 			}

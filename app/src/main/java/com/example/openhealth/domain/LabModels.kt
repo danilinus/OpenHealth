@@ -98,7 +98,7 @@ data class LabPoint(
 
 object LabZones {
 	/**
-	 * Зоны значения [value]. Норма из бланка (`refMin`/`refMax`) главнее: она — зелёная зона, а жёлтая и оранжевая берутся из
+	 * Зоны значения [value]. Норма из бланка (`refMin`/`refMax`) главнее: она — зелёная зона, а настораживающие берутся из
 	 * референса профиля [reference], если они охватывают эту норму. Без нормы из бланка — зоны референса профиля.
 	 * Референс в другой единице переводится в единицу значения ([LabUnits], с параметром справочника [lab] — и через
 	 * молярную массу); если перевода нет — не используется. Пустая единица подходит к любой.
@@ -109,7 +109,7 @@ object LabZones {
 		}
 		if (value.refMin == null && value.refMax == null) return profile
 		val own = ReferenceZones(ReferenceRange(value.refMin, value.refMax))
-		val combined = profile?.let { own.copy(yellow = it.yellow, orange = it.orange) }
+		val combined = profile?.let { own.copy(outer = it.outer) }
 		return combined?.takeIf { it.isValid } ?: own
 	}
 

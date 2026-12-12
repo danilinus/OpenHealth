@@ -412,7 +412,7 @@ private fun StartToNow(series: FieldSeries, color: Color) {
 
 /** Цвет точки: в норме и без нормы — цвет линии [line], вне нормы — цвет зоны. */
 private fun zoneColor(zones: com.example.openhealth.domain.ReferenceZones?, value: java.math.BigDecimal, palette: com.example.openhealth.ui.common.ZonePalette, line: Color): Color =
-	zones?.takeIf { !it.isEmpty }?.zone(value)?.takeIf { it != com.example.openhealth.domain.Zone.GREEN }?.let(palette::of) ?: line
+	zones?.takeIf { !it.isEmpty }?.zone(value)?.takeIf { !it.isGreen }?.let(palette::of) ?: line
 
 /** Полоса нормы [zones] между [left] и [right], обрезанная по высоте графика. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.normBand(

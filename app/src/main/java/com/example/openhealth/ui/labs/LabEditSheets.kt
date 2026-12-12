@@ -351,6 +351,8 @@ internal fun ValueEditSheet(
 	onSaveZones: ((String, String, ReferenceZones) -> Unit)? = null,
 	/** Строка бланка, из которой распознано значение, — для сверки над полями; `null` — значение введено руками. */
 	blankLine: String? = null,
+	/** Настораживающие зоны из бланка (уровни нормы распознанного значения); `null` — из норм профиля. */
+	initialOuter: List<ReferenceRange>? = null,
 ) {
 	val language = stringResource(R.string.catalog_language)
 	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
@@ -472,34 +474,24 @@ internal fun ValueEditSheet(
 	// Ошибки показываются после попытки сохранить, а не пока поле ещё заполняется
 	var attempted by remember { mutableStateOf(false) }
 	val valid = name.isNotBlank() && resultOk && minOk && maxOk && orderOk
-	// Жёлтая и оранжевая зоны — из норм профиля для этого показателя, общие для всех его значений. По умолчанию скрыты,
-	// кнопка открывает следующую зону
+	// Настораживающие зоны — из норм профиля для этого показателя, общие для всех его значений; у распознанного —
+	// из уровней нормы бланка ([initialOuter]). Добавляются по одной кнопкой, сколько угодно
 	val storedZones = reference?.zones?.let { z -> if (reference.unit.isBlank() || unit.isBlank() || LabUnits.same(reference.unit, unit)) z else LabUnits.convert(z, reference.unit, unit, lab) }
-	var zonesShown by remember { mutableStateOf(-1) }
-	var yellowMin by remember { mutableStateOf("") }
-	var yellowMax by remember { mutableStateOf("") }
-	var orangeMin by remember { mutableStateOf("") }
-	var orangeMax by remember { mutableStateOf("") }
-	// Зоны из норм профиля подставляются, когда показатель стал известен (один раз)
-	LaunchedEffect(storedZones) {
-		if (zonesShown >= 0 || storedZones == null) return@LaunchedEffect
-		yellowMin = formatAmount(storedZones.yellow.min); yellowMax = formatAmount(storedZones.yellow.max)
-		orangeMin = formatAmount(storedZones.orange.min); orangeMax = formatAmount(storedZones.orange.max)
-		zonesShown = when {
-			!storedZones.orange.isEmpty -> 2
-			!storedZones.yellow.isEmpty -> 1
-			else -> 0
-		}
+	val outerZones = remember { mutableStateListOf<com.example.openhealth.ui.references.RangeInput>() }
+	var zonesLoaded by remember { mutableStateOf(false) }
+	val baseOuter = initialOuter ?: storedZones?.outer.orEmpty()
+	// Зоны подставляются, когда показатель стал известен (один раз)
+	LaunchedEffect(baseOuter) {
+		if (zonesLoaded || baseOuter.isEmpty()) return@LaunchedEffect
+		outerZones += baseOuter.map { com.example.openhealth.ui.references.RangeInput(it) }
+		zonesLoaded = true
 	}
-	val shown = zonesShown.coerceAtLeast(0)
-	val yellowRange = ReferenceRange(yellowMin.toLabAmount(), yellowMax.toLabAmount()).takeIf { shown >= 1 } ?: ReferenceRange()
-	val orangeRange = ReferenceRange(orangeMin.toLabAmount(), orangeMax.toLabAmount()).takeIf { shown >= 2 } ?: ReferenceRange()
-	val zonesTouched = onSaveZones != null && shown > 0 &&
-		(yellowRange != (storedZones?.yellow ?: ReferenceRange()) || orangeRange != (storedZones?.orange ?: ReferenceRange()))
+	val outerRanges = outerZones.map { it.range }
+	val zonesTouched = onSaveZones != null && outerRanges != baseOuter
 	// Норма для проверки вложенности: из формы, а без неё — из норм профиля
 	val zonesGreen = ReferenceRange(parsedMin, parsedMax).takeUnless { it.isEmpty } ?: storedZones?.green ?: ReferenceRange()
-	val newZones = ReferenceZones(zonesGreen, yellowRange, orangeRange)
-	val zonesOk = !zonesTouched || newZones.isValid
+	val newZones = ReferenceZones(zonesGreen, outerRanges)
+	val zonesOk = (!zonesTouched || newZones.isValid) && outerZones.all { it.ok }
 
 	fun save(more: Boolean) {
 		if (!valid || !zonesOk) {
@@ -510,7 +502,8 @@ internal fun ValueEditSheet(
 		if (zonesTouched) {
 			// В норму профиля — в её единице; новая норма профиля — в единице значения
 			val target = reference?.unit?.takeIf { it.isNotBlank() } ?: unit.trim()
-			val zones = if (LabUnits.same(target, unit) || unit.isBlank()) newZones else LabUnits.convert(newZones, unit, target, lab) ?: newZones
+			// У распознанного ([initialOuter]) зоны остаются в единице значения
+			val zones = (if (initialOuter != null || LabUnits.same(target, unit) || unit.isBlank()) newZones else LabUnits.convert(newZones, unit, target, lab) ?: newZones).compact()
 			onSaveZones?.invoke(reference?.name ?: value.parameterName, target, zones)
 		}
 		onSave(value, more)
@@ -646,61 +639,13 @@ internal fun ValueEditSheet(
 			)
 		}
 		if (onSaveZones != null) {
-			val palette = com.example.openhealth.ui.common.zonePalette()
-			if (shown >= 1) ZoneRangeFields(stringResource(R.string.references_yellow), palette.yellow, yellowMin, yellowMax, { yellowMin = it }, { yellowMax = it })
-			if (shown >= 2) ZoneRangeFields(stringResource(R.string.references_orange), palette.orange, orangeMin, orangeMax, { orangeMin = it }, { orangeMax = it })
-			if (shown >= 1) {
-				Text(
-					stringResource(if (zonesOk) R.string.labs_zones_hint else R.string.references_zones_error),
-					style = MaterialTheme.typography.bodySmall,
-					color = if (zonesOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
-				)
-			}
-			if (shown < 2) {
-				TextButton(onClick = { zonesShown = shown + 1 }, shapes = ButtonDefaults.shapes()) {
-					Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-					Spacer(Modifier.width(8.dp))
-					Text(stringResource(if (shown == 0) R.string.references_add_yellow else R.string.references_add_orange))
-				}
-			}
+			com.example.openhealth.ui.references.OuterZonesEditor(outerZones, zonesOk, stringResource(R.string.labs_zones_hint))
 		}
 		// Как «Сохранить с графиком» у препарата: следующее значение того же набора сразу
 		if (initial == null) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { save(more = true) }, modifier = Modifier.fillMaxWidth()) {
 				Text(stringResource(R.string.labs_save_more))
 			}
-		}
-	}
-}
-
-/** Зона нормы в форме значения: подпись с цветной точкой и поля «от» и «до». */
-@Composable
-private fun ZoneRangeFields(label: String, color: androidx.compose.ui.graphics.Color, min: String, max: String, onMin: (String) -> Unit, onMax: (String) -> Unit) {
-	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-		Row(verticalAlignment = Alignment.CenterVertically) {
-			Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-			Spacer(Modifier.width(8.dp))
-			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-		}
-		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			AppTextField(
-				value = min,
-				onValueChange = onMin,
-				singleLine = true,
-				isError = min.isNotBlank() && min.toLabAmount() == null,
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-				label = { Text(stringResource(R.string.references_min)) },
-				modifier = Modifier.weight(1f),
-			)
-			AppTextField(
-				value = max,
-				onValueChange = onMax,
-				singleLine = true,
-				isError = max.isNotBlank() && max.toLabAmount() == null,
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-				label = { Text(stringResource(R.string.references_max)) },
-				modifier = Modifier.weight(1f),
-			)
 		}
 	}
 }

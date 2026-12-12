@@ -438,11 +438,15 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 			references = book,
 			norms = rememberNormContext(profile),
 			onDismiss = { recognition = null },
-			onSave = { added, updated ->
+			onSave = { added, updated, zones ->
 				recognition = null
 				scope.launch {
 					added.forEach { repository.saveLabValue(it) }
 					updated?.let { repository.saveLabPanel(it) }
+					// Шкалы уровней из бланка — в нормы профиля, одной записью
+					if (zones.isNotEmpty()) {
+						repository.saveReferences(zones.fold(book) { b, z -> com.example.openhealth.domain.ReferenceRules.withLab(b, z.name, z) })
+					}
 				}
 				if (added.isNotEmpty()) android.widget.Toast.makeText(
 					context,

@@ -181,6 +181,7 @@ object LabTableReader {
 			}
 		}
 		adopt(orphans, drafts)
+		regroup(drafts)
 		drafts.forEach { d ->
 			val name = joinLines(d.name.lines)
 			if (name.isNotBlank()) {
@@ -222,6 +223,34 @@ object LabTableReader {
 	}
 
 	/**
+	 * Верх ячейки по центру строки, ушедший к строке выше: последняя строка ячейки предыдущей строки таблицы на самом деле
+	 * начало ячейки следующей, если та сдвинута вниз от своего результата (её первая строка ниже результата), а кусок —
+	 * выше результата и вплотную над ней. Переносится столько строк, сколько у ячейки не хватает сверху до симметрии.
+	 */
+	private fun regroup(drafts: List<Draft>) {
+		for ((upper, lower) in drafts.zipWithNext()) {
+			for (pick in listOf<(Draft) -> Cell>({ it.name }, { it.unit }, { it.reference })) {
+				val from = pick(upper)
+				val to = pick(lower)
+				while (from.lines.size > 1) {
+					val first = to.lines.firstOrNull() ?: break
+					val tail = from.lines.last()
+					val anchor = lower.anchor
+					val below = to.lines.count { it.y > anchor.y + it.size * 0.25f }
+					val above = to.lines.count { it.y < anchor.y - it.size * 0.25f }
+					if (below <= above) break
+					if (tail.y >= anchor.y - tail.size * 0.25f || tail.y <= upper.anchor.y + tail.size * 0.25f) break
+					val gap = first.y - tail.y
+					if (gap <= 0f || gap > maxOf(tail.size, first.size) * 2.0f) break
+					if (kotlin.math.abs(tail.size - first.size) > first.size * 0.1f) break
+					from.lines.removeAt(from.lines.lastIndex)
+					to.lines.add(0, tail)
+				}
+			}
+		}
+	}
+
+	/**
 	 * Кусок [f] — продолжение ячейки [cell] строки [draft]: первая строка ячейки — на высоте результата, следующие —
 	 * не дальше полутора-двух строк от предыдущей и тем же кеглем (подвал «Стр. 1 из 1» сразу под таблицей набран мельче
 	 * и к названию последней строки не приклеивается). Жирный текст под обычным названием — заголовок, а не продолжение.
@@ -234,12 +263,15 @@ object LabTableReader {
 		return !(f.bold && !last.bold)
 	}
 
-	/** Строки ячейки в одну: перенос по дефису склеивается без пробела. */
+	/** Строки ячейки в одну: перенос по дефису склеивается без пробела (кроме дефиса после аббревиатуры). */
 	private fun joinLines(lines: List<PdfFragment>): String = lines.fold("") { acc, f ->
 		val t = f.text.trim()
 		when {
 			acc.isEmpty() -> t
-			acc.endsWith("-") && t.firstOrNull()?.isLowerCase() == true -> acc.dropLast(1) + t
+			// Перенос слова по дефису; после аббревиатуры («ЛПНП-холестерин») дефис — часть названия
+			acc.endsWith("-") && t.firstOrNull()?.isLowerCase() == true &&
+				acc.dropLast(1).takeLastWhile { it.isLetter() }.any { it.isLowerCase() } -> acc.dropLast(1) + t
+			acc.endsWith("-") && t.firstOrNull()?.isLowerCase() == true -> acc + t
 			else -> "$acc $t"
 		}
 	}.replace(Regex("\\s+"), " ").trim()

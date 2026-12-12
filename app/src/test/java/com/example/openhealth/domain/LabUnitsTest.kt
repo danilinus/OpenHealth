@@ -78,7 +78,7 @@ class LabUnitsTest {
 		val reference = LabReference("Глюкоза", "ммоль/л", ReferenceZones(r("3.9", "5.5"), yellow = r(null, "6.9")), code = "glucose")
 		val value = LabValue("v", "p", "Глюкоза", d("110"), "мг/дл")
 		val zones = LabZones.of(value, reference, glucose)!!
-		assertEquals(Zone.YELLOW, zones.zone(value.value!!))
+		assertEquals(Zone(1, 1), zones.zone(value.value!!))
 		// Без справочника перевода нет — нормы профиля не применяются
 		assertNull(LabZones.of(value, reference, null))
 	}

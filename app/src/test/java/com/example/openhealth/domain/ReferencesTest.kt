@@ -23,13 +23,41 @@ class ReferencesTest {
 	fun zonesClassifyValues() {
 		assertEquals(Zone.GREEN, pressure.zone(d("90")))
 		assertEquals(Zone.GREEN, pressure.zone(d("119")))
-		assertEquals(Zone.YELLOW, pressure.zone(d("125")))
+		assertEquals(Zone(1, 2), pressure.zone(d("125")))
 		// Жёлтая снизу не задана — совпадает с нормой, поэтому 85 уже оранжевая
-		assertEquals(Zone.ORANGE, pressure.zone(d("85")))
-		assertEquals(Zone.ORANGE, pressure.zone(d("139")))
-		assertEquals(Zone.RED, pressure.zone(d("140")))
-		assertEquals(Zone.RED, pressure.zone(d("79")))
+		assertEquals(Zone(2, 2), pressure.zone(d("85")))
+		assertEquals(Zone(2, 2), pressure.zone(d("139")))
+		assertEquals(Zone(3, 2), pressure.zone(d("140")))
+		assertEquals(Zone(3, 2), pressure.zone(d("79")))
 		assertNull(ReferenceZones().zone(d("1")))
+	}
+
+	@Test
+	fun anyNumberOfZonesFromYellowToRed() {
+		// Выдуманная шкала: норма до 2.6, четыре настораживающие зоны, за ними — красная
+		val levels = ReferenceZones(r(null, "2.6"), listOf(r(null, "3.3"), r(null, "4.1"), r(null, "4.9"), r(null, "6")))
+		assertTrue(levels.isValid)
+		assertEquals(Zone.GREEN, levels.zone(d("2")))
+		assertEquals(Zone(1, 4), levels.zone(d("3")))
+		assertEquals(Zone(3, 4), levels.zone(d("4.5")))
+		assertEquals(Zone(5, 4), levels.zone(d("7")))
+		assertTrue(levels.zone(d("7"))!!.isRed)
+		// Цвет — от жёлтого (0) к красному (1) по номеру зоны
+		assertEquals(listOf(0f, 0.25f, 0.5f, 0.75f, 1f), (1..5).map { Zone(it, 4).heat })
+		assertEquals(6, levels.bands().size)
+		// Следующая зона уже предыдущей — неверно
+		assertFalse(ReferenceZones(r(null, "2.6"), listOf(r(null, "4"), r(null, "3"))).isValid)
+		// Тревожнее — позже
+		assertTrue(Zone(1, 4) < Zone(3, 4) && Zone.GREEN < Zone(1, 1) && Zone(1, 1) < Zone(2, 1))
+	}
+
+	@Test
+	fun codecKeepsManyZones() {
+		val levels = ReferenceZones(r(null, "2.6"), listOf(r(null, "3.3"), r(null, "4.1"), r(null, "4.9")))
+		val book = ReferenceBook(labs = listOf(LabReference("ЛПНП", "ммоль/л", levels)))
+		assertEquals(book, ReferenceCodec.decode(ReferenceCodec.encode(book)))
+		// Для прежних версий две первые зоны — и в старых полях
+		assertTrue(ReferenceCodec.encode(book).contains("\"yellowMax\":\"3.3\""))
 	}
 
 	@Test
@@ -45,12 +73,12 @@ class ReferencesTest {
 		val bands = pressure.bands()
 		assertEquals(
 			listOf(
-				ZoneBand(null, d("80"), Zone.RED),
-				ZoneBand(d("80"), d("90"), Zone.ORANGE),
+				ZoneBand(null, d("80"), Zone(3, 2)),
+				ZoneBand(d("80"), d("90"), Zone(2, 2)),
 				ZoneBand(d("90"), d("119"), Zone.GREEN),
-				ZoneBand(d("119"), d("129"), Zone.YELLOW),
-				ZoneBand(d("129"), d("139"), Zone.ORANGE),
-				ZoneBand(d("139"), null, Zone.RED),
+				ZoneBand(d("119"), d("129"), Zone(1, 2)),
+				ZoneBand(d("129"), d("139"), Zone(2, 2)),
+				ZoneBand(d("139"), null, Zone(3, 2)),
 			),
 			bands,
 		)
@@ -68,7 +96,7 @@ class ReferencesTest {
 		// Внешняя граница там, где у нормы границы нет
 		assertFalse(ReferenceZones(r("8000", null), yellow = r(null, "20000")).isValid)
 		// Внешние зоны без нормы
-		assertFalse(ReferenceZones(yellow = r("1", "2")).isValid)
+		assertFalse(ReferenceZones(ReferenceRange(), yellow = r("1", "2")).isValid)
 	}
 
 	@Test
@@ -77,7 +105,7 @@ class ReferencesTest {
 		val own = LabValue("v", "p", "глюкоза", d("6.2"), "ммоль/л", refMin = d("4.1"), refMax = d("5.9"))
 		val zones = LabZones.of(own, reference)!!
 		assertEquals(r("4.1", "5.9"), zones.green)
-		assertEquals(Zone.YELLOW, zones.zone(d("6.2")))
+		assertEquals(Zone(1, 2), zones.zone(d("6.2")))
 		// Без нормы из бланка — зоны профиля
 		assertEquals(reference.zones, LabZones.of(own.copy(refMin = null, refMax = null), reference))
 		// Другая единица — референс профиля не годится
@@ -93,7 +121,7 @@ class ReferencesTest {
 		val values = listOf(LabValue("v", "p", "Глюкоза", d("7.5"), "ммоль/л"))
 		val reference = LabReference("глюкоза", "ммоль/л", ReferenceZones(r("3.9", "5.5"), yellow = r(null, "6.9"), orange = r(null, "11")))
 		val point = LabStats.parameters(panels, values, null) { reference }.single().points.single()
-		assertEquals(Zone.ORANGE, point.zone)
+		assertEquals(Zone(2, 2), point.zone)
 		assertEquals(LabFlag.ABOVE, point.flag)
 	}
 
@@ -119,7 +147,7 @@ class ReferencesTest {
 				weight to MeasurementReference(ReferenceZones(r("65.50", "68"))),
 				systolic to MeasurementReference(pressure, custom = false),
 			),
-			labs = listOf(LabReference("ТТГ", "мЕд/л", ReferenceZones(r("0.4", "4"), orange = r(null, "10")), code = "tsh", custom = false)),
+			labs = listOf(LabReference("ТТГ", "мЕд/л", ReferenceZones(r("0.4", "4"), yellow = ReferenceRange(), orange = r(null, "10")), code = "tsh", custom = false)),
 		)
 		val back = ReferenceCodec.decode(ReferenceCodec.encode(book))
 		assertEquals(book, back)

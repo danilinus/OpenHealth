@@ -23,9 +23,15 @@ object LabReferenceText {
 	 * вида «Дети:» и после числа перед словами («<5,17 желательный уровень 5,17-6,18» — два варианта). Возраст
 	 * («60-90 лет») не отрывается от числа.
 	 */
-	fun variants(text: String): List<String> =
-		text.split(Regex("""\s*[;\n]\s*"""))
-			.flatMap { it.split(Regex("""(?u)\s+(?=\p{Lu}[\p{L}\s]{1,20}:)|(?<=\d)\s+(?=(?!(?:лет|года?|г\.|мес|нед|дн|сут|день|[мнмк]?моль|[мнмк]?г/|ед|%|×|x10|10\^))\p{Ll}{3,})""")) }
+	fun variants(text: String): List<String> {
+		// Если бланк делит варианты «;», переводы строк — просто перенос текста в ячейке («2,59-3,34 / выше оптимального»)
+		val parts = (if (';' in text) text.replace(Regex("""\s*\n\s*"""), " ").split(Regex("""\s*;\s*"""))
+			else text.split(Regex("""\s*\n\s*"""))).filter { it.isNotBlank() }
+		// Слова после числа («<5,17 желательный уровень 5,17-6,18») делят варианты, только когда бланк не разделил их
+		// сам («;», строки): иначе подпись после числа («<2,59 оптимальный; 2,59-3,34 …») уехала бы к соседнему числу
+		val split = if (parts.size > 1) GROUP_LABEL else GROUP_OR_WORDS
+		return parts
+			.flatMap { it.split(split) }
 			.map { it.trim().trimEnd('.', ',') }
 			.filter { it.isNotEmpty() }
 			// Подпись без чисел («желательный уровень» строкой выше) — заголовок следующего варианта, не отдельная норма
@@ -34,6 +40,10 @@ object LabReferenceText {
 				if (last != null && last.none { it.isDigit() }) out[out.lastIndex] = "$last $part" else out += part
 				out
 			}
+	}
+
+	private val GROUP_LABEL = Regex("""(?u)\s+(?=\p{Lu}[\p{L}\s]{1,20}:)""")
+	private val GROUP_OR_WORDS = Regex("""(?u)\s+(?=\p{Lu}[\p{L}\s]{1,20}:)|(?<=\d)\s+(?=(?!(?:лет|года?|г\.|мес|нед|дн|сут|день|[мнмк]?моль|[мнмк]?г/|ед|%|×|x10|10\^))\p{Ll}{3,})""")
 
 	private const val NUM = """\d+(?:[.,]\d+)?"""
 	private const val UNIT = """(лет|года?|г\.|мес[а-яё]*\.?|нед[а-яё]*\.?|дн[а-яё]*|день|сут[а-яё]*)"""
@@ -128,6 +138,44 @@ object LabReferenceText {
 		if (fit.any { it.good }) fit = fit.filter { it.good }
 		val ranges = fit.map { it.range }.distinct()
 		return ranges.singleOrNull()
+	}
+
+	private val LEVEL = Regex("""(?iu)($NUM)\s*(?:-|–|—)\s*($NUM)|(?:<=|<|≤|(?<!\p{L})до|(?<!\p{L})менее|(?<!\p{L})ниже)\s*($NUM)|(?:>=|>|≥|(?<!\p{L})от|(?<!\p{L})более|(?<!\p{L})выше)\s*($NUM)""")
+	private val AGE_WORD = Regex("""(?iu)$NUM\s*$UNIT(?!\p{L})""")
+
+	/**
+	 * Шкала уровней вместо одной нормы: «<2.59 оптимальный; 2.59-3.34 выше оптимального; …; ≥4.92 очень высокий».
+	 * Границы идут по порядку, каждая следующая начинается там, где кончилась предыдущая (с точностью до округления
+	 * бланка): первая — норма, следующие — настораживающие зоны изнутри наружу, за последней — красная. Шкала бывает и
+	 * вниз («>1.55; 1.0-1.55; <1.0»). Нормы для групп, пола или возраста — не шкала: `null`, как и меньше трёх уровней.
+	 */
+	fun levels(lines: List<String>): ReferenceZones? {
+		val text = lines.joinToString(" ")
+		if (listOf(ADULT, CHILD, NEWBORN, PREGNANT, MALE, FEMALE, AGE_WORD).any { it.containsMatchIn(text) }) return null
+		val ranges = LEVEL.findAll(text).map { m ->
+			val g = m.groupValues
+			when {
+				g[1].isNotEmpty() -> ReferenceRange(number(g[1]), number(g[2]))
+				g[3].isNotEmpty() -> ReferenceRange(null, number(g[3]))
+				else -> ReferenceRange(number(g[4]), null)
+			}
+		}.toList()
+		if (ranges.size < 3 || ranges.any { !it.isValid || it.isEmpty }) return null
+		fun near(a: BigDecimal?, b: BigDecimal?): Boolean =
+			a != null && b != null && (a - b).abs() <= b.abs().multiply(BigDecimal("0.03")).max(BigDecimal("0.011"))
+		val middle = ranges.subList(1, ranges.size - 1)
+		// Вверх: норма «до …», дальше каждая зона от конца предыдущей, последняя — «от …» или ещё одна зона
+		val up = ranges.first().max != null && middle.all { it.min != null && it.max != null } &&
+			ranges.zipWithNext().all { (inner, next) -> near(next.min, inner.max) && (next.max == null || next.max > inner.max) }
+		if (up) {
+			return ReferenceZones(ranges.first(), ranges.drop(1).mapNotNull { r -> r.max?.let { ReferenceRange(null, it) } }).takeIf { it.isValid }
+		}
+		val down = ranges.first().min != null && middle.all { it.min != null && it.max != null } &&
+			ranges.zipWithNext().all { (inner, next) -> near(next.max, inner.min) && (next.min == null || next.min < inner.min) }
+		if (down) {
+			return ReferenceZones(ranges.first(), ranges.drop(1).mapNotNull { r -> r.min?.let { ReferenceRange(it, null) } }).takeIf { it.isValid }
+		}
+		return null
 	}
 
 	/**

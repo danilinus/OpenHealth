@@ -248,10 +248,7 @@ private fun RuleCard(rule: NormRule, unit: String?, catalog: ReferenceCatalog, l
 }
 
 @Composable
-private fun outerZones(zones: ReferenceZones): String? = if (!zones.hasOuterZones) null else listOfNotNull(
-	stringResource(R.string.references_zone_yellow_short, rangeText(zones.outerYellow, null)).takeIf { !zones.yellow.isEmpty },
-	stringResource(R.string.references_zone_orange_short, rangeText(zones.outerOrange, null)).takeIf { !zones.orange.isEmpty },
-).joinToString(" · ")
+private fun outerZones(zones: ReferenceZones): String? = if (!zones.hasOuterZones) null else outerZonesText(zones)
 
 /** «Женщины · 12–15 лет · II триместр · Международные» или «Все». */
 @Composable
