@@ -189,7 +189,10 @@
 	<string name="hc_background_on">Данные подтягиваются и в фоне, примерно раз в три часа</string>
 	<string name="backup_section">Резервные копии</string>
 	<string name="backup_save">Сохранить копию</string>
-	<string name="backup_save_hint">Все профили одним файлом: его можно спрятать в облако или перенести на другой телефон</string>
+	<string name="backup_save_hint">Выбранные профили одним файлом: его можно спрятать в облако или перенести на другой телефон</string>
+	<string name="backup_pick_title">Профили в копии</string>
+	<string name="backup_pick_hint">Отметьте профили, которые нужно сохранить</string>
+	<string name="backup_pick_next">Далее</string>
 	<string name="backup_restore">Восстановить из копии</string>
 	<string name="backup_restore_hint">Добавит то, чего нет на устройстве; уже внесённое не изменится</string>
 	<string name="backup_restore_action">Восстановить</string>

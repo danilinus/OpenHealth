@@ -54,6 +54,13 @@ private const val ENCRYPTED_FORMAT = "openhealth-backup-encrypted"
 class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
+ * Профили, которые попадут в копию: из [all] — только отмеченные [selected] (порядок как в [all]); `null` — все.
+ * Отметки профилей, которых уже нет, ничего не добавляют.
+ */
+fun <P> backupSelection(all: List<P>, selected: Set<String>?, id: (P) -> String): List<P> =
+	if (selected == null) all else all.filter { id(it) in selected }
+
+/**
  * Формат файла резервной копии: JSON со всеми профилями, по желанию зашифрованный паролем. Чистая JVM-логика без Android,
  * поэтому покрыта юнит-тестами.
  */

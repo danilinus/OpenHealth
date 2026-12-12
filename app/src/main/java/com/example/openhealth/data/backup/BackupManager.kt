@@ -19,7 +19,7 @@ import java.time.LocalDate
 data class RestoreResult(val profiles: Int, val created: Int, val added: Int)
 
 /**
- * Резервные копии файлом. Копия — все профили целиком (документы те же, что уходят на сервер, плюс картинки), по желанию с
+ * Резервные копии файлом. Копия — выбранные пользователем профили (по умолчанию все) целиком (документы те же, что уходят на сервер, плюс картинки), по желанию с
  * паролем. Восстановление только добавляет: профиль, которого нет на устройстве, создаётся заново, а в существующий
  * вносится только то, чего в нём нет, — свежие правки на устройстве не затираются старой копией.
  *
@@ -30,8 +30,9 @@ class BackupManager(private val app: App) {
 	private val prefs = app.getSharedPreferences("backup", Context.MODE_PRIVATE)
 	private val mutex = Mutex()
 
-	private suspend fun build(): BackupFile {
-		val profiles = app.registry.profiles.first().map { profile ->
+	/** Собирает копию профилей [only] (id); `null` — всех. */
+	private suspend fun build(only: Set<String>? = null): BackupFile {
+		val profiles = backupSelection(app.registry.profiles.first(), only) { it.id }.map { profile ->
 			val docs = app.sync.exportDocs(profile.id).map { BackupDoc(it.type, it.id, it.data) }
 			val images = app.sync.imageFiles(profile.id).mapValues { (_, file) -> Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
 			BackupProfile(profile.id, profile.name, profile.sex.name, docs, images)
@@ -39,10 +40,11 @@ class BackupManager(private val app: App) {
 		return BackupFile(createdAt = System.currentTimeMillis(), profiles = profiles)
 	}
 
-	/** Пишет копию в [uri] (выбранный пользователем файл). Возвращает число профилей. */
-	suspend fun export(uri: Uri, password: String?): Int = mutex.withLock {
+	/** Пишет копию профилей [profileIds] (`null` — всех) в [uri] (выбранный пользователем файл). Возвращает число профилей. */
+	suspend fun export(uri: Uri, password: String?, profileIds: Set<String>? = null): Int = mutex.withLock {
 		withContext(Dispatchers.IO) {
-			val file = build()
+			val file = build(profileIds)
+			if (file.profiles.isEmpty()) throw BackupException("Не выбрано ни одного профиля")
 			val bytes = BackupCodec.encode(file, password)
 			app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw BackupException("Не удалось открыть файл для записи")
 			file.profiles.size

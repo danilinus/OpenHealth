@@ -14,7 +14,18 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import com.example.openhealth.domain.Profile
+import com.example.openhealth.ui.common.EditSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +54,7 @@ import com.example.openhealth.data.backup.BackupManager
 import com.example.openhealth.ui.common.HapticSwitch
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.rowColors
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -104,11 +116,41 @@ private fun PasswordDialog(title: String, hint: String, optional: Boolean, confi
 	)
 }
 
-/** «Сохранить копию»: сначала необязательный пароль, потом выбор места файла. */
+/** Лист выбора профилей для копии: по умолчанию отмечены все; без отметок дальше не пройти. */
+@Composable
+private fun ProfilePickSheet(profiles: List<Profile>, onDismiss: () -> Unit, onNext: (Set<String>) -> Unit) {
+	var selected by remember { mutableStateOf(profiles.map { it.id }.toSet()) }
+	EditSheet(
+		title = stringResource(R.string.backup_pick_title),
+		saveLabel = stringResource(R.string.backup_pick_next),
+		saveEnabled = selected.isNotEmpty(),
+		onDismiss = onDismiss,
+		onSave = { onNext(selected) },
+	) {
+		Text(stringResource(R.string.backup_pick_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		Column {
+			profiles.forEach { profile ->
+				val checked = profile.id in selected
+				val toggle = { on: Boolean -> selected = if (on) selected + profile.id else selected - profile.id }
+				Row(
+					Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable { toggle(!checked) }.padding(horizontal = 4.dp, vertical = 4.dp),
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Checkbox(checked = checked, onCheckedChange = toggle)
+					Text(profile.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+				}
+			}
+		}
+	}
+}
+
+/** «Сохранить копию»: выбор профилей, необязательный пароль, потом выбор места файла. */
 @Composable
 private fun SaveRow(index: Int, count: Int) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
+	var picking by remember { mutableStateOf<List<Profile>?>(null) }
+	var chosen by remember { mutableStateOf<Set<String>?>(null) }
 	var asking by remember { mutableStateOf(false) }
 	var password by remember { mutableStateOf<String?>(null) }
 	var message by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -119,22 +161,30 @@ private fun SaveRow(index: Int, count: Int) {
 		if (uri == null) return@rememberLauncherForActivityResult
 		scope.launch {
 			message = try {
-				okTitle to saved(context.app.backup.export(uri, password))
+				okTitle to saved(context.app.backup.export(uri, password, chosen))
 			} catch (e: BackupException) {
 				failTitle to (e.message ?: "")
 			} catch (e: Exception) {
 				failTitle to (e.message ?: "")
 			}
 			password = null
+			chosen = null
 		}
 	}
 	SegmentedListItem(
-		onClick = { asking = true },
+		onClick = { scope.launch { picking = context.app.registry.profiles.first() } },
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		leadingContent = { Icon(Icons.Filled.Backup, null) },
 		supportingContent = { Text(stringResource(R.string.backup_save_hint)) },
 	) { Text(stringResource(R.string.backup_save), style = MaterialTheme.typography.titleMedium) }
+	picking?.let { profiles ->
+		ProfilePickSheet(
+			profiles = profiles,
+			onDismiss = { picking = null },
+			onNext = { ids -> picking = null; chosen = ids; asking = true },
+		)
+	}
 	if (asking) {
 		PasswordDialog(
 			title = stringResource(R.string.backup_save),
@@ -146,7 +196,7 @@ private fun SaveRow(index: Int, count: Int) {
 				password = value
 				picker.launch("openhealth-${LocalDate.now()}${BackupManager.EXTENSION}")
 			},
-			onDismiss = { asking = false },
+			onDismiss = { asking = false; chosen = null },
 		)
 	}
 	message?.let { (title, text) -> MessageDialog(title, text) { message = null } }

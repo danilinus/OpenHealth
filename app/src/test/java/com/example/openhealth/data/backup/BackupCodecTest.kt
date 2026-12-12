@@ -52,4 +52,16 @@ class BackupCodecTest {
 		val newer = BackupCodec.encode(file.copy(version = BackupFile.VERSION + 1), null)
 		assertFailsWith<BackupException> { BackupCodec.decode(newer, null) }
 	}
+
+	@Test
+	fun partialSelectionKeepsOnlyCheckedProfiles() {
+		val all = listOf("p1", "p2", "p3").map { BackupProfile(it, "[test] $it", "UNSPECIFIED", emptyList()) }
+		assertEquals(all, backupSelection(all, null) { it.id })
+		val part = backupSelection(all, setOf("p3", "p1", "gone")) { it.id }
+		assertEquals(listOf("p1", "p3"), part.map { it.id })
+		assertTrue(backupSelection(all, emptySet()) { it.id }.isEmpty())
+		// Копия из части профилей читается так же, как полная
+		val partial = BackupFile(createdAt = 1L, profiles = part)
+		assertEquals(partial, BackupCodec.decode(BackupCodec.encode(partial, "пароль"), "пароль"))
+	}
 }
