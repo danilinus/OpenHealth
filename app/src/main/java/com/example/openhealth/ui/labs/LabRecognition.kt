@@ -190,7 +190,7 @@ internal fun RecognitionForm(
 		}
 		FormSection(pluralStringResource(R.plurals.lab_recognize_found, report.values.size, report.values.size)) {
 			rows.forEachIndexed { i, v ->
-				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present, onEdit = { editing = i }) { checked[i] = it }
+				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present, catalog, onEdit = { editing = i }) { checked[i] = it }
 			}
 		}
 	}
@@ -233,8 +233,21 @@ private fun RecognizedValue.edited(v: LabValue, catalog: ReferenceCatalog?) = co
 )
 
 @Composable
-private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Boolean, onEdit: () -> Unit, onChange: (Boolean) -> Unit) {
+private fun RecognizedRow(
+	value: RecognizedValue,
+	checked: Boolean,
+	exists: Boolean,
+	catalog: ReferenceCatalog?,
+	onEdit: () -> Unit,
+	onChange: (Boolean) -> Unit,
+) {
 	val colors = MaterialTheme.colorScheme
+	val language = stringResource(R.string.catalog_language)
+	// Не нашлось в справочнике — самый близкий вариант, чтобы было видно, что выбрать в правке
+	val maybe = remember(value, catalog) {
+		if (value.catalogCode != null || catalog == null) null
+		else com.example.openhealth.domain.LabNameMatch.suggest(value.name, value.unit, value.specimen, catalog, language, limit = 1).firstOrNull()?.name(language)
+	}
 	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
 		Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 			Checkbox(checked = checked, onCheckedChange = onChange)
@@ -264,10 +277,21 @@ private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Bool
 				}
 				// Исходная строка бланка: по ней видно, правильно ли разобрано
 				Text(value.source, style = MaterialTheme.typography.labelSmall, color = colors.outline, maxLines = 2)
+				// Значение «< 0.6» — обычное дело, не ошибка: спокойная подпись
+				if (value.approximate) {
+					Text(
+						stringResource(R.string.lab_recognize_bound, resultText(value.value, value.comparator, value.text, value.unit)),
+						style = MaterialTheme.typography.labelMedium,
+						color = colors.onSurfaceVariant,
+					)
+				}
 				val notes = listOfNotNull(
 					stringResource(R.string.lab_recognize_exists).takeIf { exists },
-					stringResource(R.string.lab_recognize_not_in_catalog).takeIf { value.catalogCode == null },
-					stringResource(R.string.lab_recognize_bound).takeIf { value.approximate },
+					when {
+						value.catalogCode != null -> null
+						maybe != null -> stringResource(R.string.lab_recognize_maybe, maybe)
+						else -> stringResource(R.string.lab_recognize_not_in_catalog)
+					},
 				)
 				if (notes.isNotEmpty()) {
 					Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.tertiary)

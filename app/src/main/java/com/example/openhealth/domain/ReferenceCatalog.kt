@@ -56,6 +56,16 @@ data class ReferenceCatalog(
 	/** Параметр по точному названию или сокращению на любом языке (без учёта регистра, пробелов и «ё»). */
 	fun find(name: String): CatalogLab? = byTerm[normalize(name)]
 
+	/**
+	 * Варианты одного показателя: параметры, чьё название или сокращение — [name] или начинается с «[name],» / «[name] (»:
+	 * «Лимфоциты» → «Лимфоциты, %» и «Лимфоциты, абс.».
+	 */
+	fun variants(name: String): List<CatalogLab> {
+		val n = normalize(name)
+		if (n.isEmpty()) return emptyList()
+		return searchTerms.filter { (_, terms) -> terms.any { it == n || it.startsWith("$n,") || it.startsWith("$n (") } }.map { it.first }
+	}
+
 	fun lab(code: String): CatalogLab? = labs.firstOrNull { it.code == code }
 
 	/** Название региона на языке [language]. */
@@ -95,7 +105,8 @@ data class ReferenceCatalog(
 					space = true
 					continue
 				}
-				if (space) out.append(' ')
+				// «NEUT %» и «NEUT%», «LYM #» и «LYM#» — одно и то же
+				if (space && c != '%' && c != '#') out.append(' ')
 				space = false
 				val lower = c.lowercaseChar()
 				out.append(if (lower == 'ё') 'е' else lower)

@@ -361,6 +361,14 @@ internal fun ValueEditSheet(
 	val catalogLab = remember(name, catalog) { catalog?.find(name) }
 	val reference = remember(name, references, catalog) { CatalogRules.findLab(references, name, catalog) }
 	val lab = catalogLab ?: reference?.code?.let { catalog?.lab(it) }
+	// Название не нашлось в справочнике (например, распознанное с бланка) — близкие варианты, которые алгоритм не решился
+	// выбрать сам
+	val specimen = remember(initial) { com.example.openhealth.domain.LabSpecimen.of(initial?.specimen) }
+	val similar = remember(name, unit, catalog, lab) {
+		if (catalog == null || lab != null || name.isBlank()) emptyList()
+		else com.example.openhealth.domain.LabNameMatch.suggest(name, unit, specimen, catalog, language)
+			.map { ParamSuggestion(it.name(language), "", it, CatalogRules.findLab(references, it.name(language), catalog), null) }
+	}
 
 	// Знак можно и вписать: «<0,5» из буфера обмена, «0,03/+-» и «10 ±» — сомнительный результат
 	val typedSign = Regex("^\\s*(<=|>=|[<>≤≥±])").find(value)
@@ -488,6 +496,23 @@ internal fun ValueEditSheet(
 				) {
 					Column(Modifier.animateContentSize(Motion.spatial()).padding(vertical = 4.dp)) {
 						shown.forEach { s -> key(s.name) { SuggestionRow(s, catalog, language) { pick(s) } } }
+					}
+				}
+			}
+			if (picked && similar.isNotEmpty()) {
+				Text(
+					stringResource(R.string.labs_value_similar),
+					style = MaterialTheme.typography.labelLarge,
+					color = MaterialTheme.colorScheme.primary,
+					modifier = Modifier.padding(top = 12.dp, start = 4.dp),
+				)
+				Surface(
+					shape = MaterialTheme.shapes.large,
+					color = MaterialTheme.colorScheme.surfaceContainerHigh,
+					modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+				) {
+					Column(Modifier.padding(vertical = 4.dp)) {
+						similar.forEach { s -> key(s.name) { SuggestionRow(s, catalog, language) { pick(s) } } }
 					}
 				}
 			}

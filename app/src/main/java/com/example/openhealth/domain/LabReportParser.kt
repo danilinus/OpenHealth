@@ -124,7 +124,8 @@ object LabReportParser {
 		val unit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit)
 		// Раздел «физико-химические свойства» мочи — тест-полоска: у эритроцитов и лейкоцитов там свои параметры и нормы
 		val strip = specimen == LabSpecimen.URINE && URINE_STRIP.containsMatchIn(row.section) && !URINE_SEDIMENT.containsMatchIn(row.section)
-		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit) }
+		val isText = VALUE_CELL.matchEntire(result) == null
+		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit, isText) }
 		val shownName = lab?.name("ru") ?: withSpecimen(name, specimen)
 		val reference = row.reference.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(unitSplit?.groupValues?.get(2)) }
 		val range = LabReferenceText.choose(reference, patient)
@@ -332,16 +333,16 @@ object LabReportParser {
 	 * материала: сначала ищется «Эритроциты (моча)», и «Эритроциты» крови ему не подходят. Единица [unit] бланка, которая
 	 * не переводится в единицу справочника, — другой параметр: «Лимфоциты (LYMPH)» в ×10⁹/л — не «Лимфоциты, %».
 	 */
-	private fun findInCatalog(name: String, catalog: ReferenceCatalog, specimen: LabSpecimen = LabSpecimen.UNKNOWN, unit: String = ""): CatalogLab? {
+	private fun findInCatalog(
+		name: String,
+		catalog: ReferenceCatalog,
+		specimen: LabSpecimen = LabSpecimen.UNKNOWN,
+		unit: String = "",
+		text: Boolean = false,
+	): CatalogLab? {
 		val other = specimen != LabSpecimen.UNKNOWN && !specimen.isBlood
 		val names = if (other) listOf(withSpecimen(name, specimen), name).distinct() else listOf(name)
-		for (candidate in names) {
-			val lab = findByName(candidate, catalog) ?: continue
-			if (LabUnits.find(unit) != null && LabUnits.find(lab.unit) != null && !LabUnits.convertible(unit, lab.unit, lab)) continue
-			if (other && lab.specimen != specimen) continue
-			return lab
-		}
-		return null
+		return LabNameMatch.pick(names, catalog, specimen, unit, text)
 	}
 
 	private val URINE_STRIP = Regex("(?iu)физико|химическ|тест-?полоск|полоск|dipstick")
@@ -352,16 +353,6 @@ object LabReportParser {
 		val bare = name.replace(Regex("\\(.*?\\)"), " ").trim().replace(Regex("\\s+"), " ")
 		return listOf(name, bare, withSpecimen(bare, LabSpecimen.URINE)).distinct()
 			.firstNotNullOfOrNull { catalog.find("$it (тест-полоска)") }
-	}
-
-	private fun findByName(name: String, catalog: ReferenceCatalog): CatalogLab? {
-		catalog.find(name)?.let { return it }
-		val bare = name.replace(Regex("\\(.*?\\)|\\[.*?]"), " ").trim().replace(Regex("\\s+"), " ")
-		if (bare.isNotEmpty()) catalog.find(bare)?.let { return it }
-		Regex("\\((.*?)\\)").findAll(name).forEach { m -> catalog.find(m.groupValues[1])?.let { return it } }
-		val head = name.split('(', ',').first().trim()
-		if (head.isNotEmpty() && head != name) catalog.find(head)?.let { return it }
-		return null
 	}
 
 	/** Дата взятия биоматериала (или регистрации заказа); дату рождения и прочие даты не берёт. */
