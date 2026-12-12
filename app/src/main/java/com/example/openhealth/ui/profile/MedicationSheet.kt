@@ -62,7 +62,7 @@ import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.isOptionalAmount
 import com.example.openhealth.ui.common.parseAmount
 import com.example.openhealth.ui.common.rememberDirty
-import com.example.openhealth.ui.common.removeImage
+import com.example.openhealth.ui.common.releaseImage
 import com.example.openhealth.ui.common.storeImage
 import java.time.LocalDate
 import java.util.UUID
@@ -89,7 +89,13 @@ internal fun defaultUnit(form: MedicationForm): DoseUnit = when (form) {
  * Для нового препарата есть «Сохранить и назначить приём» — сразу открывается график ([onSave] получает флаг).
  */
 @Composable
-fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medication, Boolean) -> Unit) {
+fun MedicationSheet(
+	existing: Medication?,
+	onDismiss: () -> Unit,
+	onSave: (Medication, Boolean) -> Unit,
+	/** Картинки других препаратов и наборов анализов: их файлы не удаляются, когда препарат от них отказывается. */
+	usedElsewhere: Collection<String> = emptyList(),
+) {
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
@@ -121,7 +127,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 				val old = imagePath
 				imagePath = storeImage(context, "medications", id, uri)
 				// прежний файл удаляем, только если это не сохранённая картинка препарата: её удалит сохранение
-				if (old != existing?.imagePath) removeImage(old)
+				if (old != existing?.imagePath) releaseImage(old, usedElsewhere)
 			}
 		}
 	}
@@ -157,7 +163,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 			attempted = true
 			return
 		}
-		if (existing?.imagePath != null && existing.imagePath != imagePath) scope.launch { removeImage(existing.imagePath) }
+		if (existing?.imagePath != null && existing.imagePath != imagePath) scope.launch { releaseImage(existing.imagePath, usedElsewhere) }
 		onSave(build(), withSchedule)
 	}
 
@@ -165,7 +171,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 		title = stringResource(if (existing == null) R.string.medication_new else R.string.medication_edit),
 		onDismiss = {
 			// несохранённая новая картинка не нужна
-			if (imagePath != existing?.imagePath) scope.launch { removeImage(imagePath) }
+			if (imagePath != existing?.imagePath) scope.launch { releaseImage(imagePath, usedElsewhere) }
 			onDismiss()
 		},
 		onSave = { save(withSchedule = false) },
@@ -185,7 +191,7 @@ fun MedicationSheet(existing: Medication?, onDismiss: () -> Unit, onSave: (Medic
 						onClick = {
 							val old = imagePath
 							imagePath = null
-							if (old != existing?.imagePath) scope.launch { removeImage(old) }
+							if (old != existing?.imagePath) scope.launch { releaseImage(old, usedElsewhere) }
 						},
 						modifier = Modifier.align(Alignment.TopEnd),
 					)

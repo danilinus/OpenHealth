@@ -77,7 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import com.example.openhealth.ui.common.CornerTrash
 import com.example.openhealth.ui.common.ImageChoiceDialog
-import com.example.openhealth.ui.common.removeImage
+import com.example.openhealth.ui.common.releaseImage
 import com.example.openhealth.ui.common.storeImage
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -90,7 +90,10 @@ import java.util.UUID
 @Composable
 internal fun PanelEditSheet(
 	initial: LabPanel?,
-	/** Файлы картинок, уже добавленных в профиль (препараты и другие наборы): их можно взять для этого набора. */
+	/**
+	 * Картинки других препаратов и наборов профиля: их можно взять для этого набора (тот же файл, без копии), и их файлы
+	 * не удаляются, когда набор от них отказывается.
+	 */
 	existingImages: List<String>,
 	onDismiss: () -> Unit,
 	onSave: (LabPanel) -> Unit,
@@ -104,7 +107,7 @@ internal fun PanelEditSheet(
 	fun replaceImage(newPath: String) {
 		val old = imagePath
 		imagePath = newPath
-		if (old != initial?.imagePath) scope.launch { removeImage(old) }
+		if (old != initial?.imagePath) scope.launch { releaseImage(old, existingImages) }
 	}
 	val gallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
 		if (uri != null) scope.launch { replaceImage(storeImage(context, "labs", id, uri)) }
@@ -117,12 +120,12 @@ internal fun PanelEditSheet(
 		title = stringResource(if (initial == null) R.string.labs_panel_new else R.string.labs_panel_edit),
 		onDismiss = {
 			// несохранённая новая картинка не нужна
-			if (imagePath != initial?.imagePath) scope.launch { removeImage(imagePath) }
+			if (imagePath != initial?.imagePath) scope.launch { releaseImage(imagePath, existingImages) }
 			onDismiss()
 		},
 		onSave = {
 			val now = System.currentTimeMillis()
-			if (initial?.imagePath != null && initial.imagePath != imagePath) scope.launch { removeImage(initial.imagePath) }
+			if (initial?.imagePath != null && initial.imagePath != imagePath) scope.launch { releaseImage(initial.imagePath, existingImages) }
 			onSave(
 				LabPanel(
 					id = id,
@@ -152,7 +155,7 @@ internal fun PanelEditSheet(
 						onClick = {
 							val old = imagePath
 							imagePath = null
-							if (old != initial?.imagePath) scope.launch { removeImage(old) }
+							if (old != initial?.imagePath) scope.launch { releaseImage(old, existingImages) }
 						},
 						modifier = Modifier.align(Alignment.TopEnd),
 					)
@@ -200,10 +203,10 @@ internal fun PanelEditSheet(
 		ImageChoiceDialog(
 			existing = existingImages.filter { it != imagePath },
 			onGallery = { choosingImage = false; gallery.launch("image/*") },
-			// Берётся копия: у каждого набора свой файл, удаление картинки в одном месте не ломает другое
+			// Тот же файл, без копии: одна картинка во всех местах, где её выбрали
 			onPick = { path ->
 				choosingImage = false
-				scope.launch { replaceImage(storeImage(context, "labs", id, android.net.Uri.fromFile(java.io.File(path)))) }
+				replaceImage(path)
 			},
 			onDismiss = { choosingImage = false },
 		)

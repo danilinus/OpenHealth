@@ -36,6 +36,14 @@ suspend fun storeImage(context: Context, folder: String, id: String, uri: Uri): 
 	target.absolutePath
 }
 
+/**
+ * Отпускает картинку: файл удаляется, только если его не использует никто другой ([usedElsewhere] — пути картинок
+ * других препаратов и наборов). Одна картинка может стоять у нескольких: при выборе из уже добавленных файл не копируется.
+ */
+suspend fun releaseImage(path: String?, usedElsewhere: Collection<String>) {
+	if (path != null && path !in usedElsewhere) removeImage(path)
+}
+
 /** Удаляет ранее сохранённую картинку. */
 suspend fun removeImage(path: String?) = withContext(Dispatchers.IO) {
 	path?.let { File(it).delete() }

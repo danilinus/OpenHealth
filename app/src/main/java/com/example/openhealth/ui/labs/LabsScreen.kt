@@ -130,11 +130,13 @@ fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com
 	val medicationsFlow = remember(repository) { repository.observeMedications() }
 	val panelList by panelsFlow.collectAsState(initial = emptyList())
 	val medicationList by medicationsFlow.collectAsState(initial = emptyList())
-	val existingImages = remember(panelList, medicationList) {
-		(panelList.mapNotNull { it.imagePath } + medicationList.mapNotNull { it.imagePath }).distinct().filter { java.io.File(it).isFile }
-	}
 	forms.panel?.let { edit ->
 		key(edit) {
+			// Картинки других наборов и препаратов (у самого набора — своя, её среди них нет, если она не общая)
+			val existingImages = remember(panelList, medicationList) {
+				(panelList.filter { it.id != edit.panel?.id }.mapNotNull { it.imagePath } + medicationList.mapNotNull { it.imagePath })
+					.distinct().filter { java.io.File(it).isFile }
+			}
 			PanelEditSheet(
 				initial = edit.panel,
 				existingImages = existingImages,

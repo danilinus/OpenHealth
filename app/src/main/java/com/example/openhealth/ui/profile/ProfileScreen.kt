@@ -251,6 +251,8 @@ private fun ProfileScreenContent(
 	val visible = (ownTabs ?: appSettings.visibleTabs).map { it.toSection() }.distinct()
 
 	val medications = medicationsOrNull.orEmpty()
+	// Картинки наборов анализов: препарат может делить с ними файл, такой файл не удаляется
+	val labPanels by remember(repository) { repository.observeLabPanels() }.collectAsState(initial = emptyList())
 	val sex = profile?.sex ?: Sex.UNSPECIFIED
 	val symptomUsage = remember(symptomHistory) { symptomHistory.groupingBy { it.key }.eachCount() }
 	val favoriteKeys by vm.favoriteSymptoms.collectAsState()
@@ -652,6 +654,9 @@ private fun ProfileScreenContent(
 		null -> Unit
 		is Sheet.MedicationEdit -> MedicationSheet(
 			existing = open.medication,
+			usedElsewhere = remember(medications, labPanels, open) {
+				medications.filter { it.id != open.medication?.id }.mapNotNull { it.imagePath } + labPanels.mapNotNull { it.imagePath }
+			},
 			onDismiss = { sheet = null },
 			onSave = { medication, withSchedule ->
 				vm.saveMedication(medication)
