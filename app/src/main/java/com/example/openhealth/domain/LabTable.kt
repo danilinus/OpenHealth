@@ -186,12 +186,14 @@ object LabTableReader {
 
 	/**
 	 * Кусок [f] — продолжение ячейки [cell] строки [draft]: первая строка ячейки — на высоте результата, следующие —
-	 * не дальше полутора-двух строк от предыдущей. Жирный текст под обычным названием — заголовок, а не продолжение.
+	 * не дальше полутора-двух строк от предыдущей и тем же кеглем (подвал «Стр. 1 из 1» сразу под таблицей набран мельче
+	 * и к названию последней строки не приклеивается). Жирный текст под обычным названием — заголовок, а не продолжение.
 	 */
 	private fun belongs(f: PdfFragment, draft: Draft, cell: Cell): Boolean {
 		val last = cell.lines.lastOrNull()
 		if (last == null) return f.y - draft.anchor.y <= f.size * 1.2f
 		if (f.y - last.y > maxOf(f.size, last.size) * 2.0f) return false
+		if (kotlin.math.abs(f.size - last.size) > last.size * 0.1f) return false
 		return !(f.bold && !last.bold)
 	}
 

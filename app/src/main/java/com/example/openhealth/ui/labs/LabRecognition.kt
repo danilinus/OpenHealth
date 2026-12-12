@@ -261,18 +261,24 @@ private fun RecognizedRow(
 			Checkbox(checked = checked, onCheckedChange = onChange)
 			Spacer(Modifier.width(4.dp))
 			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				Row(verticalAlignment = Alignment.CenterVertically) {
-					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-					Text(
-						resultText(value.value, value.comparator, value.text, value.unit),
-						style = MaterialTheme.typography.titleMediumEmphasized,
-						color = zoneColor(verdict.zone),
-						modifier = Modifier.padding(start = 8.dp),
-					)
+				// Короткое значение — справа от названия; длинное («соломенно-жёлтая») — строкой ниже, чтобы ни название, ни
+				// значение не рвались посреди слова
+				val result = resultText(value.value, value.comparator, value.text, value.unit)
+				val resultView: @Composable () -> Unit = {
+					Text(result, style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(verdict.zone))
 					Spacer(Modifier.width(8.dp))
 					Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
 						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
 					}
+				}
+				if (result.length <= 12) {
+					Row(verticalAlignment = Alignment.CenterVertically) {
+						Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+						resultView()
+					}
+				} else {
+					Text(value.name, style = MaterialTheme.typography.bodyLarge)
+					Row(verticalAlignment = Alignment.CenterVertically) { resultView() }
 				}
 				// Под названием — коротко, каждое сведение своей строкой: выбранная норма и материал; варианты нормы из
 				// бланка (по возрасту, полу) — по строке, не больше трёх; исходная строка бланка — одной строкой для сверки
