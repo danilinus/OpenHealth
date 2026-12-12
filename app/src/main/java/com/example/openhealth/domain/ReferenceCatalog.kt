@@ -2,25 +2,17 @@ package com.example.openhealth.domain
 
 import java.math.BigDecimal
 
-/**
- * Нормы, заданные по полу: [any] — для всех, [female]/[male] — свои (главнее [any]). Любая может отсутствовать.
- */
-data class SexZones(val any: ReferenceZones? = null, val female: ReferenceZones? = null, val male: ReferenceZones? = null) {
-	/** Зоны для пола [sex]; без указанного пола справочник не применяется — `null`. */
-	fun forSex(sex: Sex): ReferenceZones? = when (sex) {
-		Sex.FEMALE -> female ?: any
-		Sex.MALE -> male ?: any
-		Sex.UNSPECIFIED -> null
-	}
+/** Норма поля измерения в справочнике: ключ — как в [ReferenceKeys.builtin]; [norms] — правила с условиями. */
+data class CatalogMeasurement(val key: String, val norms: List<NormRule>) {
+	fun zonesFor(context: NormContext): ReferenceZones? = Norms.pick(norms, context)?.zones
 }
-
-/** Норма поля измерения в справочнике: ключ — как в [ReferenceKeys.builtin]. */
-data class CatalogMeasurement(val key: String, val zones: SexZones)
 
 /**
  * Параметр анализа в справочнике. [code] — постоянный id; [names] — название по языкам (`ru`, `en`…); [aliases] — сокращения
- * и другие написания (HGB, Hb). [unit] — основная единица, в ней заданы [zones]. [molarMass] (г/моль) позволяет переводить
+ * и другие написания (HGB, Hb). [unit] — основная единица, в ней заданы [norms]. [molarMass] (г/моль) позволяет переводить
  * массовые единицы в молярные и обратно; [units] — особые единицы параметра: сколько основных единиц в одной такой.
+ * [specimen] — материал (кровь, моча); у одного показателя в разных материалах — разные параметры справочника.
+ * [norms] — нормы с условиями (пол, возраст, беременность, регион), выбирается самая точная подходящая.
  */
 data class CatalogLab(
 	val code: String,
@@ -30,8 +22,14 @@ data class CatalogLab(
 	val unit: String = "",
 	val molarMass: BigDecimal? = null,
 	val units: Map<String, BigDecimal> = emptyMap(),
-	val zones: SexZones = SexZones(),
+	val norms: List<NormRule> = emptyList(),
+	val specimen: LabSpecimen = LabSpecimen.UNKNOWN,
+	/** Пояснение к параметру: что показывает, особенности сдачи. */
+	val description: Map<String, String> = emptyMap(),
 ) {
+	/** Зоны для человека [context]; `null` — подходящей нормы в справочнике нет. */
+	fun zonesFor(context: NormContext): ReferenceZones? = Norms.pick(norms, context)?.zones
+
 	/** Название на языке [language]; если перевода нет — русское, английское или первое. */
 	fun name(language: String): String = names[language] ?: names["ru"] ?: names["en"] ?: names.values.firstOrNull() ?: code
 
@@ -41,11 +39,13 @@ data class CatalogLab(
 
 /**
  * Справочник референсов: нормы измерений и параметры анализов с названиями, сокращениями, переводами и единицами.
- * Встроен в приложение, обновления приходят с сервера ([version] растёт). Нормы — общие ориентиры для взрослых.
+ * Встроен в приложение, обновления приходят с сервера ([version] растёт). Нормы — общие ориентиры; [regions] —
+ * регионы со своими нормами (выбирается в настройках сервера), правила без региона действуют везде.
  */
 data class ReferenceCatalog(
 	val version: Int = 0,
 	val groups: Map<String, Map<String, String>> = emptyMap(),
+	val regions: Map<String, Map<String, String>> = emptyMap(),
 	val measurements: List<CatalogMeasurement> = emptyList(),
 	val labs: List<CatalogLab> = emptyList(),
 ) {
@@ -57,6 +57,10 @@ data class ReferenceCatalog(
 	fun find(name: String): CatalogLab? = byTerm[normalize(name)]
 
 	fun lab(code: String): CatalogLab? = labs.firstOrNull { it.code == code }
+
+	/** Название региона на языке [language]. */
+	fun regionName(region: String?, language: String): String? =
+		regions[region]?.let { it[language] ?: it["ru"] ?: it.values.firstOrNull() }
 
 	/** Название группы на языке [language]. */
 	fun groupName(group: String?, language: String): String? =
@@ -105,20 +109,20 @@ data class ReferenceCatalog(
 
 object CatalogRules {
 	/**
-	 * Нормы справочника [catalog] для пола [sex] в референсы профиля [book]. Правки пользователя (`custom`) не трогаются;
+	 * Нормы справочника [catalog] для человека [context] в нормы профиля [book]. Правки пользователя (`custom`) не трогаются;
 	 * значения, пришедшие из справочника раньше, обновляются; недостающие добавляются. Название справочных — на языке
 	 * [language] (языке интерфейса).
 	 * Параметр профиля совпадает со справочным по коду, названию или сокращению.
 	 */
-	fun apply(book: ReferenceBook, catalog: ReferenceCatalog, sex: Sex, language: String): ReferenceBook {
+	fun apply(book: ReferenceBook, catalog: ReferenceCatalog, context: NormContext, language: String): ReferenceBook {
 		val measurements = book.measurements.toMutableMap()
 		catalog.measurements.forEach { item ->
-			val zones = item.zones.forSex(sex) ?: return@forEach
+			val zones = item.zonesFor(context) ?: return@forEach
 			if (measurements[item.key]?.custom != true) measurements[item.key] = MeasurementReference(zones, custom = false)
 		}
 		val labs = book.labs.toMutableList()
 		catalog.labs.forEach { lab ->
-			val zones = lab.zones.forSex(sex) ?: return@forEach
+			val zones = lab.zonesFor(context) ?: return@forEach
 			val index = labs.indexOfFirst { it.code == lab.code || catalog.find(it.name)?.code == lab.code }
 			when {
 				index < 0 -> labs += LabReference(lab.name(language), lab.unit, zones, lab.code, custom = false)

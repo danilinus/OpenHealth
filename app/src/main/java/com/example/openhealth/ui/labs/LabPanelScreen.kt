@@ -361,7 +361,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 	LabForms(
 		forms,
 		repository,
-		catalogSex = profile?.takeIf { it.kind == ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
+		catalogNorms = rememberNormContext(profile),
 	)
 	val found = recognition
 	if (found != null && panel != null) {

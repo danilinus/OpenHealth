@@ -936,7 +936,7 @@
 	<string name="intake_with_count">%1$s (%2$d)</string>
 	<string name="measurement_at_time">Время измерения: %1$s</string>
 	<string name="measurement_already_recorded">Измерение уже внесено</string>
-	<string name="references_title">Референсные значения</string>
+	<string name="references_title">Нормы</string>
 	<string name="references_row_hint">Нормы и цели измерений и анализов: зоны на графиках и цвет значений</string>
 	<string name="references_hint">Нормы и цели этого профиля. По ним окрашиваются значения и рисуются зоны на графиках; вне зелёной, жёлтой и оранжевой зон — красная.</string>
 	<string name="references_tab_measurements">Измерения</string>
@@ -951,7 +951,7 @@
 	<!-- Язык названий из справочника референсов: совпадает с языком интерфейса -->
 	<string name="catalog_language">ru</string>
 	<string name="references_sync">Нормы из справочника</string>
-	<string name="references_sync_hint">Общие нормы для взрослых по полу профиля</string>
+	<string name="references_sync_hint">По полу, возрасту и беременности из настроек профиля</string>
 	<string name="references_sync_need_sex">Чтобы загрузить нормы, выберите пол в настройках профиля</string>
 	<string name="references_sync_animal">Для животных нормы из справочника не загружаются — задайте свои</string>
 	<string name="references_sync_done">Нормы загружены (справочник, версия %1$d)</string>
@@ -993,4 +993,42 @@
 	<string name="profile_colors_app">Как в приложении</string>
 	<string name="reminders_profile_color">Цвет профиля в уведомлениях</string>
 	<string name="reminders_profile_color_hint">Окрашивает название приложения и значок в шапке уведомления</string>
+	<string name="date_clear">Очистить</string>
+	<string name="profile_birth_date">Дата рождения</string>
+	<string name="profile_pregnancy_due">Беременность: предполагаемая дата родов</string>
+	<string name="profile_not_set">Не указана</string>
+	<string name="profile_not_pregnant">Нет</string>
+	<string name="profile_norms_hint">По возрасту и беременности выбираются нормы анализов из справочника. Без даты рождения — нормы для взрослых.</string>
+	<string name="profile_norms_hint_trimester">Нормы анализов — для %1$d-го триместра. Через две недели после даты родов беременность перестаёт учитываться.</string>
+	<string name="catalog_region">Нормы справочника: регион</string>
+	<string name="catalog_region_hint">У лабораторий разных стран нормы отличаются. Настройка общая для всех профилей; справочник обновляется с сервера.</string>
+	<string name="catalog_region_common">Общие нормы</string>
+	<!-- Справочник анализов: просмотр всей базы -->
+	<string name="catalog_title">Справочник анализов</string>
+	<string name="catalog_row_hint">Все параметры, сокращения, единицы и нормы по полу, возрасту и беременности</string>
+	<string name="catalog_count">Параметров: %1$d</string>
+	<string name="catalog_search">Название или сокращение</string>
+	<string name="catalog_empty">Ничего не найдено</string>
+	<string name="catalog_other_group">Другое</string>
+	<string name="catalog_aliases">Другие названия</string>
+	<string name="catalog_specimen">Материал</string>
+	<string name="catalog_unit">Единица</string>
+	<string name="catalog_group">Группа</string>
+	<string name="catalog_units_other">Другие единицы</string>
+	<string name="catalog_molar">Пересчёт в молярные единицы</string>
+	<string name="catalog_molar_value">Молярная масса %1$s г/моль</string>
+	<string name="catalog_norms">Нормы</string>
+	<string name="catalog_no_norms">Нормы в справочнике нет: результат качественный или сильно зависит от метода — смотрите норму в бланке.</string>
+	<string name="catalog_no_norms_short">Нормы нет — по бланку</string>
+	<string name="catalog_norms_other">Норма для другого пола или возраста</string>
+	<string name="catalog_rule_all">Все</string>
+	<string name="catalog_rule_female">Женщины</string>
+	<string name="catalog_rule_male">Мужчины</string>
+	<string name="catalog_age_range">%1$s–%2$s лет</string>
+	<string name="catalog_age_from">от %1$s лет</string>
+	<string name="catalog_age_to">до %1$s лет</string>
+	<string name="catalog_pregnancy">Беременность</string>
+	<string name="catalog_trimester">%1$d-й триместр</string>
+	<string name="catalog_rule_current">Для профиля</string>
+	<string name="catalog_disclaimer">Нормы справочника — общие ориентиры. У лабораторий они отличаются: главная — норма в вашем бланке.</string>
 </resources>

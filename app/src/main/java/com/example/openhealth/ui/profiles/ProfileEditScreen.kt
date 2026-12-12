@@ -64,6 +64,9 @@ import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.CornerTrash
 import com.example.openhealth.ui.common.HealthConnectLogo
 import com.example.openhealth.ui.common.PickerRow
+import com.example.openhealth.ui.common.OptionalDateField
+import androidx.compose.material.icons.filled.Cake
+import androidx.compose.material.icons.filled.PregnantWoman
 import com.example.openhealth.ui.common.ProfileAvatar
 import com.example.openhealth.ui.common.SwitchLine
 import com.example.openhealth.ui.common.TimeDialog
@@ -102,6 +105,8 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 	var avatar by rememberSaveable(current?.id) { mutableStateOf(current?.avatarPath) }
 	var sex by rememberSaveable(current?.id) { mutableStateOf(current?.sex ?: Sex.UNSPECIFIED) }
 	var kind by rememberSaveable(current?.id) { mutableStateOf(current?.kind ?: ProfileKind.HUMAN) }
+	var birthDate by rememberSaveable(current?.id) { mutableStateOf(current?.birthDate) }
+	var pregnancyDue by rememberSaveable(current?.id) { mutableStateOf(current?.pregnancyDue) }
 	var colorMode by rememberSaveable(current?.id) { mutableStateOf(current?.colorMode ?: ProfileColorMode.APP) }
 	var colorSeed by rememberSaveable(current?.id) { mutableStateOf(current?.colorSeed) }
 	var thresholdDraft by rememberSaveable(current?.id) { mutableStateOf<LocalTime?>(null) }
@@ -110,6 +115,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirty = current != null && (
 		name.trim() != current.name || avatar != current.avatarPath || sex != current.sex || kind != current.kind ||
+			birthDate != current.birthDate || pregnancyDue != current.pregnancyDue ||
 			colorMode != current.colorMode || colorSeed != current.colorSeed || (thresholdDraft != null && thresholdDraft != nightThreshold)
 		)
 	/** Выход без сохранения: фото, выбранное в этой сессии и не назначенное профилю, больше не нужно. */
@@ -140,6 +146,9 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 								}
 								if (sex != saved.sex) registry.setSex(profileId, sex)
 								if (kind != saved.kind) registry.setKind(profileId, kind)
+								// Беременность — только у женского профиля
+								val due = pregnancyDue.takeIf { sex == Sex.FEMALE }
+								if (birthDate != saved.birthDate || due != saved.pregnancyDue) registry.setBody(profileId, birthDate, due)
 								if (colorMode != saved.colorMode || colorSeed != saved.colorSeed) registry.setColors(profileId, colorMode, colorSeed)
 								thresholdDraft?.takeIf { it != nightThreshold }?.let { repository.saveNightThreshold(it) }
 								onBack()
@@ -228,6 +237,37 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 					onSelect = { sex = it },
 					modifier = Modifier.fillMaxWidth(),
 				)
+
+				// Возраст и беременность — для норм анализов из справочника
+				if (kind == ProfileKind.HUMAN) {
+					val today = java.time.LocalDate.now()
+					OptionalDateField(
+						label = stringResource(R.string.profile_birth_date),
+						value = birthDate,
+						empty = stringResource(R.string.profile_not_set),
+						initial = today.minusYears(30),
+						onChange = { birthDate = it },
+						icon = Icons.Default.Cake,
+					)
+					if (sex == Sex.FEMALE) {
+						OptionalDateField(
+							label = stringResource(R.string.profile_pregnancy_due),
+							value = pregnancyDue,
+							empty = stringResource(R.string.profile_not_pregnant),
+							initial = today.plusMonths(6),
+							onChange = { pregnancyDue = it },
+							icon = Icons.Default.PregnantWoman,
+						)
+					}
+					Text(
+						com.example.openhealth.domain.NormContext.trimester(pregnancyDue.takeIf { sex == Sex.FEMALE }, today)
+							?.let { stringResource(R.string.profile_norms_hint_trimester, it) }
+							?: stringResource(R.string.profile_norms_hint),
+						style = MaterialTheme.typography.bodySmall,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+					)
+				}
 
 				// Цвета профиля: Monet (цвета системы) или схема Material 3 из выбранного цвета; применяются при сохранении
 				SectionHeader(stringResource(R.string.profile_colors))

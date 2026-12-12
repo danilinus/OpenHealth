@@ -10,6 +10,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,6 +91,31 @@ fun DateField(label: String, value: LocalDate, onChange: (LocalDate) -> Unit, mo
 	var open by remember { mutableStateOf(false) }
 	PickerRow(label, formatDate(value), onClick = { open = true }, modifier = modifier, icon = Icons.Rounded.Event)
 	if (open) DayDialog(value, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
+}
+
+/**
+ * Необязательная дата: «[empty]», пока не выбрана; крестик очищает. Диалог открывается на [initial], если даты нет.
+ */
+@Composable
+fun OptionalDateField(
+	label: String,
+	value: LocalDate?,
+	empty: String,
+	initial: LocalDate,
+	onChange: (LocalDate?) -> Unit,
+	modifier: Modifier = Modifier,
+	icon: ImageVector = Icons.Rounded.Event,
+) {
+	var open by remember { mutableStateOf(false) }
+	Box(modifier.fillMaxWidth()) {
+		PickerRow(label, value?.let(::formatDate) ?: empty, onClick = { open = true }, icon = icon)
+		if (value != null) {
+			androidx.compose.material3.IconButton(onClick = { onChange(null) }, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 4.dp)) {
+				Icon(Icons.Rounded.Close, contentDescription = stringResource(com.example.openhealth.R.string.date_clear))
+			}
+		}
+	}
+	if (open) DayDialog(value ?: initial, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
 }
 
 /** Выбор дня в диалоге с календарём. */

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Science
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -107,7 +108,7 @@ private sealed interface Editing {
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
+fun ReferencesScreen(profileId: String, onBack: () -> Unit, onCatalog: () -> Unit) {
 	val app = LocalContext.current.app
 	val scope = rememberCoroutineScope()
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -128,13 +129,15 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 	// Загрузка норм: сначала спросить сервер о новом справочнике (если профиль или другой профиль связан с сервером),
 	// затем разложить нормы по полу профиля. Без связи — из того справочника, что уже есть
 	val language = stringResource(R.string.catalog_language)
-	fun syncCatalog(sex: Sex) {
+	val normContext = com.example.openhealth.ui.labs.rememberNormContext(profile)
+	fun syncCatalog() {
+		val context = normContext ?: return
 		syncState = CatalogSync.Running
 		scope.launch {
 			val config = app.sync.configs.value.let { it[profileId] ?: it.values.firstOrNull() }
 			val online = config == null || runCatching { app.catalog.update(config.url, config.token) }.isSuccess
 			val current = app.catalog.load()
-			val next = CatalogRules.apply(book, current, sex, language)
+			val next = CatalogRules.apply(book, current, context, language)
 			repository.saveReferences(next)
 			syncState = CatalogSync.Done(current.version, online)
 		}
@@ -196,7 +199,18 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit) {
 							)
 						}
 						item(key = "sync") {
-							CatalogSyncRow(profile?.kind ?: ProfileKind.HUMAN, profile?.sex ?: Sex.UNSPECIFIED, syncState, catalog.version) { profile?.sex?.let(::syncCatalog) }
+							CatalogSyncRow(profile?.kind ?: ProfileKind.HUMAN, profile?.sex ?: Sex.UNSPECIFIED, syncState, catalog.version) { syncCatalog() }
+						}
+						item(key = "catalog") {
+							SegmentedListItem(
+								onClick = onCatalog,
+								modifier = Modifier.padding(bottom = 8.dp),
+								shapes = ListItemDefaults.segmentedShapes(0, 1),
+								colors = rowColors(),
+								leadingContent = { IconBadge(Icons.AutoMirrored.Filled.MenuBook) },
+								trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
+								supportingContent = { Text(stringResource(R.string.catalog_row_hint)) },
+							) { Text(stringResource(R.string.catalog_title), style = MaterialTheme.typography.titleMedium) }
 						}
 						if (page == 0) {
 							measurementItems(groups, book) { editing = Editing.Measure(it) }

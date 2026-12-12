@@ -11,6 +11,34 @@ class RegistryMigrationTest {
 	private val schemaName = "com.example.openhealth.data.registry.RegistryDatabase"
 
 	@Test
+	fun migrate5to6AddsBirthDateAndPregnancyAndKeepsProfiles() {
+		val conn = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(conn, schemaName, 5)
+			conn.execSQL("INSERT INTO profiles (id, name, storageMode, serverUrl, createdAt, updatedAt, deleted, avatarPath, lastOpenedAt, sex, colorMode, colorSeed, kind) VALUES ('p1', '[test] Мама', 'LOCAL', NULL, 10, 10, 0, NULL, NULL, 'FEMALE', 'APP', NULL, 'HUMAN')")
+
+			RegistryDatabase.MIGRATION_5_6.migrate(conn)
+
+			conn.prepare("SELECT name, sex, birthDate, pregnancyDue FROM profiles WHERE id = 'p1'").use { st ->
+				assertEquals(true, st.step())
+				assertEquals("[test] Мама", st.getText(0))
+				assertEquals("FEMALE", st.getText(1))
+				assertEquals(true, st.isNull(2))
+				assertEquals(true, st.isNull(3))
+			}
+			val expected = BundledSQLiteDriver().open(":memory:")
+			try {
+				SchemaTestUtil.createSchema(expected, schemaName, 6)
+				assertEquals(SchemaTestUtil.columns(expected, "profiles"), SchemaTestUtil.columns(conn, "profiles"))
+			} finally {
+				expected.close()
+			}
+		} finally {
+			conn.close()
+		}
+	}
+
+	@Test
 	fun migrate3to4AddsColorModeAndSeedAndKeepsProfiles() {
 		val conn = BundledSQLiteDriver().open(":memory:")
 		try {

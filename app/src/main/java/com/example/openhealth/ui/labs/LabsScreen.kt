@@ -115,13 +115,13 @@ fun rememberLabFormsState(): LabFormsState = remember { LabFormsState() }
 
 /**
  * Формы набора и значения поверх экрана профиля. После создания набора он раскрывается и сразу открывается ввод
- * первого значения. [catalogSex] — пол для норм справочника; `null` — не подставлять.
+ * первого значения. [catalogNorms] — для кого нормы справочника; `null` — не подставлять.
  */
 @Composable
 fun LabForms(
 	forms: LabFormsState,
 	repository: HealthRepository,
-	catalogSex: com.example.openhealth.domain.Sex?,
+	catalogNorms: com.example.openhealth.domain.NormContext?,
 	/** Открыть экран набора; `true` — сразу распознать его PDF (новый набор с бланком). */
 	onOpenPanel: ((String, Boolean) -> Unit)? = null,
 ) {
@@ -175,7 +175,7 @@ fun LabForms(
 				knownValues = values,
 				references = book,
 				catalog = catalog,
-				sex = catalogSex,
+				norms = catalogNorms,
 				onDismiss = { forms.value = null },
 				onSave = { value, more ->
 					scope.launch { repository.saveLabValue(value) }

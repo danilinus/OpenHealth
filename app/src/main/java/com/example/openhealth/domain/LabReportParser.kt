@@ -320,15 +320,20 @@ object LabReportParser {
 
 	/**
 	 * Параметр справочника по названию, по сокращению в скобках («Гемоглобин (HGB)»), по названию без скобок или до
-	 * запятой («СОЭ (метод …), венозная кровь»). Справочник пока о крови: значение из мочи или кала с ним не
-	 * связывается, если в названии параметра справочника нет того же материала. Единица [unit] бланка, которая не
-	 * переводится в единицу справочника, — другой параметр: «Лимфоциты (LYMPH)» в ×10⁹/л — не «Лимфоциты, %».
+	 * запятой («СОЭ (метод …), венозная кровь»). Значение из мочи (кала…) связывается только с параметром того же
+	 * материала: сначала ищется «Эритроциты (моча)», и «Эритроциты» крови ему не подходят. Единица [unit] бланка, которая
+	 * не переводится в единицу справочника, — другой параметр: «Лимфоциты (LYMPH)» в ×10⁹/л — не «Лимфоциты, %».
 	 */
 	private fun findInCatalog(name: String, catalog: ReferenceCatalog, specimen: LabSpecimen = LabSpecimen.UNKNOWN, unit: String = ""): CatalogLab? {
-		val lab = findByName(name, catalog) ?: return null
-		if (LabUnits.find(unit) != null && LabUnits.find(lab.unit) != null && !LabUnits.convertible(unit, lab.unit, lab)) return null
-		if (specimen == LabSpecimen.UNKNOWN || specimen.isBlood) return lab
-		return lab.takeIf { LabSpecimen.detect(it.name("ru")) == specimen }
+		val other = specimen != LabSpecimen.UNKNOWN && !specimen.isBlood
+		val names = if (other) listOf(withSpecimen(name, specimen), name).distinct() else listOf(name)
+		for (candidate in names) {
+			val lab = findByName(candidate, catalog) ?: continue
+			if (LabUnits.find(unit) != null && LabUnits.find(lab.unit) != null && !LabUnits.convertible(unit, lab.unit, lab)) continue
+			if (other && lab.specimen != specimen) continue
+			return lab
+		}
+		return null
 	}
 
 	private fun findByName(name: String, catalog: ReferenceCatalog): CatalogLab? {

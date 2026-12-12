@@ -28,6 +28,8 @@ data class AppSettings(
 	val profileColorInNotifications: Boolean = true,
 	/** Вкладки профиля по умолчанию: видимые и порядок. Профиль может переопределить их у себя. */
 	val visibleTabs: List<ProfileTab> = ProfileTabs.DEFAULT,
+	/** Регион справочника норм (код из справочника); `null` — общие нормы. */
+	val catalogRegion: String? = null,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -40,6 +42,7 @@ class SettingsRepository(private val context: Context) {
 	private val lastProfileKey = booleanPreferencesKey("open_last_profile")
 	private val tabsKey = stringPreferencesKey("visible_tabs")
 	private val notificationColorKey = booleanPreferencesKey("notification_profile_color")
+	private val regionKey = stringPreferencesKey("catalog_region")
 
 	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
 		AppSettings(
@@ -50,10 +53,13 @@ class SettingsRepository(private val context: Context) {
 			openLastProfile = p[lastProfileKey] ?: true,
 			profileColorInNotifications = p[notificationColorKey] ?: true,
 			visibleTabs = ProfileTabs.decode(p[tabsKey]),
+			catalogRegion = p[regionKey]?.takeIf { it.isNotBlank() },
 		)
 	}
 
 	suspend fun setProfileColorInNotifications(on: Boolean) = context.dataStore.edit { it[notificationColorKey] = on }.let { }
+
+	suspend fun setCatalogRegion(region: String?) = context.dataStore.edit { if (region.isNullOrBlank()) it.remove(regionKey) else it[regionKey] = region }.let { }
 
 	suspend fun setOpenLastProfile(on: Boolean) = context.dataStore.edit { it[lastProfileKey] = on }.let { }
 

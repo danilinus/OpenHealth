@@ -317,8 +317,8 @@ internal fun ValueEditSheet(
 	/** Референсы профиля: из них — единица и норма выбранного параметра. */
 	references: ReferenceBook = ReferenceBook(),
 	catalog: ReferenceCatalog? = null,
-	/** Пол для норм справочника; `null` — нормы справочника не подставляются (пол не указан или профиль животного). */
-	sex: Sex? = null,
+	/** Для кого нормы справочника; `null` — нормы справочника не подставляются (профиль животного). */
+	norms: com.example.openhealth.domain.NormContext? = null,
 	onDismiss: () -> Unit,
 	/** Сохранить значение; `more` — сразу открыть ввод следующего значения этого набора. */
 	onSave: (LabValue, more: Boolean) -> Unit,
@@ -400,7 +400,7 @@ internal fun ValueEditSheet(
 		if (unit.isBlank()) unit = last?.unit ?: s.reference?.unit?.takeIf { it.isNotBlank() } ?: s.lab?.unit.orEmpty()
 		val norm = s.reference?.zones?.takeUnless { it.isEmpty }?.let { LabUnits.convert(it, s.reference.unit, unit, s.lab) }?.green
 			?: last?.takeIf { it.refMin != null || it.refMax != null }?.let { ReferenceRange(it.refMin, it.refMax) }
-			?: s.lab?.let { l -> sex?.let { l.zones.forSex(it) }?.let { LabUnits.convert(it, l.unit, unit, l) } }?.green
+			?: s.lab?.let { l -> norms?.let { l.zonesFor(it) }?.let { LabUnits.convert(it, l.unit, unit, l) } }?.green
 		if (norm != null && refMin.isBlank() && refMax.isBlank()) {
 			refMin = formatAmount(norm.min)
 			refMax = formatAmount(norm.max)

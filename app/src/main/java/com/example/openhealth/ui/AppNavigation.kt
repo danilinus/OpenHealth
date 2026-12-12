@@ -42,6 +42,7 @@ private object Routes {
 	const val HEALTH_CONNECT = "healthconnect/{id}"
 	const val PROFILE_EDIT = "profileedit/{id}"
 	const val PROFILE_REFERENCES = "references/{id}"
+	const val PROFILE_CATALOG = "catalog/{id}"
 	const val LAB_PANEL = "labpanel/{id}/{panel}?recognize={recognize}"
 
 	/** Ключ в состоянии экрана профиля: показатель, который открыть на «Показателях» после возврата с экрана набора. */
@@ -51,6 +52,7 @@ private object Routes {
 	fun labPanel(id: String, panel: String, recognize: Boolean = false) = "labpanel/$id/$panel?recognize=$recognize"
 
 	fun profileReferences(id: String) = "references/$id"
+	fun profileCatalog(id: String) = "catalog/$id"
 
 	fun profile(id: String) = "profile/$id"
 
@@ -212,7 +214,19 @@ fun AppNavigation(
 			composable(Routes.PROFILE_REFERENCES, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
 				val id = entry.arguments?.getString("id").orEmpty()
 				NavScreen(motion) {
-					ProfileTheme(id) { com.example.openhealth.ui.references.ReferencesScreen(profileId = id, onBack = { nav.popFrom(entry) }) }
+					ProfileTheme(id) {
+						com.example.openhealth.ui.references.ReferencesScreen(
+							profileId = id,
+							onBack = { nav.popFrom(entry) },
+							onCatalog = { nav.navigateFrom(entry, Routes.profileCatalog(id)) },
+						)
+					}
+				}
+			}
+			composable(Routes.PROFILE_CATALOG, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+				val id = entry.arguments?.getString("id").orEmpty()
+				NavScreen(motion) {
+					ProfileTheme(id) { com.example.openhealth.ui.references.CatalogScreen(profileId = id, onBack = { nav.popFrom(entry) }) }
 				}
 			}
 		}

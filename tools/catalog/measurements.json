@@ -1,0 +1,98 @@
+[
+	{
+		"key": "BLOOD_PRESSURE/systolic",
+		"zones": {
+			"any": {
+				"green": "90..119",
+				"yellow": "..129",
+				"orange": "85..139"
+			}
+		}
+	},
+	{
+		"key": "BLOOD_PRESSURE/diastolic",
+		"zones": {
+			"any": {
+				"green": "60..79",
+				"yellow": "..84",
+				"orange": "55..89"
+			}
+		}
+	},
+	{
+		"key": "BLOOD_PRESSURE/pulse",
+		"zones": {
+			"any": {
+				"green": "60..100",
+				"orange": "50..110"
+			}
+		}
+	},
+	{
+		"key": "PULSE/pulse",
+		"zones": {
+			"any": {
+				"green": "60..100",
+				"orange": "50..110"
+			}
+		}
+	},
+	{
+		"key": "TEMPERATURE/temperature",
+		"zones": {
+			"any": {
+				"green": "36.0..37.0",
+				"yellow": "35.5..37.5",
+				"orange": "35.0..38.5"
+			}
+		}
+	},
+	{
+		"key": "GLUCOSE/glucose",
+		"zones": {
+			"any": {
+				"green": "3.9..5.5",
+				"yellow": "..6.9",
+				"orange": "3.0.."
+			}
+		}
+	},
+	{
+		"key": "SATURATION/saturation",
+		"zones": {
+			"any": {
+				"green": "95..100",
+				"yellow": "93..",
+				"orange": "90.."
+			}
+		}
+	},
+	{
+		"key": "RESPIRATORY_RATE/respiratoryRate",
+		"zones": {
+			"any": {
+				"green": "12..20",
+				"orange": "10..24"
+			}
+		}
+	},
+	{
+		"key": "SLEEP/sleepMin",
+		"zones": {
+			"any": {
+				"green": "420..540",
+				"yellow": "360..600"
+			}
+		}
+	},
+	{
+		"key": "STEPS/steps",
+		"zones": {
+			"any": {
+				"green": "8000..",
+				"yellow": "5000..",
+				"orange": "3000.."
+			}
+		}
+	}
+]

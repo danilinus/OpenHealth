@@ -644,11 +644,11 @@ private fun ProfileScreenContent(
 		)
 	}
 	// Формы «Анализов» — полноэкранные, поверх панелей профиля (как форма препарата).
-	// Нормы справочника — только человеку с указанным полом.
+	// Нормы справочника — только человеку: по полу, возрасту, беременности и региону.
 	com.example.openhealth.ui.labs.LabForms(
 		labForms,
 		repository,
-		catalogSex = profile?.takeIf { it.kind == com.example.openhealth.domain.ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
+		catalogNorms = com.example.openhealth.ui.labs.rememberNormContext(profile),
 		onOpenPanel = onOpenLabPanel,
 	)
 	when (val open = sheet) {

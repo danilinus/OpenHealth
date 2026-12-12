@@ -339,6 +339,10 @@ data class Profile(
 	val colorMode: ProfileColorMode = ProfileColorMode.APP,
 	/** Исходный цвет схемы (ARGB) для [ProfileColorMode.CUSTOM]. */
 	val colorSeed: Int? = null,
+	/** Дата рождения: по ней выбираются нормы анализов для возраста; `null` — не указана (взрослый). */
+	val birthDate: java.time.LocalDate? = null,
+	/** Предполагаемая дата родов: пока беременность идёт, нормы — для её триместра; `null` — не беременна. */
+	val pregnancyDue: java.time.LocalDate? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,

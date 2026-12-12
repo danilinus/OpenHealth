@@ -29,6 +29,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.RadioButton
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +123,34 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 					modifier = Modifier.fillMaxWidth(),
 				) { Text(stringResource(R.string.server_connect)) }
 			}
+			CatalogRegionChoice()
+		}
+	}
+}
+
+/**
+ * Регион справочника норм (общая настройка приложения): у лабораторий разных стран нормы и наборы анализов отличаются.
+ * Справочник обновляется с сервера, поэтому выбор — рядом с подключением; без регионов в справочнике не показывается.
+ */
+@Composable
+private fun CatalogRegionChoice() {
+	val app = LocalContext.current.app
+	val scope = rememberCoroutineScope()
+	val catalog by app.catalog.catalog.collectAsState()
+	LaunchedEffect(Unit) { app.catalog.load() }
+	val settings by app.settings.settings.collectAsState(initial = com.example.openhealth.data.AppSettings())
+	if (catalog.regions.isEmpty()) return
+	val language = stringResource(R.string.catalog_language)
+	Text(stringResource(R.string.catalog_region), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+	Text(stringResource(R.string.catalog_region_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	val options = listOf<String?>(null) + catalog.regions.keys
+	options.forEach { code ->
+		Row(
+			Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).clickable { scope.launch { app.settings.setCatalogRegion(code) } }.padding(vertical = 4.dp),
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			RadioButton(selected = settings.catalogRegion == code, onClick = { scope.launch { app.settings.setCatalogRegion(code) } })
+			Text(code?.let { catalog.regionName(it, language) } ?: stringResource(R.string.catalog_region_common), style = MaterialTheme.typography.bodyLarge)
 		}
 	}
 }

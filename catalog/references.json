@@ -1,135 +1,4733 @@
 {
-	"version": 1,
-	"note": "Общие ориентиры для взрослых. Норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана; ключи any / female / male.",
+	"version": 2,
+	"note": "Общие ориентиры; норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана. Правила norms: sex, age (годы, до — не включая), trimester (0 — любой срок), regions. Собирается tools/catalog/build_catalog.py.",
 	"groups": {
-		"cbc": { "ru": "Общий анализ крови", "en": "Complete blood count" },
-		"biochem": { "ru": "Биохимия", "en": "Biochemistry" },
-		"lipids": { "ru": "Липидный профиль", "en": "Lipid profile" },
-		"minerals": { "ru": "Электролиты и микроэлементы", "en": "Electrolytes and minerals" },
-		"hormones": { "ru": "Гормоны", "en": "Hormones" },
-		"vitamins": { "ru": "Витамины", "en": "Vitamins" },
-		"coag": { "ru": "Свёртываемость", "en": "Coagulation" },
-		"markers": { "ru": "Онкомаркеры", "en": "Tumor markers" }
+		"cbc": {
+			"ru": "Общий анализ крови",
+			"en": "Complete blood count"
+		},
+		"biochem": {
+			"ru": "Биохимия",
+			"en": "Biochemistry"
+		},
+		"liver": {
+			"ru": "Печень и поджелудочная",
+			"en": "Liver and pancreas"
+		},
+		"kidney": {
+			"ru": "Почки",
+			"en": "Kidneys"
+		},
+		"diabetes": {
+			"ru": "Углеводный обмен",
+			"en": "Glucose metabolism"
+		},
+		"lipids": {
+			"ru": "Липидный профиль",
+			"en": "Lipid profile"
+		},
+		"minerals": {
+			"ru": "Электролиты и микроэлементы",
+			"en": "Electrolytes and minerals"
+		},
+		"iron": {
+			"ru": "Обмен железа",
+			"en": "Iron metabolism"
+		},
+		"inflammation": {
+			"ru": "Воспаление и иммунитет",
+			"en": "Inflammation and immunity"
+		},
+		"cardiac": {
+			"ru": "Сердце",
+			"en": "Cardiac"
+		},
+		"thyroid": {
+			"ru": "Щитовидная железа",
+			"en": "Thyroid"
+		},
+		"hormones": {
+			"ru": "Гормоны",
+			"en": "Hormones"
+		},
+		"vitamins": {
+			"ru": "Витамины",
+			"en": "Vitamins"
+		},
+		"coag": {
+			"ru": "Свёртываемость",
+			"en": "Coagulation"
+		},
+		"markers": {
+			"ru": "Онкомаркеры",
+			"en": "Tumor markers"
+		},
+		"infections": {
+			"ru": "Инфекции",
+			"en": "Infections"
+		},
+		"urine": {
+			"ru": "Анализ мочи",
+			"en": "Urinalysis"
+		},
+		"other": {
+			"ru": "Другое",
+			"en": "Other"
+		}
+	},
+	"regions": {
+		"cis": {
+			"ru": "Россия и СНГ",
+			"en": "Russia and CIS"
+		},
+		"intl": {
+			"ru": "Международные (США, Европа)",
+			"en": "International (US, Europe)"
+		}
 	},
 	"measurements": [
-		{ "key": "BLOOD_PRESSURE/systolic", "zones": { "any": { "green": "90..119", "yellow": "..129", "orange": "85..139" } } },
-		{ "key": "BLOOD_PRESSURE/diastolic", "zones": { "any": { "green": "60..79", "yellow": "..84", "orange": "55..89" } } },
-		{ "key": "BLOOD_PRESSURE/pulse", "zones": { "any": { "green": "60..100", "orange": "50..110" } } },
-		{ "key": "PULSE/pulse", "zones": { "any": { "green": "60..100", "orange": "50..110" } } },
-		{ "key": "TEMPERATURE/temperature", "zones": { "any": { "green": "36.0..37.0", "yellow": "35.5..37.5", "orange": "35.0..38.5" } } },
-		{ "key": "GLUCOSE/glucose", "zones": { "any": { "green": "3.9..5.5", "yellow": "..6.9", "orange": "3.0.." } } },
-		{ "key": "SATURATION/saturation", "zones": { "any": { "green": "95..100", "yellow": "93..", "orange": "90.." } } },
-		{ "key": "RESPIRATORY_RATE/respiratoryRate", "zones": { "any": { "green": "12..20", "orange": "10..24" } } },
-		{ "key": "SLEEP/sleepMin", "zones": { "any": { "green": "420..540", "yellow": "360..600" } } },
-		{ "key": "STEPS/steps", "zones": { "any": { "green": "8000..", "yellow": "5000..", "orange": "3000.." } } }
+		{
+			"key": "BLOOD_PRESSURE/systolic",
+			"zones": {
+				"any": {
+					"green": "90..119",
+					"yellow": "..129",
+					"orange": "85..139"
+				}
+			}
+		},
+		{
+			"key": "BLOOD_PRESSURE/diastolic",
+			"zones": {
+				"any": {
+					"green": "60..79",
+					"yellow": "..84",
+					"orange": "55..89"
+				}
+			}
+		},
+		{
+			"key": "BLOOD_PRESSURE/pulse",
+			"zones": {
+				"any": {
+					"green": "60..100",
+					"orange": "50..110"
+				}
+			}
+		},
+		{
+			"key": "PULSE/pulse",
+			"zones": {
+				"any": {
+					"green": "60..100",
+					"orange": "50..110"
+				}
+			}
+		},
+		{
+			"key": "TEMPERATURE/temperature",
+			"zones": {
+				"any": {
+					"green": "36.0..37.0",
+					"yellow": "35.5..37.5",
+					"orange": "35.0..38.5"
+				}
+			}
+		},
+		{
+			"key": "GLUCOSE/glucose",
+			"zones": {
+				"any": {
+					"green": "3.9..5.5",
+					"yellow": "..6.9",
+					"orange": "3.0.."
+				}
+			}
+		},
+		{
+			"key": "SATURATION/saturation",
+			"zones": {
+				"any": {
+					"green": "95..100",
+					"yellow": "93..",
+					"orange": "90.."
+				}
+			}
+		},
+		{
+			"key": "RESPIRATORY_RATE/respiratoryRate",
+			"zones": {
+				"any": {
+					"green": "12..20",
+					"orange": "10..24"
+				}
+			}
+		},
+		{
+			"key": "SLEEP/sleepMin",
+			"zones": {
+				"any": {
+					"green": "420..540",
+					"yellow": "360..600"
+				}
+			}
+		},
+		{
+			"key": "STEPS/steps",
+			"zones": {
+				"any": {
+					"green": "8000..",
+					"yellow": "5000..",
+					"orange": "3000.."
+				}
+			}
+		}
 	],
 	"labs": [
-		{ "code": "hemoglobin", "group": "cbc", "names": { "ru": "Гемоглобин", "en": "Hemoglobin" }, "aliases": ["Hb", "HGB"], "unit": "г/л",
-			"zones": { "female": { "green": "120..150", "yellow": "110..160", "orange": "90..170" }, "male": { "green": "130..170", "yellow": "120..180", "orange": "100..190" } } },
-		{ "code": "rbc", "group": "cbc", "names": { "ru": "Эритроциты", "en": "Red blood cells" }, "aliases": ["RBC"], "unit": "×10¹²/л",
-			"zones": { "female": { "green": "3.8..5.1" }, "male": { "green": "4.3..5.7" } } },
-		{ "code": "wbc", "group": "cbc", "names": { "ru": "Лейкоциты", "en": "White blood cells" }, "aliases": ["WBC"], "unit": "×10⁹/л",
-			"zones": { "any": { "green": "4.0..9.0", "yellow": "3.5..11", "orange": "3.0..15" } } },
-		{ "code": "plt", "group": "cbc", "names": { "ru": "Тромбоциты", "en": "Platelets" }, "aliases": ["PLT"], "unit": "×10⁹/л",
-			"zones": { "any": { "green": "150..400", "yellow": "130..450", "orange": "100..600" } } },
-		{ "code": "hct", "group": "cbc", "names": { "ru": "Гематокрит", "en": "Hematocrit" }, "aliases": ["HCT", "Ht"], "unit": "%",
-			"zones": { "female": { "green": "35..45" }, "male": { "green": "39..49" } } },
-		{ "code": "esr", "group": "cbc", "names": { "ru": "СОЭ", "en": "Erythrocyte sedimentation rate" }, "aliases": ["ESR", "Скорость оседания эритроцитов"], "unit": "мм/ч",
-			"zones": { "female": { "green": "..20", "yellow": "..30" }, "male": { "green": "..15", "yellow": "..25" } } },
-		{ "code": "mcv", "group": "cbc", "names": { "ru": "Средний объём эритроцита", "en": "Mean corpuscular volume" }, "aliases": ["MCV"], "unit": "фл",
-			"zones": { "any": { "green": "80..100" } } },
-		{ "code": "mch", "group": "cbc", "names": { "ru": "Среднее содержание гемоглобина в эритроците", "en": "Mean corpuscular hemoglobin" }, "aliases": ["MCH"], "unit": "пг",
-			"zones": { "any": { "green": "27..34" } } },
-		{ "code": "mchc", "group": "cbc", "names": { "ru": "Средняя концентрация гемоглобина в эритроците", "en": "Mean corpuscular hemoglobin concentration" }, "aliases": ["MCHC"], "unit": "г/л",
-			"zones": { "any": { "green": "300..380" } } },
-		{ "code": "neut_pct", "group": "cbc", "names": { "ru": "Нейтрофилы, %", "en": "Neutrophils, %" }, "aliases": ["NEUT%", "Нейтрофилы"], "unit": "%",
-			"zones": { "any": { "green": "47..72" } } },
-		{ "code": "lymph_pct", "group": "cbc", "names": { "ru": "Лимфоциты, %", "en": "Lymphocytes, %" }, "aliases": ["LYM%", "LYMPH%", "Лимфоциты"], "unit": "%",
-			"zones": { "any": { "green": "19..37" } } },
-		{ "code": "mono_pct", "group": "cbc", "names": { "ru": "Моноциты, %", "en": "Monocytes, %" }, "aliases": ["MON%", "MONO%", "Моноциты"], "unit": "%",
-			"zones": { "any": { "green": "3..11" } } },
-		{ "code": "eos_pct", "group": "cbc", "names": { "ru": "Эозинофилы, %", "en": "Eosinophils, %" }, "aliases": ["EO%", "EOS%", "Эозинофилы"], "unit": "%",
-			"zones": { "any": { "green": "1..5" } } },
-		{ "code": "baso_pct", "group": "cbc", "names": { "ru": "Базофилы, %", "en": "Basophils, %" }, "aliases": ["BA%", "BASO%", "Базофилы"], "unit": "%",
-			"zones": { "any": { "green": "0..1" } } },
-
-		{ "code": "glucose", "group": "biochem", "names": { "ru": "Глюкоза", "en": "Glucose" }, "aliases": ["GLU", "Glu", "Сахар крови", "Глюкоза в крови"], "unit": "ммоль/л", "molarMass": "180.16",
-			"zones": { "any": { "green": "3.9..5.5", "yellow": "..6.9", "orange": "3.0.." } } },
-		{ "code": "hba1c", "group": "biochem", "names": { "ru": "Гликированный гемоглобин", "en": "Glycated hemoglobin" }, "aliases": ["HbA1c", "A1c", "Гликозилированный гемоглобин"], "unit": "%",
-			"zones": { "any": { "green": "4.0..5.6", "yellow": "..6.4" } } },
-		{ "code": "alt", "group": "biochem", "names": { "ru": "АЛТ", "en": "ALT" }, "aliases": ["ALT", "АлАТ", "Аланинаминотрансфераза", "GPT"], "unit": "Ед/л",
-			"zones": { "female": { "green": "..33", "yellow": "..66", "orange": "..99" }, "male": { "green": "..41", "yellow": "..82", "orange": "..123" } } },
-		{ "code": "ast", "group": "biochem", "names": { "ru": "АСТ", "en": "AST" }, "aliases": ["AST", "АсАТ", "Аспартатаминотрансфераза", "GOT"], "unit": "Ед/л",
-			"zones": { "female": { "green": "..32", "yellow": "..64", "orange": "..96" }, "male": { "green": "..40", "yellow": "..80", "orange": "..120" } } },
-		{ "code": "ggt", "group": "biochem", "names": { "ru": "ГГТ", "en": "GGT" }, "aliases": ["GGT", "Гамма-глутамилтрансфераза", "ГГТП"], "unit": "Ед/л",
-			"zones": { "female": { "green": "..40" }, "male": { "green": "..60" } } },
-		{ "code": "alp", "group": "biochem", "names": { "ru": "Щелочная фосфатаза", "en": "Alkaline phosphatase" }, "aliases": ["ALP", "ЩФ"], "unit": "Ед/л",
-			"zones": { "female": { "green": "35..105" }, "male": { "green": "40..130" } } },
-		{ "code": "bilirubin_total", "group": "biochem", "names": { "ru": "Билирубин общий", "en": "Total bilirubin" }, "aliases": ["TBIL", "Билирубин"], "unit": "мкмоль/л", "molarMass": "584.66",
-			"zones": { "any": { "green": "3.4..20.5", "yellow": "..34" } } },
-		{ "code": "bilirubin_direct", "group": "biochem", "names": { "ru": "Билирубин прямой", "en": "Direct bilirubin" }, "aliases": ["DBIL", "Билирубин связанный"], "unit": "мкмоль/л", "molarMass": "584.66",
-			"zones": { "any": { "green": "..5.1" } } },
-		{ "code": "creatinine", "group": "biochem", "names": { "ru": "Креатинин", "en": "Creatinine" }, "aliases": ["CREA", "Creat"], "unit": "мкмоль/л", "molarMass": "113.12",
-			"zones": { "female": { "green": "44..80", "yellow": "..100" }, "male": { "green": "62..106", "yellow": "..130" } } },
-		{ "code": "urea", "group": "biochem", "names": { "ru": "Мочевина", "en": "Urea" }, "aliases": ["UREA"], "unit": "ммоль/л", "molarMass": "60.06",
-			"zones": { "any": { "green": "2.8..7.2", "yellow": "..8.3" } } },
-		{ "code": "uric_acid", "group": "biochem", "names": { "ru": "Мочевая кислота", "en": "Uric acid" }, "aliases": ["UA", "URIC"], "unit": "мкмоль/л", "molarMass": "168.11",
-			"zones": { "female": { "green": "143..340" }, "male": { "green": "202..416" } } },
-		{ "code": "total_protein", "group": "biochem", "names": { "ru": "Общий белок", "en": "Total protein" }, "aliases": ["TP", "Белок общий"], "unit": "г/л",
-			"zones": { "any": { "green": "64..83" } } },
-		{ "code": "albumin", "group": "biochem", "names": { "ru": "Альбумин", "en": "Albumin" }, "aliases": ["ALB"], "unit": "г/л",
-			"zones": { "any": { "green": "35..52" } } },
-		{ "code": "crp", "group": "biochem", "names": { "ru": "С-реактивный белок", "en": "C-reactive protein" }, "aliases": ["CRP", "СРБ", "СРБ количественный"], "unit": "мг/л",
-			"zones": { "any": { "green": "..5", "yellow": "..10", "orange": "..50" } } },
-		{ "code": "amylase", "group": "biochem", "names": { "ru": "Амилаза", "en": "Amylase" }, "aliases": ["AMY", "Альфа-амилаза"], "unit": "Ед/л",
-			"zones": { "any": { "green": "28..100" } } },
-
-		{ "code": "cholesterol", "group": "lipids", "names": { "ru": "Холестерин общий", "en": "Total cholesterol" }, "aliases": ["CHOL", "Холестерин", "ОХС"], "unit": "ммоль/л", "molarMass": "386.65",
-			"zones": { "any": { "green": "..5.2", "yellow": "..6.2" } } },
-		{ "code": "ldl", "group": "lipids", "names": { "ru": "ЛПНП", "en": "LDL cholesterol" }, "aliases": ["LDL", "LDL-C", "Холестерин ЛПНП", "Липопротеины низкой плотности"], "unit": "ммоль/л", "molarMass": "386.65",
-			"zones": { "any": { "green": "..3.0", "yellow": "..4.1", "orange": "..4.9" } } },
-		{ "code": "hdl", "group": "lipids", "names": { "ru": "ЛПВП", "en": "HDL cholesterol" }, "aliases": ["HDL", "HDL-C", "Холестерин ЛПВП", "Липопротеины высокой плотности"], "unit": "ммоль/л", "molarMass": "386.65",
-			"zones": { "female": { "green": "1.2.." }, "male": { "green": "1.0.." } } },
-		{ "code": "triglycerides", "group": "lipids", "names": { "ru": "Триглицериды", "en": "Triglycerides" }, "aliases": ["TG", "TRIG", "ТГ"], "unit": "ммоль/л", "molarMass": "885.7",
-			"zones": { "any": { "green": "..1.7", "yellow": "..2.2", "orange": "..5.6" } } },
-
-		{ "code": "iron", "group": "minerals", "names": { "ru": "Железо", "en": "Iron" }, "aliases": ["Fe", "Железо сывороточное"], "unit": "мкмоль/л", "molarMass": "55.845",
-			"zones": { "female": { "green": "9..30.4" }, "male": { "green": "11.6..31.3" } } },
-		{ "code": "ferritin", "group": "minerals", "names": { "ru": "Ферритин", "en": "Ferritin" }, "aliases": ["FER", "FERR"], "unit": "нг/мл",
-			"zones": { "female": { "green": "13..150", "yellow": "10.." }, "male": { "green": "30..400", "yellow": "20.." } } },
-		{ "code": "potassium", "group": "minerals", "names": { "ru": "Калий", "en": "Potassium" }, "aliases": ["K", "K+"], "unit": "ммоль/л", "molarMass": "39.098",
-			"zones": { "any": { "green": "3.5..5.1", "orange": "3.0..6.0" } } },
-		{ "code": "sodium", "group": "minerals", "names": { "ru": "Натрий", "en": "Sodium" }, "aliases": ["Na", "Na+"], "unit": "ммоль/л", "molarMass": "22.99",
-			"zones": { "any": { "green": "136..145", "orange": "130..150" } } },
-		{ "code": "calcium", "group": "minerals", "names": { "ru": "Кальций общий", "en": "Total calcium" }, "aliases": ["Ca", "Кальций"], "unit": "ммоль/л", "molarMass": "40.078",
-			"zones": { "any": { "green": "2.15..2.55" } } },
-		{ "code": "magnesium", "group": "minerals", "names": { "ru": "Магний", "en": "Magnesium" }, "aliases": ["Mg"], "unit": "ммоль/л", "molarMass": "24.305",
-			"zones": { "any": { "green": "0.66..1.07" } } },
-
-		{ "code": "tsh", "group": "hormones", "names": { "ru": "ТТГ", "en": "TSH" }, "aliases": ["TSH", "Тиреотропный гормон"], "unit": "мЕд/л",
-			"zones": { "any": { "green": "0.4..4.0", "yellow": "..10", "orange": "0.1.." } } },
-		{ "code": "ft4", "group": "hormones", "names": { "ru": "Т4 свободный", "en": "Free T4" }, "aliases": ["FT4", "fT4", "Свободный Т4", "Тироксин свободный"], "unit": "пмоль/л", "molarMass": "776.87",
-			"zones": { "any": { "green": "9..19" } } },
-		{ "code": "ft3", "group": "hormones", "names": { "ru": "Т3 свободный", "en": "Free T3" }, "aliases": ["FT3", "fT3", "Свободный Т3", "Трийодтиронин свободный"], "unit": "пмоль/л", "molarMass": "650.98",
-			"zones": { "any": { "green": "2.6..5.7" } } },
-		{ "code": "insulin", "group": "hormones", "names": { "ru": "Инсулин", "en": "Insulin" }, "aliases": ["INS"], "unit": "мкЕд/мл", "units": { "пмоль/л": "0.144" },
-			"zones": { "any": { "green": "2.6..24.9" } } },
-		{ "code": "testosterone", "group": "hormones", "names": { "ru": "Тестостерон общий", "en": "Total testosterone" }, "aliases": ["TESTO", "Тестостерон"], "unit": "нмоль/л", "molarMass": "288.42",
-			"zones": { "female": { "green": "0.29..1.67" }, "male": { "green": "8.64..29" } } },
-
-		{ "code": "vitamin_d", "group": "vitamins", "names": { "ru": "Витамин D (25-OH)", "en": "Vitamin D (25-OH)" }, "aliases": ["25(OH)D", "25-OH D", "Витамин D", "Vitamin D", "Кальцидиол"], "unit": "нг/мл", "molarMass": "400.64",
-			"zones": { "any": { "green": "30..100", "yellow": "20..", "orange": "10..150" } } },
-		{ "code": "vitamin_b12", "group": "vitamins", "names": { "ru": "Витамин B12", "en": "Vitamin B12" }, "aliases": ["B12", "Цианокобаламин", "Кобаламин"], "unit": "пг/мл", "molarMass": "1355.37",
-			"zones": { "any": { "green": "191..663", "yellow": "150..900" } } },
-		{ "code": "folate", "group": "vitamins", "names": { "ru": "Фолиевая кислота", "en": "Folate" }, "aliases": ["Фолаты", "B9", "Витамин B9"], "unit": "нг/мл", "molarMass": "441.4",
-			"zones": { "any": { "green": "3.1..20.5" } } },
-
-		{ "code": "inr", "group": "coag", "names": { "ru": "МНО", "en": "INR" }, "aliases": ["INR", "Международное нормализованное отношение"], "unit": "",
-			"zones": { "any": { "green": "0.85..1.15" } } },
-		{ "code": "fibrinogen", "group": "coag", "names": { "ru": "Фибриноген", "en": "Fibrinogen" }, "aliases": ["FIB", "Fib"], "unit": "г/л",
-			"zones": { "any": { "green": "2..4" } } },
-
-		{ "code": "psa_total", "group": "markers", "names": { "ru": "ПСА общий", "en": "Total PSA" }, "aliases": ["PSA", "ПСА", "Простатспецифический антиген"], "unit": "нг/мл",
-			"zones": { "male": { "green": "..4.0", "yellow": "..10" } } }
+		{
+			"code": "hemoglobin",
+			"group": "cbc",
+			"names": {
+				"ru": "Гемоглобин",
+				"en": "Hemoglobin"
+			},
+			"aliases": [
+				"Hb",
+				"HGB",
+				"Hgb"
+			],
+			"unit": "г/л",
+			"description": {
+				"ru": "Белок эритроцитов, переносит кислород. Низкий — анемия."
+			},
+			"norms": [
+				{
+					"green": "120..150",
+					"yellow": "110..160",
+					"orange": "90..170",
+					"sex": "female"
+				},
+				{
+					"green": "130..170",
+					"yellow": "120..180",
+					"orange": "100..190",
+					"sex": "male"
+				},
+				{
+					"green": "110..140",
+					"yellow": "100..",
+					"orange": "90..",
+					"age": "0.5..5"
+				},
+				{
+					"green": "115..145",
+					"yellow": "105..",
+					"orange": "90..",
+					"age": "5..12"
+				},
+				{
+					"green": "120..160",
+					"yellow": "110..",
+					"orange": "90..",
+					"age": "12..15"
+				},
+				{
+					"green": "110..140",
+					"yellow": "100..",
+					"orange": "90..",
+					"sex": "female",
+					"trimester": 1,
+					"note": "ВОЗ: анемия беременных — ниже 110"
+				},
+				{
+					"green": "105..140",
+					"yellow": "95..",
+					"orange": "85..",
+					"sex": "female",
+					"trimester": 2,
+					"note": "ВОЗ: во II триместре — ниже 105"
+				},
+				{
+					"green": "110..140",
+					"yellow": "100..",
+					"orange": "90..",
+					"sex": "female",
+					"trimester": 3
+				}
+			]
+		},
+		{
+			"code": "rbc",
+			"group": "cbc",
+			"names": {
+				"ru": "Эритроциты",
+				"en": "Red blood cells"
+			},
+			"aliases": [
+				"RBC",
+				"Эритроциты в крови"
+			],
+			"unit": "×10¹²/л",
+			"norms": [
+				{
+					"green": "3.8..5.1",
+					"sex": "female"
+				},
+				{
+					"green": "4.3..5.7",
+					"sex": "male"
+				},
+				{
+					"green": "3.7..5.3",
+					"age": "1..12"
+				},
+				{
+					"green": "3.5..5.0",
+					"sex": "female",
+					"trimester": 0
+				}
+			]
+		},
+		{
+			"code": "wbc",
+			"group": "cbc",
+			"names": {
+				"ru": "Лейкоциты",
+				"en": "White blood cells"
+			},
+			"aliases": [
+				"WBC",
+				"Лейкоциты в крови"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "4.0..9.0",
+					"yellow": "3.5..11",
+					"orange": "3.0..15"
+				},
+				{
+					"green": "6.0..17.5",
+					"age": "0..1"
+				},
+				{
+					"green": "5.0..15.5",
+					"age": "1..6"
+				},
+				{
+					"green": "4.5..13.5",
+					"age": "6..16"
+				},
+				{
+					"green": "5.0..15",
+					"sex": "female",
+					"trimester": 0,
+					"note": "при беременности лейкоцитов больше"
+				}
+			]
+		},
+		{
+			"code": "plt",
+			"group": "cbc",
+			"names": {
+				"ru": "Тромбоциты",
+				"en": "Platelets"
+			},
+			"aliases": [
+				"PLT",
+				"Тромбоциты в крови"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "150..400",
+					"yellow": "130..450",
+					"orange": "100..600"
+				},
+				{
+					"green": "120..400",
+					"yellow": "100..450",
+					"orange": "80..600",
+					"sex": "female",
+					"trimester": 3,
+					"note": "в III триместре чуть ниже"
+				}
+			]
+		},
+		{
+			"code": "hct",
+			"group": "cbc",
+			"names": {
+				"ru": "Гематокрит",
+				"en": "Hematocrit"
+			},
+			"aliases": [
+				"HCT",
+				"Ht"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "35..45",
+					"sex": "female"
+				},
+				{
+					"green": "39..49",
+					"sex": "male"
+				},
+				{
+					"green": "32..42",
+					"sex": "female",
+					"trimester": 0
+				}
+			]
+		},
+		{
+			"code": "esr",
+			"group": "cbc",
+			"names": {
+				"ru": "СОЭ",
+				"en": "Erythrocyte sedimentation rate"
+			},
+			"aliases": [
+				"ESR",
+				"Скорость оседания эритроцитов",
+				"СОЭ по Вестергрену"
+			],
+			"unit": "мм/ч",
+			"norms": [
+				{
+					"green": "..20",
+					"yellow": "..30",
+					"sex": "female"
+				},
+				{
+					"green": "..15",
+					"yellow": "..25",
+					"sex": "male"
+				},
+				{
+					"green": "..30",
+					"yellow": "..40",
+					"sex": "female",
+					"age": "50.."
+				},
+				{
+					"green": "..20",
+					"yellow": "..30",
+					"sex": "male",
+					"age": "50.."
+				},
+				{
+					"green": "..10",
+					"age": "..14"
+				},
+				{
+					"green": "..45",
+					"sex": "female",
+					"trimester": 0,
+					"note": "при беременности СОЭ растёт"
+				}
+			]
+		},
+		{
+			"code": "mcv",
+			"group": "cbc",
+			"names": {
+				"ru": "Средний объём эритроцита",
+				"en": "Mean corpuscular volume"
+			},
+			"aliases": [
+				"MCV"
+			],
+			"unit": "фл",
+			"norms": [
+				{
+					"green": "80..100"
+				}
+			]
+		},
+		{
+			"code": "mch",
+			"group": "cbc",
+			"names": {
+				"ru": "Среднее содержание гемоглобина в эритроците",
+				"en": "Mean corpuscular hemoglobin"
+			},
+			"aliases": [
+				"MCH",
+				"МСН"
+			],
+			"unit": "пг",
+			"norms": [
+				{
+					"green": "27..34"
+				}
+			]
+		},
+		{
+			"code": "mchc",
+			"group": "cbc",
+			"names": {
+				"ru": "Средняя концентрация гемоглобина в эритроците",
+				"en": "Mean corpuscular hemoglobin concentration"
+			},
+			"aliases": [
+				"MCHC",
+				"МСНС"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "300..380"
+				}
+			]
+		},
+		{
+			"code": "rdw_cv",
+			"group": "cbc",
+			"names": {
+				"ru": "Ширина распределения эритроцитов, CV",
+				"en": "Red cell distribution width, CV"
+			},
+			"aliases": [
+				"RDW-CV",
+				"RDW",
+				"RDW CV"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "11.5..14.5"
+				}
+			]
+		},
+		{
+			"code": "rdw_sd",
+			"group": "cbc",
+			"names": {
+				"ru": "Ширина распределения эритроцитов, SD",
+				"en": "Red cell distribution width, SD"
+			},
+			"aliases": [
+				"RDW-SD",
+				"RDW SD"
+			],
+			"unit": "фл",
+			"norms": [
+				{
+					"green": "37..54"
+				}
+			]
+		},
+		{
+			"code": "mpv",
+			"group": "cbc",
+			"names": {
+				"ru": "Средний объём тромбоцитов",
+				"en": "Mean platelet volume"
+			},
+			"aliases": [
+				"MPV"
+			],
+			"unit": "фл",
+			"norms": [
+				{
+					"green": "7.4..10.4"
+				}
+			]
+		},
+		{
+			"code": "pdw",
+			"group": "cbc",
+			"names": {
+				"ru": "Ширина распределения тромбоцитов",
+				"en": "Platelet distribution width"
+			},
+			"aliases": [
+				"PDW"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "10..20"
+				}
+			]
+		},
+		{
+			"code": "pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Тромбокрит",
+				"en": "Plateletcrit"
+			},
+			"aliases": [
+				"PCT"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "0.15..0.40"
+				}
+			]
+		},
+		{
+			"code": "p_lcr",
+			"group": "cbc",
+			"names": {
+				"ru": "Коэффициент больших тромбоцитов",
+				"en": "Platelet large cell ratio"
+			},
+			"aliases": [
+				"P-LCR"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "13..43"
+				}
+			]
+		},
+		{
+			"code": "retic",
+			"group": "cbc",
+			"names": {
+				"ru": "Ретикулоциты",
+				"en": "Reticulocytes"
+			},
+			"aliases": [
+				"RET",
+				"RET%",
+				"Ретикулоциты, %"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "0.5..2.0"
+				}
+			]
+		},
+		{
+			"code": "neut_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Нейтрофилы, %",
+				"en": "Neutrophils, %"
+			},
+			"aliases": [
+				"NEUT%",
+				"Нейтрофилы",
+				"NE%",
+				"Нейтрофильные гранулоциты, %"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "47..72"
+				}
+			]
+		},
+		{
+			"code": "neut_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Нейтрофилы, абс.",
+				"en": "Neutrophils, absolute"
+			},
+			"aliases": [
+				"NEUT#",
+				"NEUT",
+				"NE#",
+				"Нейтрофильные гранулоциты"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "1.8..6.5"
+				},
+				{
+					"green": "1.5..8.5",
+					"age": "1..16"
+				}
+			]
+		},
+		{
+			"code": "band_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Палочкоядерные нейтрофилы",
+				"en": "Band neutrophils"
+			},
+			"aliases": [
+				"Палочкоядерные",
+				"Палочкоядерные нейтрофилы, %"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "1..6"
+				}
+			]
+		},
+		{
+			"code": "seg_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Сегментоядерные нейтрофилы",
+				"en": "Segmented neutrophils"
+			},
+			"aliases": [
+				"Сегментоядерные",
+				"Сегментоядерные нейтрофилы, %"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "47..72"
+				}
+			]
+		},
+		{
+			"code": "lymph_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Лимфоциты, %",
+				"en": "Lymphocytes, %"
+			},
+			"aliases": [
+				"LYM%",
+				"LYMPH%",
+				"Лимфоциты",
+				"LY%"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "19..37"
+				},
+				{
+					"green": "30..60",
+					"age": "1..6"
+				},
+				{
+					"green": "25..50",
+					"age": "6..16"
+				}
+			]
+		},
+		{
+			"code": "lymph_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Лимфоциты, абс.",
+				"en": "Lymphocytes, absolute"
+			},
+			"aliases": [
+				"LYM#",
+				"LYMPH#",
+				"LYMPH",
+				"LY#"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "1.0..4.8"
+				}
+			]
+		},
+		{
+			"code": "mono_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Моноциты, %",
+				"en": "Monocytes, %"
+			},
+			"aliases": [
+				"MON%",
+				"MONO%",
+				"Моноциты",
+				"MO%"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "3..11"
+				}
+			]
+		},
+		{
+			"code": "mono_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Моноциты, абс.",
+				"en": "Monocytes, absolute"
+			},
+			"aliases": [
+				"MON#",
+				"MONO#",
+				"MONO",
+				"MO#"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "0.1..0.8"
+				}
+			]
+		},
+		{
+			"code": "eos_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Эозинофилы, %",
+				"en": "Eosinophils, %"
+			},
+			"aliases": [
+				"EO%",
+				"EOS%",
+				"Эозинофилы"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "1..5"
+				}
+			]
+		},
+		{
+			"code": "eos_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Эозинофилы, абс.",
+				"en": "Eosinophils, absolute"
+			},
+			"aliases": [
+				"EO#",
+				"EOS#",
+				"EO",
+				"EOS"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "0.02..0.5"
+				}
+			]
+		},
+		{
+			"code": "baso_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Базофилы, %",
+				"en": "Basophils, %"
+			},
+			"aliases": [
+				"BA%",
+				"BASO%",
+				"Базофилы"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "0..1"
+				}
+			]
+		},
+		{
+			"code": "baso_abs",
+			"group": "cbc",
+			"names": {
+				"ru": "Базофилы, абс.",
+				"en": "Basophils, absolute"
+			},
+			"aliases": [
+				"BA#",
+				"BASO#",
+				"BASO"
+			],
+			"unit": "×10⁹/л",
+			"norms": [
+				{
+					"green": "..0.1"
+				}
+			]
+		},
+		{
+			"code": "nrbc",
+			"group": "cbc",
+			"names": {
+				"ru": "Нормобласты",
+				"en": "Nucleated red blood cells"
+			},
+			"aliases": [
+				"NRBC",
+				"NRBC%"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "..0"
+				}
+			]
+		},
+		{
+			"code": "ig_pct",
+			"group": "cbc",
+			"names": {
+				"ru": "Незрелые гранулоциты",
+				"en": "Immature granulocytes"
+			},
+			"aliases": [
+				"IG%",
+				"IG"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "..0.5"
+				}
+			]
+		},
+		{
+			"code": "total_protein",
+			"group": "biochem",
+			"names": {
+				"ru": "Общий белок",
+				"en": "Total protein"
+			},
+			"aliases": [
+				"TP",
+				"Белок общий"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "64..83"
+				},
+				{
+					"green": "56..80",
+					"age": "1..16"
+				},
+				{
+					"green": "55..75",
+					"sex": "female",
+					"trimester": 3
+				}
+			]
+		},
+		{
+			"code": "albumin",
+			"group": "biochem",
+			"names": {
+				"ru": "Альбумин",
+				"en": "Albumin"
+			},
+			"aliases": [
+				"ALB",
+				"Альбумин в крови"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "35..52"
+				},
+				{
+					"green": "28..45",
+					"sex": "female",
+					"trimester": 3
+				}
+			]
+		},
+		{
+			"code": "globulin",
+			"group": "biochem",
+			"names": {
+				"ru": "Глобулины",
+				"en": "Globulins"
+			},
+			"aliases": [
+				"GLOB"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "20..35"
+				}
+			]
+		},
+		{
+			"code": "urea",
+			"group": "kidney",
+			"names": {
+				"ru": "Мочевина",
+				"en": "Urea"
+			},
+			"aliases": [
+				"UREA",
+				"BUN",
+				"Мочевина в крови"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "60.06",
+			"norms": [
+				{
+					"green": "2.8..7.2",
+					"yellow": "..8.3"
+				},
+				{
+					"green": "1.8..6.4",
+					"age": "..14"
+				},
+				{
+					"green": "3.0..9.2",
+					"age": "60.."
+				}
+			]
+		},
+		{
+			"code": "creatinine",
+			"group": "kidney",
+			"names": {
+				"ru": "Креатинин",
+				"en": "Creatinine"
+			},
+			"aliases": [
+				"CREA",
+				"Creat",
+				"Креатинин в крови"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "113.12",
+			"norms": [
+				{
+					"green": "44..80",
+					"yellow": "..100",
+					"sex": "female"
+				},
+				{
+					"green": "62..106",
+					"yellow": "..130",
+					"sex": "male"
+				},
+				{
+					"green": "21..62",
+					"age": "1..12"
+				},
+				{
+					"green": "35..70",
+					"sex": "female",
+					"trimester": 0
+				}
+			]
+		},
+		{
+			"code": "egfr",
+			"group": "kidney",
+			"names": {
+				"ru": "Скорость клубочковой фильтрации",
+				"en": "Estimated GFR"
+			},
+			"aliases": [
+				"СКФ",
+				"eGFR",
+				"СКФ CKD-EPI",
+				"рСКФ"
+			],
+			"unit": "мл/мин/1,73м²",
+			"description": {
+				"ru": "Расчётная функция почек по креатинину; ниже 60 три месяца подряд — хроническая болезнь почек."
+			},
+			"norms": [
+				{
+					"green": "90..",
+					"yellow": "60..",
+					"orange": "30.."
+				}
+			]
+		},
+		{
+			"code": "cystatin_c",
+			"group": "kidney",
+			"names": {
+				"ru": "Цистатин C",
+				"en": "Cystatin C"
+			},
+			"aliases": [
+				"Cystatin C",
+				"CysC"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "0.6..1.0"
+				}
+			]
+		},
+		{
+			"code": "uric_acid",
+			"group": "kidney",
+			"names": {
+				"ru": "Мочевая кислота",
+				"en": "Uric acid"
+			},
+			"aliases": [
+				"UA",
+				"URIC",
+				"Мочевая кислота в крови"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "168.11",
+			"norms": [
+				{
+					"green": "143..340",
+					"sex": "female"
+				},
+				{
+					"green": "202..416",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "bilirubin_total",
+			"group": "liver",
+			"names": {
+				"ru": "Билирубин общий",
+				"en": "Total bilirubin"
+			},
+			"aliases": [
+				"TBIL",
+				"Билирубин",
+				"BIL-T"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "584.66",
+			"norms": [
+				{
+					"green": "3.4..20.5",
+					"yellow": "..34"
+				}
+			]
+		},
+		{
+			"code": "bilirubin_direct",
+			"group": "liver",
+			"names": {
+				"ru": "Билирубин прямой",
+				"en": "Direct bilirubin"
+			},
+			"aliases": [
+				"DBIL",
+				"Билирубин связанный",
+				"Билирубин конъюгированный",
+				"BIL-D"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "584.66",
+			"norms": [
+				{
+					"green": "..5.1"
+				}
+			]
+		},
+		{
+			"code": "bilirubin_indirect",
+			"group": "liver",
+			"names": {
+				"ru": "Билирубин непрямой",
+				"en": "Indirect bilirubin"
+			},
+			"aliases": [
+				"IBIL",
+				"Билирубин свободный",
+				"Билирубин неконъюгированный"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "584.66",
+			"norms": [
+				{
+					"green": "..17"
+				}
+			]
+		},
+		{
+			"code": "alt",
+			"group": "liver",
+			"names": {
+				"ru": "АЛТ",
+				"en": "ALT"
+			},
+			"aliases": [
+				"ALT",
+				"АлАТ",
+				"Аланинаминотрансфераза",
+				"GPT",
+				"ALAT"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..33",
+					"yellow": "..66",
+					"orange": "..99",
+					"sex": "female"
+				},
+				{
+					"green": "..41",
+					"yellow": "..82",
+					"orange": "..123",
+					"sex": "male"
+				},
+				{
+					"green": "..25",
+					"yellow": "..50",
+					"orange": "..99",
+					"sex": "female",
+					"regions": [
+						"intl"
+					],
+					"note": "ACG 2017"
+				},
+				{
+					"green": "..33",
+					"yellow": "..66",
+					"orange": "..123",
+					"sex": "male",
+					"regions": [
+						"intl"
+					],
+					"note": "ACG 2017"
+				}
+			]
+		},
+		{
+			"code": "ast",
+			"group": "liver",
+			"names": {
+				"ru": "АСТ",
+				"en": "AST"
+			},
+			"aliases": [
+				"AST",
+				"АсАТ",
+				"Аспартатаминотрансфераза",
+				"GOT",
+				"ASAT"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..32",
+					"yellow": "..64",
+					"orange": "..96",
+					"sex": "female"
+				},
+				{
+					"green": "..40",
+					"yellow": "..80",
+					"orange": "..120",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "ggt",
+			"group": "liver",
+			"names": {
+				"ru": "ГГТ",
+				"en": "GGT"
+			},
+			"aliases": [
+				"GGT",
+				"Гамма-глутамилтрансфераза",
+				"ГГТП",
+				"Гамма-ГТ",
+				"Гамма-глутамилтранспептидаза"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..40",
+					"sex": "female"
+				},
+				{
+					"green": "..60",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "alp",
+			"group": "liver",
+			"names": {
+				"ru": "Щелочная фосфатаза",
+				"en": "Alkaline phosphatase"
+			},
+			"aliases": [
+				"ALP",
+				"ЩФ",
+				"Фосфатаза щелочная"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "35..105",
+					"sex": "female"
+				},
+				{
+					"green": "40..130",
+					"sex": "male"
+				},
+				{
+					"green": "..420",
+					"age": "..15",
+					"note": "у детей выше: растут кости"
+				},
+				{
+					"green": "..250",
+					"sex": "female",
+					"trimester": 3,
+					"note": "в III триместре — плацентарная фракция"
+				}
+			]
+		},
+		{
+			"code": "ldh",
+			"group": "biochem",
+			"names": {
+				"ru": "ЛДГ",
+				"en": "Lactate dehydrogenase"
+			},
+			"aliases": [
+				"LDH",
+				"ЛДГ общая",
+				"Лактатдегидрогеназа"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..247"
+				}
+			]
+		},
+		{
+			"code": "ck",
+			"group": "cardiac",
+			"names": {
+				"ru": "Креатинкиназа",
+				"en": "Creatine kinase"
+			},
+			"aliases": [
+				"CK",
+				"КФК",
+				"Креатинфосфокиназа",
+				"CPK"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..167",
+					"sex": "female"
+				},
+				{
+					"green": "..190",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "ck_mb",
+			"group": "cardiac",
+			"names": {
+				"ru": "Креатинкиназа-МВ",
+				"en": "CK-MB"
+			},
+			"aliases": [
+				"CK-MB",
+				"КФК-МВ"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..24"
+				}
+			]
+		},
+		{
+			"code": "amylase",
+			"group": "liver",
+			"names": {
+				"ru": "Амилаза",
+				"en": "Amylase"
+			},
+			"aliases": [
+				"AMY",
+				"Альфа-амилаза",
+				"Амилаза общая"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "28..100"
+				}
+			]
+		},
+		{
+			"code": "amylase_panc",
+			"group": "liver",
+			"names": {
+				"ru": "Амилаза панкреатическая",
+				"en": "Pancreatic amylase"
+			},
+			"aliases": [
+				"P-AMY",
+				"Панкреатическая амилаза"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "8..53"
+				}
+			]
+		},
+		{
+			"code": "lipase",
+			"group": "liver",
+			"names": {
+				"ru": "Липаза",
+				"en": "Lipase"
+			},
+			"aliases": [
+				"LIP",
+				"LPS"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "13..60"
+				}
+			]
+		},
+		{
+			"code": "cholinesterase",
+			"group": "liver",
+			"names": {
+				"ru": "Холинэстераза",
+				"en": "Cholinesterase"
+			},
+			"aliases": [
+				"CHE",
+				"Псевдохолинэстераза"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "4260..11250",
+					"sex": "female"
+				},
+				{
+					"green": "5320..12920",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "ammonia",
+			"group": "liver",
+			"names": {
+				"ru": "Аммиак",
+				"en": "Ammonia"
+			},
+			"aliases": [
+				"NH3"
+			],
+			"unit": "мкмоль/л",
+			"norms": [
+				{
+					"green": "11..51",
+					"sex": "female"
+				},
+				{
+					"green": "16..60",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "lactate",
+			"group": "biochem",
+			"names": {
+				"ru": "Лактат",
+				"en": "Lactate"
+			},
+			"aliases": [
+				"Молочная кислота",
+				"LAC"
+			],
+			"unit": "ммоль/л",
+			"norms": [
+				{
+					"green": "0.5..2.2"
+				}
+			]
+		},
+		{
+			"code": "homocysteine",
+			"group": "cardiac",
+			"names": {
+				"ru": "Гомоцистеин",
+				"en": "Homocysteine"
+			},
+			"aliases": [
+				"HCY",
+				"Hcy"
+			],
+			"unit": "мкмоль/л",
+			"norms": [
+				{
+					"green": "5..15",
+					"yellow": "..30"
+				}
+			]
+		},
+		{
+			"code": "glucose",
+			"group": "diabetes",
+			"names": {
+				"ru": "Глюкоза",
+				"en": "Glucose"
+			},
+			"aliases": [
+				"GLU",
+				"Glu",
+				"Сахар крови",
+				"Глюкоза в крови",
+				"Глюкоза плазмы",
+				"Глюкоза натощак"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "180.16",
+			"norms": [
+				{
+					"green": "3.9..5.5",
+					"yellow": "..6.9",
+					"orange": "3.0.."
+				},
+				{
+					"green": "3.9..6.0",
+					"yellow": "..6.9",
+					"orange": "3.0..",
+					"regions": [
+						"cis"
+					],
+					"note": "венозная плазма натощак"
+				},
+				{
+					"green": "3.3..5.5",
+					"age": "..14"
+				},
+				{
+					"green": "3.3..5.0",
+					"yellow": "..6.9",
+					"orange": "3.0..",
+					"sex": "female",
+					"trimester": 0,
+					"note": "беременность: 5,1 и выше — гестационный диабет"
+				}
+			]
+		},
+		{
+			"code": "hba1c",
+			"group": "diabetes",
+			"names": {
+				"ru": "Гликированный гемоглобин",
+				"en": "Glycated hemoglobin"
+			},
+			"aliases": [
+				"HbA1c",
+				"A1c",
+				"Гликозилированный гемоглобин",
+				"Гликогемоглобин"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "4.0..5.6",
+					"yellow": "..6.4"
+				}
+			]
+		},
+		{
+			"code": "insulin",
+			"group": "diabetes",
+			"names": {
+				"ru": "Инсулин",
+				"en": "Insulin"
+			},
+			"aliases": [
+				"INS",
+				"Инсулин натощак"
+			],
+			"unit": "мкЕд/мл",
+			"units": {
+				"пмоль/л": "0.144"
+			},
+			"norms": [
+				{
+					"green": "2.6..24.9"
+				}
+			]
+		},
+		{
+			"code": "c_peptide",
+			"group": "diabetes",
+			"names": {
+				"ru": "С-пептид",
+				"en": "C-peptide"
+			},
+			"aliases": [
+				"C-peptide",
+				"C-пептид"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "1.1..4.4"
+				}
+			]
+		},
+		{
+			"code": "homa_ir",
+			"group": "diabetes",
+			"names": {
+				"ru": "Индекс HOMA-IR",
+				"en": "HOMA-IR"
+			},
+			"aliases": [
+				"HOMA-IR",
+				"HOMA",
+				"Индекс инсулинорезистентности"
+			],
+			"norms": [
+				{
+					"green": "..2.7"
+				}
+			]
+		},
+		{
+			"code": "fructosamine",
+			"group": "diabetes",
+			"names": {
+				"ru": "Фруктозамин",
+				"en": "Fructosamine"
+			},
+			"aliases": [
+				"FRA"
+			],
+			"unit": "мкмоль/л",
+			"norms": [
+				{
+					"green": "205..285"
+				}
+			]
+		},
+		{
+			"code": "cholesterol",
+			"group": "lipids",
+			"names": {
+				"ru": "Холестерин общий",
+				"en": "Total cholesterol"
+			},
+			"aliases": [
+				"CHOL",
+				"Холестерин",
+				"ОХС",
+				"TC"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "386.65",
+			"norms": [
+				{
+					"green": "..5.2",
+					"yellow": "..6.2"
+				}
+			]
+		},
+		{
+			"code": "ldl",
+			"group": "lipids",
+			"names": {
+				"ru": "ЛПНП",
+				"en": "LDL cholesterol"
+			},
+			"aliases": [
+				"LDL",
+				"LDL-C",
+				"Холестерин ЛПНП",
+				"Липопротеины низкой плотности",
+				"ХС-ЛПНП"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "386.65",
+			"norms": [
+				{
+					"green": "..3.0",
+					"yellow": "..4.1",
+					"orange": "..4.9"
+				}
+			]
+		},
+		{
+			"code": "hdl",
+			"group": "lipids",
+			"names": {
+				"ru": "ЛПВП",
+				"en": "HDL cholesterol"
+			},
+			"aliases": [
+				"HDL",
+				"HDL-C",
+				"Холестерин ЛПВП",
+				"Липопротеины высокой плотности",
+				"ХС-ЛПВП"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "386.65",
+			"norms": [
+				{
+					"green": "1.2..",
+					"sex": "female"
+				},
+				{
+					"green": "1.0..",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "vldl",
+			"group": "lipids",
+			"names": {
+				"ru": "ЛПОНП",
+				"en": "VLDL cholesterol"
+			},
+			"aliases": [
+				"VLDL",
+				"Холестерин ЛПОНП",
+				"Липопротеины очень низкой плотности"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "386.65",
+			"norms": [
+				{
+					"green": "0.26..1.04"
+				}
+			]
+		},
+		{
+			"code": "non_hdl",
+			"group": "lipids",
+			"names": {
+				"ru": "Холестерин не-ЛПВП",
+				"en": "Non-HDL cholesterol"
+			},
+			"aliases": [
+				"Non-HDL",
+				"Не-ЛПВП"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "386.65",
+			"norms": [
+				{
+					"green": "..3.8",
+					"yellow": "..4.9"
+				}
+			]
+		},
+		{
+			"code": "triglycerides",
+			"group": "lipids",
+			"names": {
+				"ru": "Триглицериды",
+				"en": "Triglycerides"
+			},
+			"aliases": [
+				"TG",
+				"TRIG",
+				"ТГ"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "885.7",
+			"norms": [
+				{
+					"green": "..1.7",
+					"yellow": "..2.2",
+					"orange": "..5.6"
+				}
+			]
+		},
+		{
+			"code": "atherogenic_index",
+			"group": "lipids",
+			"names": {
+				"ru": "Коэффициент атерогенности",
+				"en": "Atherogenic index"
+			},
+			"aliases": [
+				"КА",
+				"Индекс атерогенности"
+			],
+			"norms": [
+				{
+					"green": "..3.0",
+					"yellow": "..4.0"
+				}
+			]
+		},
+		{
+			"code": "apo_a1",
+			"group": "lipids",
+			"names": {
+				"ru": "Аполипопротеин A1",
+				"en": "Apolipoprotein A1"
+			},
+			"aliases": [
+				"ApoA1",
+				"Апо-A1",
+				"Аполипопротеин А1"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "1.08..2.25",
+					"sex": "female"
+				},
+				{
+					"green": "1.04..2.02",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "apo_b",
+			"group": "lipids",
+			"names": {
+				"ru": "Аполипопротеин B",
+				"en": "Apolipoprotein B"
+			},
+			"aliases": [
+				"ApoB",
+				"Апо-B",
+				"Аполипопротеин В"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "..1.0",
+					"yellow": "..1.3"
+				}
+			]
+		},
+		{
+			"code": "lp_a",
+			"group": "lipids",
+			"names": {
+				"ru": "Липопротеин (а)",
+				"en": "Lipoprotein (a)"
+			},
+			"aliases": [
+				"Lp(a)",
+				"Лп(а)",
+				"Липопротеин a"
+			],
+			"unit": "мг/дл",
+			"norms": [
+				{
+					"green": "..30",
+					"yellow": "..50"
+				}
+			]
+		},
+		{
+			"code": "potassium",
+			"group": "minerals",
+			"names": {
+				"ru": "Калий",
+				"en": "Potassium"
+			},
+			"aliases": [
+				"K",
+				"K+",
+				"Калий в крови"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "39.098",
+			"norms": [
+				{
+					"green": "3.5..5.1",
+					"orange": "3.0..6.0"
+				}
+			]
+		},
+		{
+			"code": "sodium",
+			"group": "minerals",
+			"names": {
+				"ru": "Натрий",
+				"en": "Sodium"
+			},
+			"aliases": [
+				"Na",
+				"Na+",
+				"Натрий в крови"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "22.99",
+			"norms": [
+				{
+					"green": "136..145",
+					"orange": "130..150"
+				}
+			]
+		},
+		{
+			"code": "chloride",
+			"group": "minerals",
+			"names": {
+				"ru": "Хлор",
+				"en": "Chloride"
+			},
+			"aliases": [
+				"Cl",
+				"Cl-",
+				"Хлориды"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "35.45",
+			"norms": [
+				{
+					"green": "98..107"
+				}
+			]
+		},
+		{
+			"code": "calcium",
+			"group": "minerals",
+			"names": {
+				"ru": "Кальций общий",
+				"en": "Total calcium"
+			},
+			"aliases": [
+				"Ca",
+				"Кальций"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "40.078",
+			"norms": [
+				{
+					"green": "2.15..2.55"
+				},
+				{
+					"green": "2.2..2.7",
+					"age": "..18"
+				}
+			]
+		},
+		{
+			"code": "calcium_ionized",
+			"group": "minerals",
+			"names": {
+				"ru": "Кальций ионизированный",
+				"en": "Ionized calcium"
+			},
+			"aliases": [
+				"Ca++",
+				"Ca2+",
+				"iCa",
+				"Кальций ионизированный (свободный)"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "40.078",
+			"norms": [
+				{
+					"green": "1.16..1.32"
+				}
+			]
+		},
+		{
+			"code": "magnesium",
+			"group": "minerals",
+			"names": {
+				"ru": "Магний",
+				"en": "Magnesium"
+			},
+			"aliases": [
+				"Mg"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "24.305",
+			"norms": [
+				{
+					"green": "0.66..1.07"
+				}
+			]
+		},
+		{
+			"code": "phosphorus",
+			"group": "minerals",
+			"names": {
+				"ru": "Фосфор неорганический",
+				"en": "Phosphate"
+			},
+			"aliases": [
+				"P",
+				"PHOS",
+				"Фосфор",
+				"Фосфаты"
+			],
+			"unit": "ммоль/л",
+			"molarMass": "30.974",
+			"norms": [
+				{
+					"green": "0.81..1.45"
+				},
+				{
+					"green": "1.0..2.0",
+					"age": "..14"
+				}
+			]
+		},
+		{
+			"code": "zinc",
+			"group": "minerals",
+			"names": {
+				"ru": "Цинк",
+				"en": "Zinc"
+			},
+			"aliases": [
+				"Zn"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "65.38",
+			"norms": [
+				{
+					"green": "10.7..18.4"
+				}
+			]
+		},
+		{
+			"code": "copper",
+			"group": "minerals",
+			"names": {
+				"ru": "Медь",
+				"en": "Copper"
+			},
+			"aliases": [
+				"Cu"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "63.546",
+			"norms": [
+				{
+					"green": "12.6..24.4",
+					"sex": "female"
+				},
+				{
+					"green": "11..22",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "selenium",
+			"group": "minerals",
+			"names": {
+				"ru": "Селен",
+				"en": "Selenium"
+			},
+			"aliases": [
+				"Se"
+			],
+			"unit": "мкг/л",
+			"norms": [
+				{
+					"green": "70..150"
+				}
+			]
+		},
+		{
+			"code": "iodine_urine",
+			"group": "minerals",
+			"names": {
+				"ru": "Йод в моче",
+				"en": "Urine iodine"
+			},
+			"aliases": [
+				"Йод (моча)",
+				"Иодурия"
+			],
+			"unit": "мкг/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "100..300"
+				}
+			]
+		},
+		{
+			"code": "bicarbonate",
+			"group": "minerals",
+			"names": {
+				"ru": "Бикарбонат",
+				"en": "Bicarbonate"
+			},
+			"aliases": [
+				"HCO3",
+				"HCO3-",
+				"Бикарбонаты"
+			],
+			"unit": "ммоль/л",
+			"norms": [
+				{
+					"green": "22..29"
+				}
+			]
+		},
+		{
+			"code": "iron",
+			"group": "iron",
+			"names": {
+				"ru": "Железо",
+				"en": "Iron"
+			},
+			"aliases": [
+				"Fe",
+				"Железо сывороточное",
+				"Сывороточное железо"
+			],
+			"unit": "мкмоль/л",
+			"molarMass": "55.845",
+			"norms": [
+				{
+					"green": "9..30.4",
+					"sex": "female"
+				},
+				{
+					"green": "11.6..31.3",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "ferritin",
+			"group": "iron",
+			"names": {
+				"ru": "Ферритин",
+				"en": "Ferritin"
+			},
+			"aliases": [
+				"FER",
+				"FERR"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "13..150",
+					"yellow": "10..",
+					"sex": "female"
+				},
+				{
+					"green": "30..400",
+					"yellow": "20..",
+					"sex": "male"
+				},
+				{
+					"green": "7..140",
+					"age": "1..16"
+				},
+				{
+					"green": "30..150",
+					"yellow": "15..",
+					"sex": "female",
+					"trimester": 0,
+					"note": "при беременности желательно не ниже 30"
+				}
+			]
+		},
+		{
+			"code": "transferrin",
+			"group": "iron",
+			"names": {
+				"ru": "Трансферрин",
+				"en": "Transferrin"
+			},
+			"aliases": [
+				"TRF"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "2.0..3.6"
+				},
+				{
+					"green": "2.0..4.5",
+					"sex": "female",
+					"trimester": 3
+				}
+			]
+		},
+		{
+			"code": "tibc",
+			"group": "iron",
+			"names": {
+				"ru": "ОЖСС",
+				"en": "Total iron-binding capacity"
+			},
+			"aliases": [
+				"TIBC",
+				"Общая железосвязывающая способность сыворотки",
+				"ОЖСС (общая железосвязывающая способность)"
+			],
+			"unit": "мкмоль/л",
+			"norms": [
+				{
+					"green": "45..77"
+				}
+			]
+		},
+		{
+			"code": "uibc",
+			"group": "iron",
+			"names": {
+				"ru": "НЖСС",
+				"en": "Unsaturated iron-binding capacity"
+			},
+			"aliases": [
+				"UIBC",
+				"Латентная железосвязывающая способность",
+				"ЛЖСС"
+			],
+			"unit": "мкмоль/л",
+			"norms": [
+				{
+					"green": "20..62"
+				}
+			]
+		},
+		{
+			"code": "transferrin_sat",
+			"group": "iron",
+			"names": {
+				"ru": "Насыщение трансферрина железом",
+				"en": "Transferrin saturation"
+			},
+			"aliases": [
+				"TSAT",
+				"Коэффициент насыщения трансферрина",
+				"КНТ"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "15..50",
+					"sex": "female"
+				},
+				{
+					"green": "20..50",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "stfr",
+			"group": "iron",
+			"names": {
+				"ru": "Растворимые рецепторы трансферрина",
+				"en": "Soluble transferrin receptor"
+			},
+			"aliases": [
+				"sTfR"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "0.76..1.76"
+				}
+			]
+		},
+		{
+			"code": "crp",
+			"group": "inflammation",
+			"names": {
+				"ru": "С-реактивный белок",
+				"en": "C-reactive protein"
+			},
+			"aliases": [
+				"CRP",
+				"СРБ",
+				"СРБ количественный",
+				"C-реактивный белок"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "..5",
+					"yellow": "..10",
+					"orange": "..50"
+				}
+			]
+		},
+		{
+			"code": "hs_crp",
+			"group": "inflammation",
+			"names": {
+				"ru": "С-реактивный белок высокочувствительный",
+				"en": "High-sensitivity CRP"
+			},
+			"aliases": [
+				"hs-CRP",
+				"hsCRP",
+				"вчСРБ"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "..1.0",
+					"yellow": "..3.0"
+				}
+			]
+		},
+		{
+			"code": "procalcitonin",
+			"group": "inflammation",
+			"names": {
+				"ru": "Прокальцитонин",
+				"en": "Procalcitonin"
+			},
+			"aliases": [
+				"PCT (прокальцитонин)",
+				"ПКТ"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..0.05",
+					"yellow": "..0.5",
+					"orange": "..2"
+				}
+			]
+		},
+		{
+			"code": "aslo",
+			"group": "inflammation",
+			"names": {
+				"ru": "Антистрептолизин-О",
+				"en": "Antistreptolysin O"
+			},
+			"aliases": [
+				"АСЛО",
+				"ASLO",
+				"ASO"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..200"
+				},
+				{
+					"green": "..150",
+					"age": "..14"
+				}
+			]
+		},
+		{
+			"code": "rf",
+			"group": "inflammation",
+			"names": {
+				"ru": "Ревматоидный фактор",
+				"en": "Rheumatoid factor"
+			},
+			"aliases": [
+				"РФ",
+				"RF"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..14"
+				}
+			]
+		},
+		{
+			"code": "anti_ccp",
+			"group": "inflammation",
+			"names": {
+				"ru": "Антитела к циклическому цитруллинированному пептиду",
+				"en": "Anti-CCP antibodies"
+			},
+			"aliases": [
+				"АЦЦП",
+				"Anti-CCP",
+				"АЦЦП (anti-CCP)"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..17"
+				}
+			]
+		},
+		{
+			"code": "ige_total",
+			"group": "inflammation",
+			"names": {
+				"ru": "Иммуноглобулин E общий",
+				"en": "Total IgE"
+			},
+			"aliases": [
+				"IgE",
+				"IgE общий",
+				"Иммуноглобулин E"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..100"
+				},
+				{
+					"green": "..60",
+					"age": "..10"
+				}
+			]
+		},
+		{
+			"code": "iga",
+			"group": "inflammation",
+			"names": {
+				"ru": "Иммуноглобулин A",
+				"en": "Immunoglobulin A"
+			},
+			"aliases": [
+				"IgA",
+				"Иммуноглобулин А"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "0.7..4.0"
+				}
+			]
+		},
+		{
+			"code": "igg",
+			"group": "inflammation",
+			"names": {
+				"ru": "Иммуноглобулин G",
+				"en": "Immunoglobulin G"
+			},
+			"aliases": [
+				"IgG",
+				"Иммуноглобулин G общий"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "7.0..16.0"
+				}
+			]
+		},
+		{
+			"code": "igm",
+			"group": "inflammation",
+			"names": {
+				"ru": "Иммуноглобулин M",
+				"en": "Immunoglobulin M"
+			},
+			"aliases": [
+				"IgM",
+				"Иммуноглобулин М"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "0.4..2.3",
+					"sex": "female"
+				},
+				{
+					"green": "0.4..2.3",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "c3",
+			"group": "inflammation",
+			"names": {
+				"ru": "Комплемент C3",
+				"en": "Complement C3"
+			},
+			"aliases": [
+				"C3",
+				"Компонент комплемента C3"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "0.9..1.8"
+				}
+			]
+		},
+		{
+			"code": "c4",
+			"group": "inflammation",
+			"names": {
+				"ru": "Комплемент C4",
+				"en": "Complement C4"
+			},
+			"aliases": [
+				"C4",
+				"Компонент комплемента C4"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "0.1..0.4"
+				}
+			]
+		},
+		{
+			"code": "ana",
+			"group": "inflammation",
+			"names": {
+				"ru": "Антинуклеарный фактор",
+				"en": "Antinuclear antibodies"
+			},
+			"aliases": [
+				"АНФ",
+				"ANA",
+				"Антинуклеарные антитела"
+			]
+		},
+		{
+			"code": "interleukin6",
+			"group": "inflammation",
+			"names": {
+				"ru": "Интерлейкин-6",
+				"en": "Interleukin 6"
+			},
+			"aliases": [
+				"IL-6",
+				"ИЛ-6"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "..7"
+				}
+			]
+		},
+		{
+			"code": "troponin_i",
+			"group": "cardiac",
+			"names": {
+				"ru": "Тропонин I",
+				"en": "Troponin I"
+			},
+			"aliases": [
+				"TnI",
+				"cTnI",
+				"Тропонин I высокочувствительный",
+				"hs-TnI"
+			],
+			"unit": "нг/л",
+			"norms": [
+				{
+					"green": "..16",
+					"sex": "female"
+				},
+				{
+					"green": "..34",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "troponin_t",
+			"group": "cardiac",
+			"names": {
+				"ru": "Тропонин T",
+				"en": "Troponin T"
+			},
+			"aliases": [
+				"TnT",
+				"cTnT",
+				"hs-TnT",
+				"Тропонин Т"
+			],
+			"unit": "нг/л",
+			"norms": [
+				{
+					"green": "..14"
+				}
+			]
+		},
+		{
+			"code": "nt_probnp",
+			"group": "cardiac",
+			"names": {
+				"ru": "NT-proBNP",
+				"en": "NT-proBNP"
+			},
+			"aliases": [
+				"NT-proBNP",
+				"Натрийуретический пептид",
+				"N-концевой фрагмент мозгового натрийуретического пептида"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "..125"
+				},
+				{
+					"green": "..450",
+					"age": "75.."
+				}
+			]
+		},
+		{
+			"code": "bnp",
+			"group": "cardiac",
+			"names": {
+				"ru": "BNP",
+				"en": "BNP"
+			},
+			"aliases": [
+				"BNP",
+				"Мозговой натрийуретический пептид"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "..100"
+				}
+			]
+		},
+		{
+			"code": "myoglobin",
+			"group": "cardiac",
+			"names": {
+				"ru": "Миоглобин",
+				"en": "Myoglobin"
+			},
+			"aliases": [
+				"MYO"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..65",
+					"sex": "female"
+				},
+				{
+					"green": "..72",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "tsh",
+			"group": "thyroid",
+			"names": {
+				"ru": "ТТГ",
+				"en": "TSH"
+			},
+			"aliases": [
+				"TSH",
+				"Тиреотропный гормон",
+				"Тиреотропин"
+			],
+			"unit": "мЕд/л",
+			"norms": [
+				{
+					"green": "0.4..4.0",
+					"yellow": "..10",
+					"orange": "0.1.."
+				},
+				{
+					"green": "0.7..6.0",
+					"age": "1..6"
+				},
+				{
+					"green": "0.6..4.8",
+					"age": "6..11"
+				},
+				{
+					"green": "0.5..4.3",
+					"age": "11..17"
+				},
+				{
+					"green": "0.1..2.5",
+					"sex": "female",
+					"trimester": 1,
+					"note": "ATA, I триместр"
+				},
+				{
+					"green": "0.2..3.0",
+					"sex": "female",
+					"trimester": 2,
+					"note": "ATA, II триместр"
+				},
+				{
+					"green": "0.3..3.0",
+					"sex": "female",
+					"trimester": 3,
+					"note": "ATA, III триместр"
+				}
+			]
+		},
+		{
+			"code": "ft4",
+			"group": "thyroid",
+			"names": {
+				"ru": "Т4 свободный",
+				"en": "Free T4"
+			},
+			"aliases": [
+				"FT4",
+				"fT4",
+				"Свободный Т4",
+				"Тироксин свободный",
+				"Т4 св."
+			],
+			"unit": "пмоль/л",
+			"molarMass": "776.87",
+			"norms": [
+				{
+					"green": "9..19"
+				},
+				{
+					"green": "10..17",
+					"sex": "female",
+					"trimester": 2
+				},
+				{
+					"green": "8..15",
+					"sex": "female",
+					"trimester": 3
+				}
+			]
+		},
+		{
+			"code": "ft3",
+			"group": "thyroid",
+			"names": {
+				"ru": "Т3 свободный",
+				"en": "Free T3"
+			},
+			"aliases": [
+				"FT3",
+				"fT3",
+				"Свободный Т3",
+				"Трийодтиронин свободный",
+				"Т3 св."
+			],
+			"unit": "пмоль/л",
+			"molarMass": "650.98",
+			"norms": [
+				{
+					"green": "2.6..5.7"
+				}
+			]
+		},
+		{
+			"code": "t4_total",
+			"group": "thyroid",
+			"names": {
+				"ru": "Т4 общий",
+				"en": "Total T4"
+			},
+			"aliases": [
+				"TT4",
+				"Тироксин общий",
+				"T4 общий"
+			],
+			"unit": "нмоль/л",
+			"molarMass": "776.87",
+			"norms": [
+				{
+					"green": "66..181"
+				}
+			]
+		},
+		{
+			"code": "t3_total",
+			"group": "thyroid",
+			"names": {
+				"ru": "Т3 общий",
+				"en": "Total T3"
+			},
+			"aliases": [
+				"TT3",
+				"Трийодтиронин общий",
+				"T3 общий"
+			],
+			"unit": "нмоль/л",
+			"molarMass": "650.98",
+			"norms": [
+				{
+					"green": "1.3..3.1"
+				}
+			]
+		},
+		{
+			"code": "anti_tpo",
+			"group": "thyroid",
+			"names": {
+				"ru": "Антитела к ТПО",
+				"en": "Anti-TPO antibodies"
+			},
+			"aliases": [
+				"АТ-ТПО",
+				"Anti-TPO",
+				"Антитела к тиреопероксидазе",
+				"АТ к ТПО"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..34"
+				}
+			]
+		},
+		{
+			"code": "anti_tg",
+			"group": "thyroid",
+			"names": {
+				"ru": "Антитела к тиреоглобулину",
+				"en": "Anti-thyroglobulin antibodies"
+			},
+			"aliases": [
+				"АТ-ТГ",
+				"Anti-TG",
+				"АТ к ТГ"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..115"
+				}
+			]
+		},
+		{
+			"code": "thyroglobulin",
+			"group": "thyroid",
+			"names": {
+				"ru": "Тиреоглобулин",
+				"en": "Thyroglobulin"
+			},
+			"aliases": [
+				"TG (тиреоглобулин)",
+				"Thyroglobulin (Tg)"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "3.5..77"
+				}
+			]
+		},
+		{
+			"code": "trab",
+			"group": "thyroid",
+			"names": {
+				"ru": "Антитела к рецепторам ТТГ",
+				"en": "TSH receptor antibodies"
+			},
+			"aliases": [
+				"АТ-рТТГ",
+				"TRAb",
+				"АТ к рецепторам ТТГ"
+			],
+			"unit": "Ед/л",
+			"norms": [
+				{
+					"green": "..1.75"
+				}
+			]
+		},
+		{
+			"code": "calcitonin",
+			"group": "thyroid",
+			"names": {
+				"ru": "Кальцитонин",
+				"en": "Calcitonin"
+			},
+			"aliases": [
+				"CT",
+				"Тирокальцитонин"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "..5",
+					"sex": "female"
+				},
+				{
+					"green": "..8.4",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "testosterone",
+			"group": "hormones",
+			"names": {
+				"ru": "Тестостерон общий",
+				"en": "Total testosterone"
+			},
+			"aliases": [
+				"TESTO",
+				"Тестостерон"
+			],
+			"unit": "нмоль/л",
+			"molarMass": "288.42",
+			"norms": [
+				{
+					"green": "0.29..1.67",
+					"sex": "female"
+				},
+				{
+					"green": "8.64..29",
+					"sex": "male"
+				},
+				{
+					"green": "6.68..25.7",
+					"sex": "male",
+					"age": "50.."
+				}
+			]
+		},
+		{
+			"code": "testosterone_free",
+			"group": "hormones",
+			"names": {
+				"ru": "Тестостерон свободный",
+				"en": "Free testosterone"
+			},
+			"aliases": [
+				"Free testosterone",
+				"fT"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "..4.2",
+					"sex": "female"
+				},
+				{
+					"green": "47..244",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "shbg",
+			"group": "hormones",
+			"names": {
+				"ru": "ГСПГ",
+				"en": "Sex hormone-binding globulin"
+			},
+			"aliases": [
+				"SHBG",
+				"Глобулин, связывающий половые гормоны",
+				"ССГ"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "26..110",
+					"sex": "female"
+				},
+				{
+					"green": "18..54",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "estradiol",
+			"group": "hormones",
+			"names": {
+				"ru": "Эстрадиол",
+				"en": "Estradiol"
+			},
+			"aliases": [
+				"E2",
+				"Эстрадиол (E2)"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "12.5..498",
+					"sex": "female",
+					"note": "зависит от фазы цикла"
+				},
+				{
+					"green": "11..44",
+					"sex": "male"
+				},
+				{
+					"green": "..54.7",
+					"sex": "female",
+					"age": "55..",
+					"note": "постменопауза"
+				}
+			]
+		},
+		{
+			"code": "progesterone",
+			"group": "hormones",
+			"names": {
+				"ru": "Прогестерон",
+				"en": "Progesterone"
+			},
+			"aliases": [
+				"PRG",
+				"P4"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "0.2..27",
+					"sex": "female",
+					"note": "зависит от фазы цикла"
+				},
+				{
+					"green": "0.2..0.9",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "lh",
+			"group": "hormones",
+			"names": {
+				"ru": "ЛГ",
+				"en": "Luteinizing hormone"
+			},
+			"aliases": [
+				"LH",
+				"Лютеинизирующий гормон"
+			],
+			"unit": "мЕд/л",
+			"norms": [
+				{
+					"green": "2.4..95.6",
+					"sex": "female",
+					"note": "зависит от фазы цикла"
+				},
+				{
+					"green": "1.7..8.6",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "fsh",
+			"group": "hormones",
+			"names": {
+				"ru": "ФСГ",
+				"en": "Follicle-stimulating hormone"
+			},
+			"aliases": [
+				"FSH",
+				"Фолликулостимулирующий гормон"
+			],
+			"unit": "мЕд/л",
+			"norms": [
+				{
+					"green": "1.5..21.5",
+					"sex": "female",
+					"note": "зависит от фазы цикла"
+				},
+				{
+					"green": "1.5..12.4",
+					"sex": "male"
+				},
+				{
+					"green": "25.8..134.8",
+					"sex": "female",
+					"age": "55..",
+					"note": "постменопауза"
+				}
+			]
+		},
+		{
+			"code": "prolactin",
+			"group": "hormones",
+			"names": {
+				"ru": "Пролактин",
+				"en": "Prolactin"
+			},
+			"aliases": [
+				"PRL"
+			],
+			"unit": "мЕд/л",
+			"norms": [
+				{
+					"green": "102..496",
+					"sex": "female"
+				},
+				{
+					"green": "86..324",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "amh",
+			"group": "hormones",
+			"names": {
+				"ru": "Антимюллеров гормон",
+				"en": "Anti-Müllerian hormone"
+			},
+			"aliases": [
+				"АМГ",
+				"AMH"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "1.0..10.0",
+					"sex": "female"
+				},
+				{
+					"green": "1.4..14",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "dhea_s",
+			"group": "hormones",
+			"names": {
+				"ru": "ДГЭА-сульфат",
+				"en": "DHEA sulfate"
+			},
+			"aliases": [
+				"DHEA-S",
+				"ДГЭА-С",
+				"Дегидроэпиандростерон-сульфат"
+			],
+			"unit": "мкг/дл",
+			"norms": [
+				{
+					"green": "35..430",
+					"sex": "female"
+				},
+				{
+					"green": "80..560",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "cortisol",
+			"group": "hormones",
+			"names": {
+				"ru": "Кортизол",
+				"en": "Cortisol"
+			},
+			"aliases": [
+				"CORT",
+				"Кортизол утренний",
+				"Гидрокортизон"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "166..507",
+					"note": "утром"
+				}
+			]
+		},
+		{
+			"code": "acth",
+			"group": "hormones",
+			"names": {
+				"ru": "АКТГ",
+				"en": "ACTH"
+			},
+			"aliases": [
+				"ACTH",
+				"Адренокортикотропный гормон"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "7.2..63.3",
+					"note": "утром"
+				}
+			]
+		},
+		{
+			"code": "aldosterone",
+			"group": "hormones",
+			"names": {
+				"ru": "Альдостерон",
+				"en": "Aldosterone"
+			},
+			"aliases": [
+				"ALD"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "25..315"
+				}
+			]
+		},
+		{
+			"code": "renin",
+			"group": "hormones",
+			"names": {
+				"ru": "Ренин",
+				"en": "Renin"
+			},
+			"aliases": [
+				"Ренин прямой"
+			],
+			"unit": "мкЕд/мл",
+			"norms": [
+				{
+					"green": "4.4..46.1"
+				}
+			]
+		},
+		{
+			"code": "pth",
+			"group": "hormones",
+			"names": {
+				"ru": "Паратгормон",
+				"en": "Parathyroid hormone"
+			},
+			"aliases": [
+				"PTH",
+				"ПТГ",
+				"Паратиреоидный гормон"
+			],
+			"unit": "пг/мл",
+			"norms": [
+				{
+					"green": "15..65"
+				}
+			]
+		},
+		{
+			"code": "somatotropin",
+			"group": "hormones",
+			"names": {
+				"ru": "Соматотропный гормон",
+				"en": "Growth hormone"
+			},
+			"aliases": [
+				"СТГ",
+				"GH",
+				"Гормон роста"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..8",
+					"sex": "female"
+				},
+				{
+					"green": "..3",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "igf1",
+			"group": "hormones",
+			"names": {
+				"ru": "ИФР-1",
+				"en": "IGF-1"
+			},
+			"aliases": [
+				"IGF-1",
+				"Соматомедин C",
+				"Инсулиноподобный фактор роста"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "115..307"
+				},
+				{
+					"green": "75..212",
+					"age": "60.."
+				}
+			]
+		},
+		{
+			"code": "hcg",
+			"group": "hormones",
+			"names": {
+				"ru": "ХГЧ",
+				"en": "hCG"
+			},
+			"aliases": [
+				"hCG",
+				"бета-ХГЧ",
+				"Хорионический гонадотропин",
+				"β-ХГЧ"
+			],
+			"unit": "мЕд/мл",
+			"norms": [
+				{
+					"green": "..5",
+					"note": "вне беременности"
+				}
+			]
+		},
+		{
+			"code": "seventeen_ohp",
+			"group": "hormones",
+			"names": {
+				"ru": "17-ОН-прогестерон",
+				"en": "17-OH progesterone"
+			},
+			"aliases": [
+				"17-OHP",
+				"17-ОП",
+				"17-гидроксипрогестерон"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "0.3..9.5",
+					"sex": "female"
+				},
+				{
+					"green": "0.5..6.4",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "vitamin_d",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин D (25-OH)",
+				"en": "Vitamin D (25-OH)"
+			},
+			"aliases": [
+				"25(OH)D",
+				"25-OH D",
+				"Витамин D",
+				"Vitamin D",
+				"Кальцидиол",
+				"25-ОН витамин D"
+			],
+			"unit": "нг/мл",
+			"molarMass": "400.64",
+			"norms": [
+				{
+					"green": "30..100",
+					"yellow": "20..",
+					"orange": "10..150"
+				},
+				{
+					"green": "20..100",
+					"yellow": "12..",
+					"orange": "10..150",
+					"regions": [
+						"intl"
+					],
+					"note": "IOM / NAM: достаточно от 20"
+				}
+			]
+		},
+		{
+			"code": "vitamin_b12",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин B12",
+				"en": "Vitamin B12"
+			},
+			"aliases": [
+				"B12",
+				"Цианокобаламин",
+				"Кобаламин",
+				"Витамин В12"
+			],
+			"unit": "пг/мл",
+			"molarMass": "1355.37",
+			"norms": [
+				{
+					"green": "191..663",
+					"yellow": "150..900"
+				}
+			]
+		},
+		{
+			"code": "holotc",
+			"group": "vitamins",
+			"names": {
+				"ru": "Активный B12 (голотранскобаламин)",
+				"en": "Holotranscobalamin"
+			},
+			"aliases": [
+				"HoloTC",
+				"Активный витамин B12"
+			],
+			"unit": "пмоль/л",
+			"norms": [
+				{
+					"green": "35.."
+				}
+			]
+		},
+		{
+			"code": "folate",
+			"group": "vitamins",
+			"names": {
+				"ru": "Фолиевая кислота",
+				"en": "Folate"
+			},
+			"aliases": [
+				"Фолаты",
+				"B9",
+				"Витамин B9",
+				"Витамин В9"
+			],
+			"unit": "нг/мл",
+			"molarMass": "441.4",
+			"norms": [
+				{
+					"green": "3.1..20.5"
+				}
+			]
+		},
+		{
+			"code": "vitamin_a",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин A",
+				"en": "Vitamin A"
+			},
+			"aliases": [
+				"Ретинол",
+				"Витамин А"
+			],
+			"unit": "мкг/мл",
+			"norms": [
+				{
+					"green": "0.3..0.8"
+				}
+			]
+		},
+		{
+			"code": "vitamin_e",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин E",
+				"en": "Vitamin E"
+			},
+			"aliases": [
+				"Токоферол",
+				"Витамин Е"
+			],
+			"unit": "мкг/мл",
+			"norms": [
+				{
+					"green": "5..18"
+				}
+			]
+		},
+		{
+			"code": "vitamin_b1",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин B1",
+				"en": "Vitamin B1"
+			},
+			"aliases": [
+				"Тиамин",
+				"Витамин В1"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "70..180"
+				}
+			]
+		},
+		{
+			"code": "vitamin_b6",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин B6",
+				"en": "Vitamin B6"
+			},
+			"aliases": [
+				"Пиридоксин",
+				"Витамин В6",
+				"PLP"
+			],
+			"unit": "нмоль/л",
+			"norms": [
+				{
+					"green": "35..110"
+				}
+			]
+		},
+		{
+			"code": "vitamin_c",
+			"group": "vitamins",
+			"names": {
+				"ru": "Витамин C",
+				"en": "Vitamin C"
+			},
+			"aliases": [
+				"Аскорбиновая кислота",
+				"Витамин С"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "4..20"
+				}
+			]
+		},
+		{
+			"code": "inr",
+			"group": "coag",
+			"names": {
+				"ru": "МНО",
+				"en": "INR"
+			},
+			"aliases": [
+				"INR",
+				"Международное нормализованное отношение"
+			],
+			"norms": [
+				{
+					"green": "0.85..1.15"
+				}
+			]
+		},
+		{
+			"code": "pt_sec",
+			"group": "coag",
+			"names": {
+				"ru": "Протромбиновое время",
+				"en": "Prothrombin time"
+			},
+			"aliases": [
+				"ПВ",
+				"PT",
+				"Протромбиновое время, сек"
+			],
+			"unit": "с",
+			"norms": [
+				{
+					"green": "9.4..12.5"
+				}
+			]
+		},
+		{
+			"code": "pt_quick",
+			"group": "coag",
+			"names": {
+				"ru": "Протромбин по Квику",
+				"en": "Prothrombin (Quick)"
+			},
+			"aliases": [
+				"Квик",
+				"Протромбин по Квику, %",
+				"Quick"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "70..130"
+				}
+			]
+		},
+		{
+			"code": "aptt",
+			"group": "coag",
+			"names": {
+				"ru": "АЧТВ",
+				"en": "aPTT"
+			},
+			"aliases": [
+				"APTT",
+				"aPTT",
+				"Активированное частичное тромбопластиновое время",
+				"АПТВ"
+			],
+			"unit": "с",
+			"norms": [
+				{
+					"green": "25.1..36.5"
+				}
+			]
+		},
+		{
+			"code": "fibrinogen",
+			"group": "coag",
+			"names": {
+				"ru": "Фибриноген",
+				"en": "Fibrinogen"
+			},
+			"aliases": [
+				"FIB",
+				"Fib"
+			],
+			"unit": "г/л",
+			"norms": [
+				{
+					"green": "2..4"
+				},
+				{
+					"green": "2..6",
+					"sex": "female",
+					"trimester": 0,
+					"note": "при беременности фибриноген растёт"
+				}
+			]
+		},
+		{
+			"code": "thrombin_time",
+			"group": "coag",
+			"names": {
+				"ru": "Тромбиновое время",
+				"en": "Thrombin time"
+			},
+			"aliases": [
+				"ТВ",
+				"TT"
+			],
+			"unit": "с",
+			"norms": [
+				{
+					"green": "10.3..16.6"
+				}
+			]
+		},
+		{
+			"code": "d_dimer",
+			"group": "coag",
+			"names": {
+				"ru": "D-димер",
+				"en": "D-dimer"
+			},
+			"aliases": [
+				"D-dimer",
+				"Д-димер"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..500",
+					"note": "FEU"
+				},
+				{
+					"green": "..700",
+					"age": "70.."
+				}
+			]
+		},
+		{
+			"code": "antithrombin",
+			"group": "coag",
+			"names": {
+				"ru": "Антитромбин III",
+				"en": "Antithrombin III"
+			},
+			"aliases": [
+				"AT III",
+				"Антитромбин"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "83..128"
+				}
+			]
+		},
+		{
+			"code": "psa_total",
+			"group": "markers",
+			"names": {
+				"ru": "ПСА общий",
+				"en": "Total PSA"
+			},
+			"aliases": [
+				"PSA",
+				"ПСА",
+				"Простатспецифический антиген",
+				"tPSA"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..4.0",
+					"yellow": "..10",
+					"sex": "male"
+				},
+				{
+					"green": "..2.5",
+					"yellow": "..10",
+					"sex": "male",
+					"age": "..50"
+				},
+				{
+					"green": "..3.5",
+					"yellow": "..10",
+					"sex": "male",
+					"age": "50..60"
+				},
+				{
+					"green": "..4.5",
+					"yellow": "..10",
+					"sex": "male",
+					"age": "60..70"
+				},
+				{
+					"green": "..6.5",
+					"yellow": "..10",
+					"sex": "male",
+					"age": "70.."
+				}
+			]
+		},
+		{
+			"code": "psa_free",
+			"group": "markers",
+			"names": {
+				"ru": "ПСА свободный",
+				"en": "Free PSA"
+			},
+			"aliases": [
+				"fPSA",
+				"ПСА свободный, нг/мл"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..0.93",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "psa_ratio",
+			"group": "markers",
+			"names": {
+				"ru": "ПСА свободный / общий",
+				"en": "Free/total PSA ratio"
+			},
+			"aliases": [
+				"%fPSA",
+				"Индекс ПСА"
+			],
+			"unit": "%",
+			"norms": [
+				{
+					"green": "25..",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "cea",
+			"group": "markers",
+			"names": {
+				"ru": "РЭА",
+				"en": "CEA"
+			},
+			"aliases": [
+				"CEA",
+				"Раково-эмбриональный антиген"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..5"
+				}
+			]
+		},
+		{
+			"code": "afp",
+			"group": "markers",
+			"names": {
+				"ru": "АФП",
+				"en": "Alpha-fetoprotein"
+			},
+			"aliases": [
+				"AFP",
+				"Альфа-фетопротеин"
+			],
+			"unit": "МЕ/мл",
+			"norms": [
+				{
+					"green": "..5.8"
+				}
+			]
+		},
+		{
+			"code": "ca125",
+			"group": "markers",
+			"names": {
+				"ru": "CA 125",
+				"en": "CA 125"
+			},
+			"aliases": [
+				"CA-125",
+				"СА 125",
+				"CA125"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..35",
+					"sex": "female"
+				}
+			]
+		},
+		{
+			"code": "ca153",
+			"group": "markers",
+			"names": {
+				"ru": "CA 15-3",
+				"en": "CA 15-3"
+			},
+			"aliases": [
+				"CA15-3",
+				"СА 15-3"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..25",
+					"sex": "female"
+				}
+			]
+		},
+		{
+			"code": "ca199",
+			"group": "markers",
+			"names": {
+				"ru": "CA 19-9",
+				"en": "CA 19-9"
+			},
+			"aliases": [
+				"CA19-9",
+				"СА 19-9"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..37"
+				}
+			]
+		},
+		{
+			"code": "ca724",
+			"group": "markers",
+			"names": {
+				"ru": "CA 72-4",
+				"en": "CA 72-4"
+			},
+			"aliases": [
+				"CA72-4",
+				"СА 72-4"
+			],
+			"unit": "Ед/мл",
+			"norms": [
+				{
+					"green": "..6.9"
+				}
+			]
+		},
+		{
+			"code": "he4",
+			"group": "markers",
+			"names": {
+				"ru": "HE4",
+				"en": "HE4"
+			},
+			"aliases": [
+				"HE 4",
+				"Человеческий эпидидимальный белок 4"
+			],
+			"unit": "пмоль/л",
+			"norms": [
+				{
+					"green": "..70",
+					"sex": "female"
+				},
+				{
+					"green": "..140",
+					"sex": "female",
+					"age": "50.."
+				}
+			]
+		},
+		{
+			"code": "cyfra211",
+			"group": "markers",
+			"names": {
+				"ru": "CYFRA 21-1",
+				"en": "CYFRA 21-1"
+			},
+			"aliases": [
+				"CYFRA21-1",
+				"Цифра 21-1"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..3.3"
+				}
+			]
+		},
+		{
+			"code": "nse",
+			"group": "markers",
+			"names": {
+				"ru": "НСЕ",
+				"en": "Neuron-specific enolase"
+			},
+			"aliases": [
+				"NSE",
+				"Нейронспецифическая енолаза"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..16.3"
+				}
+			]
+		},
+		{
+			"code": "scc",
+			"group": "markers",
+			"names": {
+				"ru": "SCC",
+				"en": "SCC antigen"
+			},
+			"aliases": [
+				"SCC",
+				"Антиген плоскоклеточной карциномы"
+			],
+			"unit": "нг/мл",
+			"norms": [
+				{
+					"green": "..1.5"
+				}
+			]
+		},
+		{
+			"code": "beta2_microglobulin",
+			"group": "markers",
+			"names": {
+				"ru": "Бета-2-микроглобулин",
+				"en": "Beta-2 microglobulin"
+			},
+			"aliases": [
+				"B2M",
+				"β2-микроглобулин"
+			],
+			"unit": "мг/л",
+			"norms": [
+				{
+					"green": "0.8..2.2"
+				}
+			]
+		},
+		{
+			"code": "hbsag",
+			"group": "infections",
+			"names": {
+				"ru": "HBsAg",
+				"en": "HBsAg"
+			},
+			"aliases": [
+				"Поверхностный антиген гепатита B",
+				"Австралийский антиген"
+			]
+		},
+		{
+			"code": "anti_hcv",
+			"group": "infections",
+			"names": {
+				"ru": "Антитела к гепатиту C",
+				"en": "Anti-HCV"
+			},
+			"aliases": [
+				"Anti-HCV",
+				"Анти-HCV",
+				"Антитела к вирусу гепатита C"
+			]
+		},
+		{
+			"code": "hiv",
+			"group": "infections",
+			"names": {
+				"ru": "ВИЧ 1/2 (антиген и антитела)",
+				"en": "HIV 1/2 Ag/Ab"
+			},
+			"aliases": [
+				"ВИЧ",
+				"HIV",
+				"HIV Ag/Ab"
+			]
+		},
+		{
+			"code": "syphilis",
+			"group": "infections",
+			"names": {
+				"ru": "Сифилис (суммарные антитела)",
+				"en": "Syphilis antibodies"
+			},
+			"aliases": [
+				"Treponema pallidum",
+				"Сифилис",
+				"RW",
+				"Реакция Вассермана"
+			]
+		},
+		{
+			"code": "h_pylori_igg",
+			"group": "infections",
+			"names": {
+				"ru": "Антитела к Helicobacter pylori IgG",
+				"en": "H. pylori IgG"
+			},
+			"aliases": [
+				"H. pylori IgG",
+				"Хеликобактер IgG"
+			]
+		},
+		{
+			"code": "toxo_igg",
+			"group": "infections",
+			"names": {
+				"ru": "Токсоплазма IgG",
+				"en": "Toxoplasma IgG"
+			},
+			"aliases": [
+				"Toxoplasma gondii IgG"
+			]
+		},
+		{
+			"code": "rubella_igg",
+			"group": "infections",
+			"names": {
+				"ru": "Краснуха IgG",
+				"en": "Rubella IgG"
+			},
+			"aliases": [
+				"Rubella IgG"
+			]
+		},
+		{
+			"code": "cmv_igg",
+			"group": "infections",
+			"names": {
+				"ru": "Цитомегаловирус IgG",
+				"en": "CMV IgG"
+			},
+			"aliases": [
+				"CMV IgG",
+				"ЦМВ IgG"
+			]
+		},
+		{
+			"code": "blood_group",
+			"group": "infections",
+			"names": {
+				"ru": "Группа крови",
+				"en": "Blood group"
+			},
+			"aliases": [
+				"Группа крови AB0",
+				"ABO"
+			]
+		},
+		{
+			"code": "rh_factor",
+			"group": "infections",
+			"names": {
+				"ru": "Резус-фактор",
+				"en": "Rh factor"
+			},
+			"aliases": [
+				"Rh",
+				"Резус"
+			]
+		},
+		{
+			"code": "urine_color",
+			"group": "urine",
+			"names": {
+				"ru": "Цвет мочи",
+				"en": "Urine color"
+			},
+			"aliases": [
+				"Цвет (моча)",
+				"Цвет"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_clarity",
+			"group": "urine",
+			"names": {
+				"ru": "Прозрачность мочи",
+				"en": "Urine clarity"
+			},
+			"aliases": [
+				"Прозрачность (моча)",
+				"Прозрачность"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_ph",
+			"group": "urine",
+			"names": {
+				"ru": "Реакция мочи (pH)",
+				"en": "Urine pH"
+			},
+			"aliases": [
+				"pH мочи",
+				"Реакция мочи",
+				"pH (моча)",
+				"Кислотность мочи"
+			],
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "5.0..7.0",
+					"yellow": "4.5..8.0"
+				}
+			]
+		},
+		{
+			"code": "urine_sg",
+			"group": "urine",
+			"names": {
+				"ru": "Удельный вес мочи",
+				"en": "Urine specific gravity"
+			},
+			"aliases": [
+				"Удельный вес (моча)",
+				"Удельный вес",
+				"Относительная плотность мочи",
+				"Плотность мочи",
+				"SG"
+			],
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "1.010..1.025",
+					"yellow": "1.005..1.030"
+				}
+			]
+		},
+		{
+			"code": "urine_protein",
+			"group": "urine",
+			"names": {
+				"ru": "Белок в моче",
+				"en": "Urine protein"
+			},
+			"aliases": [
+				"Белок мочи",
+				"Белок (моча)",
+				"PRO"
+			],
+			"unit": "г/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0.14"
+				}
+			]
+		},
+		{
+			"code": "urine_glucose",
+			"group": "urine",
+			"names": {
+				"ru": "Глюкоза в моче",
+				"en": "Urine glucose"
+			},
+			"aliases": [
+				"Глюкоза мочи",
+				"Глюкоза (моча)",
+				"GLU (моча)"
+			],
+			"unit": "ммоль/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..2.8"
+				}
+			]
+		},
+		{
+			"code": "urine_ketones",
+			"group": "urine",
+			"names": {
+				"ru": "Кетоновые тела в моче",
+				"en": "Urine ketones"
+			},
+			"aliases": [
+				"Кетоновые тела",
+				"Кетоновые тела (моча)",
+				"Кетоны",
+				"KET"
+			],
+			"unit": "ммоль/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0.5"
+				}
+			]
+		},
+		{
+			"code": "urine_bilirubin",
+			"group": "urine",
+			"names": {
+				"ru": "Билирубин в моче",
+				"en": "Urine bilirubin"
+			},
+			"aliases": [
+				"Билирубин (моча)",
+				"BIL (моча)"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_urobilinogen",
+			"group": "urine",
+			"names": {
+				"ru": "Уробилиноген в моче",
+				"en": "Urine urobilinogen"
+			},
+			"aliases": [
+				"Уробилиноген",
+				"Уробилиноген (моча)",
+				"UBG"
+			],
+			"unit": "мкмоль/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..34"
+				}
+			]
+		},
+		{
+			"code": "urine_nitrite",
+			"group": "urine",
+			"names": {
+				"ru": "Нитриты в моче",
+				"en": "Urine nitrite"
+			},
+			"aliases": [
+				"Нитриты",
+				"Нитриты (моча)",
+				"NIT"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_hemoglobin",
+			"group": "urine",
+			"names": {
+				"ru": "Гемоглобин в моче",
+				"en": "Urine hemoglobin"
+			},
+			"aliases": [
+				"Гемоглобин (моча)",
+				"Кровь в моче",
+				"BLD"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_le",
+			"group": "urine",
+			"names": {
+				"ru": "Лейкоцитарная эстераза",
+				"en": "Leukocyte esterase"
+			},
+			"aliases": [
+				"Лейкоциты в моче (тест-полоска)",
+				"LEU"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "urine_rbc",
+			"group": "urine",
+			"names": {
+				"ru": "Эритроциты в моче",
+				"en": "Urine red blood cells"
+			},
+			"aliases": [
+				"Эритроциты (моча)",
+				"Эритроциты в осадке",
+				"RBC (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..20"
+				}
+			]
+		},
+		{
+			"code": "urine_rbc_unlysed",
+			"group": "urine",
+			"names": {
+				"ru": "Неизменённые эритроциты в моче",
+				"en": "Unlysed urine red cells"
+			},
+			"aliases": [
+				"Нелизированные эритроциты (моча)",
+				"Неизмененные эритроциты (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..20"
+				}
+			]
+		},
+		{
+			"code": "urine_wbc",
+			"group": "urine",
+			"names": {
+				"ru": "Лейкоциты в моче",
+				"en": "Urine white blood cells"
+			},
+			"aliases": [
+				"Лейкоциты (моча)",
+				"Лейкоциты в осадке",
+				"WBC (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..25",
+					"sex": "female"
+				},
+				{
+					"green": "..18",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "urine_wbc_clumps",
+			"group": "urine",
+			"names": {
+				"ru": "Скопления лейкоцитов в моче",
+				"en": "Urine WBC clumps"
+			},
+			"aliases": [
+				"Скопления лейкоцитов (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..2"
+				}
+			]
+		},
+		{
+			"code": "urine_epith",
+			"group": "urine",
+			"names": {
+				"ru": "Эпителий в моче",
+				"en": "Urine epithelial cells"
+			},
+			"aliases": [
+				"Эпителиальные клетки (моча)",
+				"Эпителий (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..30"
+				}
+			]
+		},
+		{
+			"code": "urine_epith_sq",
+			"group": "urine",
+			"names": {
+				"ru": "Плоский эпителий в моче",
+				"en": "Urine squamous epithelium"
+			},
+			"aliases": [
+				"Клетки плоского эпителия (моча)",
+				"Эпителий плоский (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..30"
+				}
+			]
+		},
+		{
+			"code": "urine_epith_nsq",
+			"group": "urine",
+			"names": {
+				"ru": "Неплоский эпителий в моче",
+				"en": "Urine non-squamous epithelium"
+			},
+			"aliases": [
+				"Клетки неплоского эпителия (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..6"
+				}
+			]
+		},
+		{
+			"code": "urine_epith_trans",
+			"group": "urine",
+			"names": {
+				"ru": "Переходный эпителий в моче",
+				"en": "Urine transitional epithelium"
+			},
+			"aliases": [
+				"Клетки переходного эпителия (моча)",
+				"Эпителий переходный (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..4"
+				}
+			]
+		},
+		{
+			"code": "urine_epith_renal",
+			"group": "urine",
+			"names": {
+				"ru": "Почечный эпителий в моче",
+				"en": "Urine renal epithelium"
+			},
+			"aliases": [
+				"Эпителиальные клетки почечных канальцев (моча)",
+				"Эпителий почечный (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
+				}
+			]
+		},
+		{
+			"code": "urine_casts",
+			"group": "urine",
+			"names": {
+				"ru": "Цилиндры в моче",
+				"en": "Urine casts"
+			},
+			"aliases": [
+				"Цилиндры (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
+				}
+			]
+		},
+		{
+			"code": "urine_casts_hyaline",
+			"group": "urine",
+			"names": {
+				"ru": "Гиалиновые цилиндры в моче",
+				"en": "Urine hyaline casts"
+			},
+			"aliases": [
+				"Гиалиновые цилиндры (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
+				}
+			]
+		},
+		{
+			"code": "urine_casts_path",
+			"group": "urine",
+			"names": {
+				"ru": "Негиалиновые цилиндры в моче",
+				"en": "Urine pathological casts"
+			},
+			"aliases": [
+				"Негиалиновые цилиндры (моча)",
+				"Патологические цилиндры (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0"
+				}
+			]
+		},
+		{
+			"code": "urine_bacteria",
+			"group": "urine",
+			"names": {
+				"ru": "Бактерии в моче",
+				"en": "Urine bacteria"
+			},
+			"aliases": [
+				"Бактерии (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..100"
+				}
+			]
+		},
+		{
+			"code": "urine_yeast",
+			"group": "urine",
+			"names": {
+				"ru": "Дрожжевые клетки в моче",
+				"en": "Urine yeast"
+			},
+			"aliases": [
+				"Дрожжевидные клетки (моча)",
+				"Дрожжевые грибы (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
+				}
+			]
+		},
+		{
+			"code": "urine_crystals",
+			"group": "urine",
+			"names": {
+				"ru": "Кристаллы в моче",
+				"en": "Urine crystals"
+			},
+			"aliases": [
+				"Кристаллы (моча)",
+				"Кристаллы (оксалаты) (моча)",
+				"Соли (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..10"
+				}
+			]
+		},
+		{
+			"code": "urine_mucus",
+			"group": "urine",
+			"names": {
+				"ru": "Слизь в моче",
+				"en": "Urine mucus"
+			},
+			"aliases": [
+				"Слизь (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..1"
+				}
+			]
+		},
+		{
+			"code": "urine_sperm",
+			"group": "urine",
+			"names": {
+				"ru": "Сперматозоиды в моче",
+				"en": "Urine sperm"
+			},
+			"aliases": [
+				"Сперматозоиды (моча)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0"
+				}
+			]
+		},
+		{
+			"code": "urine_albumin",
+			"group": "urine",
+			"names": {
+				"ru": "Микроальбумин в моче",
+				"en": "Urine albumin"
+			},
+			"aliases": [
+				"Микроальбумин",
+				"Альбумин в моче",
+				"Альбумин (моча)",
+				"MAU"
+			],
+			"unit": "мг/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..20",
+					"yellow": "..200"
+				}
+			]
+		},
+		{
+			"code": "urine_acr",
+			"group": "urine",
+			"names": {
+				"ru": "Альбумин/креатинин в моче",
+				"en": "Urine albumin/creatinine ratio"
+			},
+			"aliases": [
+				"АКС",
+				"ACR",
+				"Соотношение альбумин/креатинин"
+			],
+			"unit": "мг/ммоль",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..3",
+					"yellow": "..30"
+				}
+			]
+		},
+		{
+			"code": "urine_creatinine",
+			"group": "urine",
+			"names": {
+				"ru": "Креатинин в моче",
+				"en": "Urine creatinine"
+			},
+			"aliases": [
+				"Креатинин (моча)"
+			],
+			"unit": "ммоль/л",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "2.5..20",
+					"sex": "female"
+				},
+				{
+					"green": "3.5..25",
+					"sex": "male"
+				}
+			]
+		},
+		{
+			"code": "urine_culture",
+			"group": "urine",
+			"names": {
+				"ru": "Посев мочи",
+				"en": "Urine culture"
+			},
+			"aliases": [
+				"Бактериологический посев мочи",
+				"Посев мочи на флору"
+			],
+			"specimen": "urine"
+		},
+		{
+			"code": "calprotectin",
+			"group": "other",
+			"names": {
+				"ru": "Кальпротектин",
+				"en": "Calprotectin"
+			},
+			"aliases": [
+				"Фекальный кальпротектин"
+			],
+			"unit": "мкг/г",
+			"specimen": "stool",
+			"norms": [
+				{
+					"green": "..50",
+					"yellow": "..200"
+				}
+			]
+		},
+		{
+			"code": "occult_blood",
+			"group": "other",
+			"names": {
+				"ru": "Скрытая кровь в кале",
+				"en": "Fecal occult blood"
+			},
+			"aliases": [
+				"Кровь скрытая (кал)",
+				"FOB",
+				"Скрытая кровь"
+			],
+			"specimen": "stool"
+		},
+		{
+			"code": "osmolality",
+			"group": "other",
+			"names": {
+				"ru": "Осмоляльность плазмы",
+				"en": "Plasma osmolality"
+			},
+			"aliases": [
+				"Осмоляльность"
+			],
+			"unit": "мОсм/кг",
+			"norms": [
+				{
+					"green": "275..295"
+				}
+			]
+		}
 	]
 }

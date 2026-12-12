@@ -43,6 +43,10 @@ data class ProfileEntity(
 	@ColumnInfo(defaultValue = "'APP'") val colorMode: ProfileColorMode = ProfileColorMode.APP,
 	val colorSeed: Int? = null,
 	@ColumnInfo(defaultValue = "'HUMAN'") val kind: ProfileKind = ProfileKind.HUMAN,
+	/** Дата рождения, ISO `yyyy-MM-dd`. */
+	val birthDate: String? = null,
+	/** Предполагаемая дата родов, ISO `yyyy-MM-dd`. */
+	val pregnancyDue: String? = null,
 )
 
 @Dao
@@ -66,6 +70,9 @@ interface ProfileDao {
 	@Query("UPDATE profiles SET sex = :sex, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun setSex(id: String, sex: Sex, now: Long)
 
+	@Query("UPDATE profiles SET birthDate = :birth, pregnancyDue = :due, updatedAt = :now WHERE id = :id AND deleted = 0")
+	suspend fun setBody(id: String, birth: String?, due: String?, now: Long)
+
 	@Query("UPDATE profiles SET kind = :kind, updatedAt = :now WHERE id = :id AND deleted = 0")
 	suspend fun setKind(id: String, kind: ProfileKind, now: Long)
 
@@ -80,11 +87,19 @@ interface ProfileDao {
  * Список профилей (`registry.db`). Данные каждого профиля — в отдельном файле [HealthDatabase].
  * Версия 2: аватар и время последнего открытия.
  */
-@Database(entities = [ProfileEntity::class], version = 5, exportSchema = true)
+@Database(entities = [ProfileEntity::class], version = 6, exportSchema = true)
 abstract class RegistryDatabase : RoomDatabase() {
 	abstract fun dao(): ProfileDao
 
 	companion object {
+		/** 5→6: дата рождения и предполагаемая дата родов — для норм анализов по возрасту и сроку беременности. */
+		val MIGRATION_5_6 = object : Migration(5, 6) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN birthDate TEXT")
+				connection.execSQL("ALTER TABLE profiles ADD COLUMN pregnancyDue TEXT")
+			}
+		}
+
 		/** 4→5: чей профиль — человека или животного. */
 		val MIGRATION_4_5 = object : Migration(4, 5) {
 			override fun migrate(connection: SQLiteConnection) {
@@ -120,7 +135,10 @@ abstract class RegistryDatabase : RoomDatabase() {
 private fun ProfileEntity.toDomain() = Profile(
 	id = id, name = name, storageMode = storageMode, serverUrl = serverUrl, avatarPath = avatarPath,
 	lastOpenedAt = lastOpenedAt, sex = sex, kind = kind, colorMode = colorMode, colorSeed = colorSeed, createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	birthDate = birthDate.toDate(), pregnancyDue = pregnancyDue.toDate(),
 )
+
+private fun String?.toDate(): java.time.LocalDate? = this?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
 
 /**
  * Профили приложения и открытие их баз. Удаление профиля = пометка в реестре и удаление файла базы.
@@ -128,7 +146,7 @@ private fun ProfileEntity.toDomain() = Profile(
  */
 class ProfileRegistry(private val context: Context) {
 	private val registry = Room.databaseBuilder(context, RegistryDatabase::class.java, "registry.db")
-		.addMigrations(RegistryDatabase.MIGRATION_1_2, RegistryDatabase.MIGRATION_2_3, RegistryDatabase.MIGRATION_3_4, RegistryDatabase.MIGRATION_4_5)
+		.addMigrations(RegistryDatabase.MIGRATION_1_2, RegistryDatabase.MIGRATION_2_3, RegistryDatabase.MIGRATION_3_4, RegistryDatabase.MIGRATION_4_5, RegistryDatabase.MIGRATION_5_6)
 		.build()
 	private val dao = registry.dao()
 	private val open = HashMap<String, HealthDatabase>()
@@ -195,6 +213,10 @@ class ProfileRegistry(private val context: Context) {
 
 	/** Пол профиля: от него зависят симптомы и отслеживание цикла. */
 	suspend fun setSex(id: String, sex: Sex) = dao.setSex(id, sex, System.currentTimeMillis())
+
+	/** Дата рождения и предполагаемая дата родов: от них зависят нормы анализов. */
+	suspend fun setBody(id: String, birth: java.time.LocalDate?, due: java.time.LocalDate?) =
+		dao.setBody(id, birth?.toString(), due?.toString(), System.currentTimeMillis())
 
 	/** Чей профиль: человека или животного. */
 	suspend fun setKind(id: String, kind: ProfileKind) = dao.setKind(id, kind, System.currentTimeMillis())

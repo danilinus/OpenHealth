@@ -246,6 +246,8 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 				kind = profile.kind,
 				colorMode = profile.colorMode,
 				colorSeed = profile.colorSeed,
+				birthDate = profile.birthDate,
+				pregnancyDue = profile.pregnancyDue,
 				settings = SyncCodec.Settings(
 					nightThreshold = repo.observeNightThreshold().first(),
 					visibleTabs = repo.observeVisibleTabs().first(),
@@ -278,6 +280,8 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						registry.rename(id, meta.name)
 						registry.setSex(id, Sex.entries.firstOrNull { it.name == meta.sex } ?: Sex.UNSPECIFIED)
 						registry.setKind(id, com.example.openhealth.domain.ProfileKind.entries.firstOrNull { it.name == meta.kind } ?: com.example.openhealth.domain.ProfileKind.HUMAN)
+						fun date(text: String?) = text?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }
+						registry.setBody(id, date(meta.birthDate), date(meta.pregnancyDue))
 						registry.setColors(id, com.example.openhealth.domain.ProfileColorMode.entries.firstOrNull { it.name == meta.colorMode } ?: com.example.openhealth.domain.ProfileColorMode.APP, meta.colorSeed)
 						val currentAvatar = registry.profile(id).first()?.avatarPath
 						val avatar = resolveImage(remote, id, "avatars", meta.avatar, currentAvatar)

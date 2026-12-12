@@ -2,17 +2,24 @@ package com.example.openhealth.data
 
 import com.example.openhealth.domain.CatalogLab
 import com.example.openhealth.domain.CatalogMeasurement
+import com.example.openhealth.domain.LabSpecimen
+import com.example.openhealth.domain.NormRule
+import com.example.openhealth.domain.Norms
 import com.example.openhealth.domain.ReferenceCatalog
 import com.example.openhealth.domain.ReferenceRange
 import com.example.openhealth.domain.ReferenceZones
-import com.example.openhealth.domain.SexZones
+import com.example.openhealth.domain.Sex
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Файл справочника референсов (`catalog/references.json` в репозитории: встроен в приложение и отдаётся сервером).
+ * Файл справочника норм (`catalog/references.json` в репозитории: встроен в приложение и отдаётся сервером).
  * Зона — строка «от..до», пустая сторона — граница не задана: «90..119», «..5.2», «8000..». Числа без потерь
  * ([java.math.BigDecimal]). Неверные зоны и параметры отбрасываются, а не роняют чтение.
+ *
+ * Нормы параметра — список `norms`: зоны и условия `sex` (`female` / `male`), `age` (годы «от..до», до — не включая:
+ * «18..60», «..1», «0.08..»), `trimester` (0 — любой срок беременности, 1–3), `regions` (коды из `regions` справочника),
+ * `note`. Прежний вид `zones` с ключами `any` / `female` / `male` тоже читается.
  */
 object CatalogCodec {
 	private val json = Json { ignoreUnknownKeys = true }
@@ -24,7 +31,19 @@ object CatalogCodec {
 	private data class SexZonesDto(val any: ZonesDto? = null, val female: ZonesDto? = null, val male: ZonesDto? = null)
 
 	@Serializable
-	private data class MeasurementDto(val key: String, val zones: SexZonesDto = SexZonesDto())
+	private data class NormDto(
+		val green: String? = null,
+		val yellow: String? = null,
+		val orange: String? = null,
+		val sex: String? = null,
+		val age: String? = null,
+		val trimester: Int? = null,
+		val regions: List<String> = emptyList(),
+		val note: String = "",
+	)
+
+	@Serializable
+	private data class MeasurementDto(val key: String, val zones: SexZonesDto = SexZonesDto(), val norms: List<NormDto> = emptyList())
 
 	@Serializable
 	private data class LabDto(
@@ -36,12 +55,16 @@ object CatalogCodec {
 		val molarMass: String? = null,
 		val units: Map<String, String> = emptyMap(),
 		val zones: SexZonesDto = SexZonesDto(),
+		val norms: List<NormDto> = emptyList(),
+		val specimen: String? = null,
+		val description: Map<String, String> = emptyMap(),
 	)
 
 	@Serializable
 	private data class CatalogDto(
 		val version: Int = 0,
 		val groups: Map<String, Map<String, String>> = emptyMap(),
+		val regions: Map<String, Map<String, String>> = emptyMap(),
 		val measurements: List<MeasurementDto> = emptyList(),
 		val labs: List<LabDto> = emptyList(),
 	)
@@ -53,7 +76,8 @@ object CatalogCodec {
 		return ReferenceCatalog(
 			version = dto.version,
 			groups = dto.groups,
-			measurements = dto.measurements.map { CatalogMeasurement(it.key, sexZones(it.zones)) },
+			regions = dto.regions,
+			measurements = dto.measurements.map { CatalogMeasurement(it.key, norms(it.zones, it.norms)) },
 			labs = dto.labs.filter { it.code.isNotBlank() && it.names.isNotEmpty() }.map { lab ->
 				CatalogLab(
 					code = lab.code,
@@ -63,7 +87,9 @@ object CatalogCodec {
 					unit = lab.unit,
 					molarMass = lab.molarMass?.toBigDecimalOrNull()?.takeIf { it.signum() > 0 },
 					units = lab.units.mapNotNull { (unit, factor) -> factor.toBigDecimalOrNull()?.takeIf { it.signum() > 0 }?.let { unit to it } }.toMap(),
-					zones = sexZones(lab.zones),
+					norms = norms(lab.zones, lab.norms),
+					specimen = LabSpecimen.of(lab.specimen),
+					description = lab.description,
 				)
 			},
 		)
@@ -72,7 +98,22 @@ object CatalogCodec {
 	/** Версия без разбора всего файла: для ответа сервера «есть ли новее». */
 	fun version(text: String): Int? = runCatching { json.decodeFromString(CatalogDto.serializer(), text).version }.getOrNull()
 
-	private fun sexZones(dto: SexZonesDto) = SexZones(dto.any?.let(::zones), dto.female?.let(::zones), dto.male?.let(::zones))
+	private fun norms(old: SexZonesDto, list: List<NormDto>): List<NormRule> =
+		Norms.ofSexZones(old.any?.let(::zones), old.female?.let(::zones), old.male?.let(::zones)) + list.mapNotNull(::rule)
+
+	private fun rule(dto: NormDto): NormRule? {
+		val zones = zones(ZonesDto(dto.green, dto.yellow, dto.orange)) ?: return null
+		val sex = when (dto.sex?.lowercase()) {
+			null, "", "any" -> Sex.UNSPECIFIED
+			"female" -> Sex.FEMALE
+			"male" -> Sex.MALE
+			else -> return null
+		}
+		val age = range(dto.age) ?: return null
+		if (age.min != null && age.max != null && age.min >= age.max) return null
+		val trimester = dto.trimester?.takeIf { it in 0..3 } ?: if (dto.trimester != null) return null else null
+		return NormRule(zones, sex, age.min, age.max, trimester, dto.regions.filter { it.isNotBlank() }.toSet(), dto.note)
+	}
 
 	private fun zones(dto: ZonesDto): ReferenceZones? {
 		val zones = ReferenceZones(range(dto.green) ?: return null, range(dto.yellow) ?: return null, range(dto.orange) ?: return null)

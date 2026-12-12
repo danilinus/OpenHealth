@@ -19,11 +19,13 @@ class ReferenceCatalogTest {
 	@Test
 	fun bundledCatalogIsCompleteAndValid() {
 		assertTrue(catalog.version > 0)
-		// Ни одна зона не отброшена при чтении: в каждом параметре есть хотя бы одна норма
+		// Ни один параметр и ни одна норма не отброшены при чтении
 		val raw = Regex("\"code\"").findAll(text).count()
 		assertEquals(raw, catalog.labs.size)
+		val rawNorms = Regex("\"green\"").findAll(text).count() - catalog.measurements.sumOf { it.norms.size }
+		assertEquals(rawNorms, catalog.labs.sumOf { it.norms.size })
+		assertTrue(catalog.labs.size >= 200)
 		catalog.labs.forEach { lab ->
-			assertTrue(lab.zones.any != null || lab.zones.female != null || lab.zones.male != null, lab.code)
 			assertTrue(lab.names.containsKey("ru") && lab.names.containsKey("en"), lab.code)
 			assertTrue(lab.group == null || catalog.groups.containsKey(lab.group), lab.code)
 		}
@@ -41,15 +43,45 @@ class ReferenceCatalogTest {
 		assertTrue(catalog.measurements.none { it.key.startsWith("WEIGHT/") })
 	}
 
+	private fun ctx(sex: Sex, age: Int? = null, trimester: Int? = null, region: String? = null) =
+		NormContext(sex, age?.let(::BigDecimal), trimester, region)
+
 	@Test
 	fun zonesDependOnSex() {
 		val hb = catalog.find("HGB")!!
-		assertEquals(r("120", "150"), hb.zones.forSex(Sex.FEMALE)?.green)
-		assertEquals(r("130", "170"), hb.zones.forSex(Sex.MALE)?.green)
-		assertNull(hb.zones.forSex(Sex.UNSPECIFIED))
-		// Общая норма — для обоих полов; только мужская — женщине не подходит
-		assertNotNull(catalog.find("Глюкоза")!!.zones.forSex(Sex.FEMALE))
-		assertNull(catalog.find("PSA")!!.zones.forSex(Sex.FEMALE))
+		assertEquals(r("120", "150"), hb.zonesFor(ctx(Sex.FEMALE))?.green)
+		assertEquals(r("130", "170"), hb.zonesFor(ctx(Sex.MALE))?.green)
+		// Пол не указан — только общие нормы: у гемоглобина их нет, у глюкозы есть
+		assertNull(hb.zonesFor(ctx(Sex.UNSPECIFIED)))
+		assertNotNull(catalog.find("Глюкоза")!!.zonesFor(ctx(Sex.UNSPECIFIED)))
+		assertNull(catalog.find("PSA")!!.zonesFor(ctx(Sex.FEMALE)))
+	}
+
+	@Test
+	fun zonesDependOnAgePregnancyAndRegion() {
+		val hb = catalog.find("HGB")!!
+		assertEquals(r("115", "145"), hb.zonesFor(ctx(Sex.MALE, age = 8))?.green)
+		assertEquals(r("105", "140"), hb.zonesFor(ctx(Sex.FEMALE, age = 30, trimester = 2))?.green)
+		val tsh = catalog.find("ТТГ")!!
+		assertEquals(r("0.1", "2.5"), tsh.zonesFor(ctx(Sex.FEMALE, trimester = 1))?.green)
+		assertEquals(r("0.4", "4.0"), tsh.zonesFor(ctx(Sex.FEMALE))?.green)
+		val psa = catalog.find("PSA")!!
+		assertEquals(r(null, "2.5"), psa.zonesFor(ctx(Sex.MALE, age = 45))?.green)
+		assertEquals(r(null, "6.5"), psa.zonesFor(ctx(Sex.MALE, age = 75))?.green)
+		val alt = catalog.find("АЛТ")!!
+		assertEquals(r(null, "41"), alt.zonesFor(ctx(Sex.MALE))?.green)
+		assertEquals(r(null, "33"), alt.zonesFor(ctx(Sex.MALE, region = "intl"))?.green)
+		// Регион, которого нет в правилах, — общие нормы
+		assertEquals(r(null, "41"), alt.zonesFor(ctx(Sex.MALE, region = "cis"))?.green)
+		assertTrue(catalog.regions.isNotEmpty())
+	}
+
+	@Test
+	fun urineParametersAreSeparateFromBlood() {
+		val urine = catalog.find("Эритроциты (моча)")!!
+		assertEquals(LabSpecimen.URINE, urine.specimen)
+		assertEquals("rbc", catalog.find("Эритроциты")?.code)
+		assertEquals(LabSpecimen.UNKNOWN, catalog.find("Эритроциты")?.specimen)
 	}
 
 	@Test
@@ -89,7 +121,7 @@ class ReferenceCatalogTest {
 				LabReference("Мой показатель", "ед", ReferenceZones(r("1", "2"))),
 			),
 		)
-		val book = CatalogRules.apply(own, catalog, Sex.FEMALE, "ru")
+		val book = CatalogRules.apply(own, catalog, ctx(Sex.FEMALE), "ru")
 		// Свои правки целы, в том числе параметр, совпавший по сокращению
 		assertEquals(r("65", "68"), book.measurement(weight)?.green)
 		assertEquals(r("100", "130"), book.measurement(systolic)?.green)
@@ -104,12 +136,12 @@ class ReferenceCatalogTest {
 		assertNull(book.lab("ПСА общий"))
 
 		// Повторная загрузка для другого пола обновляет справочные значения, но не свои
-		val again = CatalogRules.apply(book, catalog, Sex.MALE, "ru")
+		val again = CatalogRules.apply(book, catalog, ctx(Sex.MALE), "ru")
 		assertEquals(r(null, "41"), again.lab("АЛТ")?.zones?.green)
 		assertEquals(r("125", "145"), again.lab("HGB")?.zones?.green)
 		assertNotNull(again.lab("ПСА общий"))
 		// Названия справочных — на языке интерфейса, в том числе уже загруженные
-		val english = CatalogRules.apply(again, catalog, Sex.MALE, "en")
+		val english = CatalogRules.apply(again, catalog, ctx(Sex.MALE), "en")
 		assertNotNull(english.lab("ALT"))
 		assertNull(english.lab("АЛТ"))
 		assertEquals(r("125", "145"), english.lab("HGB")?.zones?.green)

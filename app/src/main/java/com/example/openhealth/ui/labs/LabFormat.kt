@@ -14,6 +14,10 @@ import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.LocalImage
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.example.openhealth.app
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.example.openhealth.R
@@ -86,4 +90,17 @@ internal fun specimenLabel(specimen: com.example.openhealth.domain.LabSpecimen):
 	com.example.openhealth.domain.LabSpecimen.CSF -> stringResource(R.string.lab_specimen_csf)
 	com.example.openhealth.domain.LabSpecimen.SWAB -> stringResource(R.string.lab_specimen_swab)
 	com.example.openhealth.domain.LabSpecimen.SEMEN -> stringResource(R.string.lab_specimen_semen)
+}
+
+/**
+ * Для кого берутся нормы справочника в профиле [profile]: пол, возраст, беременность и регион из настроек. `null` —
+ * профиль животного (справочник о людях) или ещё не загружен.
+ */
+@Composable
+fun rememberNormContext(profile: com.example.openhealth.domain.Profile?): com.example.openhealth.domain.NormContext? {
+	val settings = androidx.compose.ui.platform.LocalContext.current.app.settings
+	val regionFlow = androidx.compose.runtime.remember(settings) { settings.settings.map { it.catalogRegion } }
+	val region by regionFlow.collectAsState(initial = null)
+	if (profile == null || profile.kind != com.example.openhealth.domain.ProfileKind.HUMAN) return null
+	return androidx.compose.runtime.remember(profile, region) { com.example.openhealth.domain.NormContext.of(profile, region) }
 }
