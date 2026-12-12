@@ -28,6 +28,12 @@ object LabReferenceText {
 			.flatMap { it.split(Regex("""(?u)\s+(?=\p{Lu}[\p{L}\s]{1,20}:)|(?<=\d)\s+(?=(?!(?:лет|года?|г\.|мес|нед|дн|сут|день|[мнмк]?моль|[мнмк]?г/|ед|%|×|x10|10\^))\p{Ll}{3,})""")) }
 			.map { it.trim().trimEnd('.', ',') }
 			.filter { it.isNotEmpty() }
+			// Подпись без чисел («желательный уровень» строкой выше) — заголовок следующего варианта, не отдельная норма
+			.fold(mutableListOf<String>()) { out, part ->
+				val last = out.lastOrNull()
+				if (last != null && last.none { it.isDigit() }) out[out.lastIndex] = "$last $part" else out += part
+				out
+			}
 
 	private const val NUM = """\d+(?:[.,]\d+)?"""
 	private const val UNIT = """(лет|года?|г\.|мес[а-яё]*\.?|нед[а-яё]*\.?|дн[а-яё]*|день|сут[а-яё]*)"""

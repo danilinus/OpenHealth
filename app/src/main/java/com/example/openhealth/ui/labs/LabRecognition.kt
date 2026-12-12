@@ -3,7 +3,12 @@
 package com.example.openhealth.ui.labs
 
 import android.content.Context
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -256,68 +261,80 @@ private fun RecognizedRow(
 		if (value.catalogCode != null || catalog == null) null
 		else com.example.openhealth.domain.LabNameMatch.suggest(value.name, value.unit, value.specimen, catalog, language, limit = 1).firstOrNull()?.name(language)
 	}
+	// Раскрыта ли строка бланка целиком (свёрнута — одной строкой) и все варианты нормы
+	var open by remember(value) { mutableStateOf(false) }
+	val result = resultText(value.value, value.comparator, value.text, value.unit)
+	val variants = remember(value.refText) { com.example.openhealth.domain.LabReferenceText.variants(value.refText) }
+	val showVariants = variants.size > 1 || (variants.size == 1 && value.refMin == null && value.refMax == null && value.refWords.isEmpty())
 	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
-		Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-			Checkbox(checked = checked, onCheckedChange = onChange)
-			Spacer(Modifier.width(4.dp))
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-				// Короткое значение — справа от названия; длинное («соломенно-жёлтая») — строкой ниже, чтобы ни название, ни
-				// значение не рвались посреди слова
-				val result = resultText(value.value, value.comparator, value.text, value.unit)
-				val resultView: @Composable () -> Unit = {
-					Text(result, style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(verdict.zone))
-					Spacer(Modifier.width(8.dp))
-					Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
-						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
-					}
-				}
-				if (result.length <= 12) {
-					Row(verticalAlignment = Alignment.CenterVertically) {
-						Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
-						resultView()
-					}
-				} else {
-					Text(value.name, style = MaterialTheme.typography.bodyLarge)
-					Row(verticalAlignment = Alignment.CenterVertically) { resultView() }
-				}
-				// Под названием — коротко, каждое сведение своей строкой: выбранная норма и материал; варианты нормы из
-				// бланка (по возрасту, полу) — по строке, не больше трёх; исходная строка бланка — одной строкой для сверки
-				val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
-				val specimen = specimenLabel(value.specimen)
+		Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 12.dp).animateContentSize()) {
+			// Первая строка: галочка, название и справа значение с отметкой зоны (значение не шире ~половины строки)
+			Row(verticalAlignment = Alignment.CenterVertically) {
+				Checkbox(checked = checked, onCheckedChange = onChange)
+				Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
 				Text(
-					listOfNotNull(reference, specimen).joinToString(" · "),
-					style = MaterialTheme.typography.bodyMedium,
-					color = colors.onSurfaceVariant,
+					result,
+					style = MaterialTheme.typography.titleMediumEmphasized,
+					color = zoneColor(verdict.zone),
+					textAlign = androidx.compose.ui.text.style.TextAlign.End,
+					modifier = Modifier.widthIn(max = 180.dp),
 				)
-				val variants = remember(value.refText) { com.example.openhealth.domain.LabReferenceText.variants(value.refText) }
-				if (variants.size > 1 || (variants.size == 1 && value.refMin == null && value.refMax == null && value.refWords.isEmpty())) {
-					Text(stringResource(R.string.lab_recognize_ref_variants), style = MaterialTheme.typography.labelSmall, color = colors.outline, modifier = Modifier.padding(top = 2.dp))
-					variants.take(3).forEach {
-						Text("• $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-					}
-					if (variants.size > 3) {
-						Text(stringResource(R.string.lab_recognize_ref_more, variants.size - 3), style = MaterialTheme.typography.bodySmall, color = colors.outline)
-					}
+				Spacer(Modifier.width(8.dp))
+				Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+					if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
 				}
-				Text(
-					stringResource(R.string.lab_recognize_source, value.source),
-					style = MaterialTheme.typography.labelSmall,
-					color = colors.outline,
-					maxLines = 1,
-					overflow = TextOverflow.Ellipsis,
-					modifier = Modifier.padding(top = 2.dp),
-				)
-				val notes = listOfNotNull(
-					stringResource(R.string.lab_recognize_exists).takeIf { exists },
-					when {
-						value.catalogCode != null -> null
-						maybe != null -> stringResource(R.string.lab_recognize_maybe, maybe)
-						else -> stringResource(R.string.lab_recognize_not_in_catalog)
-					},
-				)
-				notes.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
 			}
-			Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
+			// Ниже — на всю ширину карточки (от края галочки), карандаш справа
+			Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+					val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
+					Text(
+						listOfNotNull(reference, specimenLabel(value.specimen)).joinToString(" · "),
+						style = MaterialTheme.typography.bodyMedium,
+						color = colors.onSurfaceVariant,
+					)
+					listOfNotNull(
+						stringResource(R.string.lab_recognize_exists).takeIf { exists },
+						when {
+							value.catalogCode != null -> null
+							maybe != null -> stringResource(R.string.lab_recognize_maybe, maybe)
+							else -> stringResource(R.string.lab_recognize_not_in_catalog)
+						},
+					).forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
+					// Как в бланке: строка и варианты нормы. Свёрнуто — строка в одну линию и два варианта; касание раскрывает
+					Column(
+						Modifier.padding(top = 4.dp).clip(MaterialTheme.shapes.small).clickable { open = !open },
+						verticalArrangement = Arrangement.spacedBy(2.dp),
+					) {
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Text(stringResource(R.string.lab_recognize_blank), style = MaterialTheme.typography.labelSmall, color = colors.outline)
+							Icon(
+								if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+								contentDescription = null,
+								tint = colors.outline,
+								modifier = Modifier.size(16.dp),
+							)
+						}
+						Text(
+							value.source,
+							style = MaterialTheme.typography.bodySmall,
+							color = colors.onSurfaceVariant,
+							maxLines = if (open) Int.MAX_VALUE else 1,
+							overflow = TextOverflow.Ellipsis,
+						)
+						if (showVariants) {
+							val shown = if (open) variants else variants.take(2)
+							shown.forEach {
+								Text("• $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = if (open) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+							}
+							if (variants.size > shown.size) {
+								Text(stringResource(R.string.lab_recognize_ref_more, variants.size - shown.size), style = MaterialTheme.typography.bodySmall, color = colors.outline)
+							}
+						}
+					}
+				}
+				Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+			}
 		}
 	}
 }

@@ -332,13 +332,27 @@ internal fun ZoneMark(zone: Zone?, flag: LabFlag, size: androidx.compose.ui.unit
 	androidx.compose.foundation.Canvas(Modifier.size(size).semantics { contentDescription = description }) {
 		when (flag) {
 			LabFlag.ABOVE, LabFlag.BELOW -> {
+				// Равносторонний треугольник со скруглёнными углами: заливка меньшего треугольника и обводка
+				// с круглыми стыками толщиной 2r дают углы радиуса r ровно в исходных границах
 				val up = flag == LabFlag.ABOVE
+				val side = this.size.width
+				val h = side * kotlin.math.sqrt(3f) / 2
+				val cx = side / 2
+				val cy = this.size.height / 2 + if (up) h / 6 else -h / 6 // центр треугольника
+				val inner = side / (2 * kotlin.math.sqrt(3f))
+				val r = side * 0.14f
+				val k = (inner - r) / inner
+				val dir = if (up) -1f else 1f
+				val pts = listOf(
+					cx to cy + dir * h * 2 / 3,
+					cx + side / 2 to cy - dir * h / 3,
+					cx - side / 2 to cy - dir * h / 3,
+				).map { (x, y) -> androidx.compose.ui.geometry.Offset(cx + (x - cx) * k, cy + (y - cy) * k) }
 				val path = androidx.compose.ui.graphics.Path().apply {
-					if (up) { moveTo(this@Canvas.size.width / 2, 0f); lineTo(this@Canvas.size.width, this@Canvas.size.height); lineTo(0f, this@Canvas.size.height) }
-					else { moveTo(0f, 0f); lineTo(this@Canvas.size.width, 0f); lineTo(this@Canvas.size.width / 2, this@Canvas.size.height) }
-					close()
+					moveTo(pts[0].x, pts[0].y); lineTo(pts[1].x, pts[1].y); lineTo(pts[2].x, pts[2].y); close()
 				}
 				drawPath(path, color)
+				drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2 * r, join = androidx.compose.ui.graphics.StrokeJoin.Round))
 			}
 			else -> drawCircle(color)
 		}

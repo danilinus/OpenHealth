@@ -665,9 +665,8 @@
 	</plurals>
 	<string name="lab_recognize_exists">уже есть в наборе</string>
 	<string name="lab_recognize_not_in_catalog">нет в справочнике — проверьте название</string>
-	<string name="lab_recognize_ref_variants">Нормы в бланке</string>
 	<string name="lab_recognize_ref_more">и ещё %1$d…</string>
-	<string name="lab_recognize_source">Строка бланка: %1$s</string>
+	<string name="lab_recognize_blank">Как в бланке</string>
 	<string name="lab_specimen_serum">сыворотка</string>
 	<string name="lab_specimen_plasma">плазма</string>
 	<string name="lab_specimen_blood">кровь</string>
