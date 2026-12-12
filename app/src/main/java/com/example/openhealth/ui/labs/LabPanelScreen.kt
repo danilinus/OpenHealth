@@ -93,7 +93,7 @@ import kotlinx.coroutines.launch
  * [onTrend] — открыть показатель на вкладке «Показатели» профиля (ключ [LabStats.key]).
  */
 @Composable
-fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTrend: (String) -> Unit, recognizeOnOpen: Boolean = false) {
+fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTrend: (String) -> Unit, recognizeOnOpen: String = "") {
 	val context = LocalContext.current
 	val app = context.app
 	val scope = rememberCoroutineScope()
@@ -165,13 +165,22 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 
 	// Прикрепление: документы (картинки и PDF) — сразу несколько; снимок камерой — в заранее созданный файл.
 	// Прикреплённые PDF сразу распознаются
-	// Новый набор, созданный с бланком: как только его файлы загружены, распознаём PDF (один раз)
-	var autoRecognized by rememberSaveable { mutableStateOf(!recognizeOnOpen) }
+	// Новый набор, созданный с бланком: как только его файлы загружены, распознаём (один раз) — PDF на телефоне или,
+	// если выбран ИИ, спрашиваем подтверждение отправки
+	val openMode = RecognizeMode.of(recognizeOnOpen)
+	var autoRecognized by rememberSaveable { mutableStateOf(openMode == RecognizeMode.NONE) }
 	LaunchedEffect(files) {
-		val pdfs = files.filter { LabFiles.isPdf(it.mime) }
-		if (autoRecognized || pdfs.isEmpty()) return@LaunchedEffect
-		autoRecognized = true
-		runRecognition(pdfs)
+		if (autoRecognized) return@LaunchedEffect
+		when (openMode) {
+			RecognizeMode.AI -> files.filter { LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime) }.takeIf { it.isNotEmpty() }?.let {
+				autoRecognized = true
+				aiConfirm = it
+			}
+			else -> files.filter { LabFiles.isPdf(it.mime) }.takeIf { it.isNotEmpty() }?.let {
+				autoRecognized = true
+				runRecognition(it)
+			}
+		}
 	}
 	val attach = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
 		scope.launch {

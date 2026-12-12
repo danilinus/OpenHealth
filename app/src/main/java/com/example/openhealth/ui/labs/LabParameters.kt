@@ -31,6 +31,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -114,10 +123,17 @@ internal fun ParametersList(
 	focus: String?,
 	onFocus: (String?) -> Unit,
 	state: LazyListState = rememberLazyListState(),
+	/** Наборы: в истории показателя у каждого значения — его набор (название, лаборатория), его можно открыть. */
+	panels: List<com.example.openhealth.domain.LabPanel> = emptyList(),
+	onOpenPanel: ((String) -> Unit)? = null,
 ) {
 	val language = stringResource(R.string.catalog_language)
 	val other = stringResource(R.string.labs_group_other)
 	val outside = remember(parameters) { LabStats.outside(parameters) }
+	// Вид: плитки или список строк — настройка приложения, переключается над списком
+	val settingsRepo = LocalContext.current.app.settings
+	val asList by remember(settingsRepo) { settingsRepo.settings.map { it.labParametersAsList } }.collectAsState(initial = false)
+	val viewScope = rememberCoroutineScope()
 	val groups = remember(parameters, catalog, language) {
 		val order = catalog?.groups?.keys?.toList().orEmpty()
 		parameters.groupBy { it.lab?.group?.takeIf { g -> g in order } }
@@ -127,13 +143,14 @@ internal fun ParametersList(
 	}
 	// Плиток в ряд: две на телефоне, больше — на широком экране (но не шире ContentMaxWidth)
 	val width = minOf(LocalConfiguration.current.screenWidthDp, ContentMaxWidth.value.toInt())
-	val columns = (width / 170).coerceIn(2, 4)
+	val columns = if (asList) 1 else (width / 170).coerceIn(2, 4)
 	// Открытый касанием в самом списке — без прокрутки
 	var tapped by remember { mutableStateOf<String?>(null) }
 	LaunchedEffect(focus, parameters.isEmpty()) {
 		val key = focus ?: return@LaunchedEffect
 		if (key == tapped) return@LaunchedEffect
-		var index = if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
+		// Первая строка — переключатель вида
+		var index = 1 + if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
 		for ((_, items) in groups) {
 			index += 1
 			val at = items.indexOfFirst { it.key == key }
@@ -163,8 +180,19 @@ internal fun ParametersList(
 				}
 				return@LazyColumn
 			}
+			item(key = "view") {
+				ParametersViewSwitch(asList) { list -> viewScope.launch { settingsRepo.setLabParametersAsList(list) } }
+			}
 			fun section(title: String, keyPrefix: String, items: List<LabParameter>) {
 				item(key = "h-$keyPrefix$title") { SectionHeader(title) }
+				if (asList) {
+					items.forEach { p ->
+						item(key = keyPrefix + p.key) {
+							ParameterRow(p, onClick = { open(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+						}
+					}
+					return
+				}
 				items.chunked(columns).forEach { row ->
 					item(key = keyPrefix + row.first().key) {
 						Row(Modifier.fillMaxWidth().animateItem(fadeInSpec = null, fadeOutSpec = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,7 +207,62 @@ internal fun ParametersList(
 		}
 	}
 	parameters.firstOrNull { it.key == focus }?.let { p ->
-		ParameterSheet(p, onDismiss = { tapped = null; onFocus(null) })
+		val byId = remember(panels) { panels.associateBy { it.id } }
+		ParameterSheet(
+			p,
+			panels = byId,
+			onOpenPanel = onOpenPanel?.let { open -> { id: String -> tapped = null; onFocus(null); open(id) } },
+			onDismiss = { tapped = null; onFocus(null) },
+		)
+	}
+}
+
+/** Переключатель вида «Показателей»: плитки или список строк, справа над списком. */
+@Composable
+private fun ParametersViewSwitch(asList: Boolean, onChange: (Boolean) -> Unit) {
+	Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+		SingleChoiceSegmentedButtonRow {
+			listOf(false, true).forEachIndexed { index, list ->
+				SegmentedButton(
+					selected = asList == list,
+					onClick = { onChange(list) },
+					shape = SegmentedButtonDefaults.itemShape(index, 2),
+					icon = {},
+				) {
+					Icon(
+						if (list) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+						contentDescription = stringResource(if (list) R.string.labs_view_list else R.string.labs_view_tiles),
+						modifier = Modifier.size(20.dp),
+					)
+				}
+			}
+		}
+	}
+}
+
+/**
+ * Строка показателя (вид «список»): мини-график, название и давность, последнее значение с единицей и отметкой зоны.
+ * Касание открывает окно показателя, как у плитки.
+ */
+@Composable
+private fun ParameterRow(p: LabParameter, onClick: () -> Unit, modifier: Modifier = Modifier) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
+		Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.size(width = 64.dp, height = 40.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+				if (p.points.size > 1) LabSparkline(p, Modifier.fillMaxSize().padding(vertical = 2.dp), lineWidth = 2.dp, dotRadius = 3.5.dp, guide = false)
+				else ZoneMark(p.zone, p.latest.flag)
+			}
+			Spacer(Modifier.width(12.dp))
+			Column(Modifier.weight(1f)) {
+				Text(p.name, style = MaterialTheme.typography.bodyLarge)
+				Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+			}
+			Spacer(Modifier.width(12.dp))
+			Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(p.zone))
+			Spacer(Modifier.width(6.dp))
+			ZoneMark(p.zone, p.latest.flag, 10.dp)
+		}
 	}
 }
 
@@ -264,8 +347,15 @@ internal fun ZoneMark(zone: Zone?, flag: LabFlag, size: androidx.compose.ui.unit
 
 /** Окно показателя: последнее значение с нормой, подробный график и все значения от новых к старым. */
 @Composable
-private fun ParameterSheet(p: LabParameter, onDismiss: () -> Unit) {
+private fun ParameterSheet(
+	p: LabParameter,
+	panels: Map<String, com.example.openhealth.domain.LabPanel>,
+	onOpenPanel: ((String) -> Unit)?,
+	onDismiss: () -> Unit,
+) {
 	val colors = MaterialTheme.colorScheme
+	// Раскрытая строка истории: норма этого значения, набор и лаборатория
+	var expanded by remember(p.key) { mutableStateOf<String?>(null) }
 	androidx.compose.material3.ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -294,16 +384,41 @@ private fun ParameterSheet(p: LabParameter, onDismiss: () -> Unit) {
 			if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp))
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 				p.points.asReversed().forEachIndexed { index, point ->
+					val rowKey = point.panelId + point.date
+					val open = expanded == rowKey
+					val panel = panels[point.panelId]
 					Surface(
+						onClick = { expanded = if (open) null else rowKey },
 						shape = ListItemDefaults.segmentedShapes(index, p.points.size).shape,
-						color = colors.surfaceContainer,
+						color = if (open) colors.surfaceContainerHigh else colors.surfaceContainer,
 						modifier = Modifier.fillMaxWidth(),
 					) {
-						Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-							Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-							Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone))
-							Spacer(Modifier.width(8.dp))
-							Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
+						Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
+							Row(verticalAlignment = Alignment.CenterVertically) {
+								Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+								Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone))
+								Spacer(Modifier.width(8.dp))
+								Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
+							}
+							if (open) {
+								// Норма, которая была у этого значения (из бланка или справочника), и откуда оно
+								Text(
+									referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
+									style = MaterialTheme.typography.bodyMedium,
+									color = colors.onSurfaceVariant,
+									modifier = Modifier.padding(top = 6.dp),
+								)
+								val source = listOfNotNull(
+									panel?.name?.takeIf { it.isNotBlank() },
+									panel?.laboratory?.takeIf { it.isNotBlank() },
+								).joinToString(" · ")
+								if (source.isNotEmpty()) Text(source, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+								if (onOpenPanel != null && panel != null) {
+									TextButton(onClick = { onOpenPanel(panel.id) }, modifier = Modifier.align(Alignment.End)) {
+										Text(stringResource(R.string.labs_open_panel))
+									}
+								}
+							}
 						}
 					}
 				}

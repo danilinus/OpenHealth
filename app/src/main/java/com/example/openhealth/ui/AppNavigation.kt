@@ -49,7 +49,8 @@ private object Routes {
 	const val LABS_FOCUS = "labsFocus"
 
 	/** [recognize] — сразу распознать PDF набора (новый набор, созданный с бланком). */
-	fun labPanel(id: String, panel: String, recognize: Boolean = false) = "labpanel/$id/$panel?recognize=$recognize"
+	/** [recognize] — код `RecognizeMode`: «local», «ai» или пусто. */
+	fun labPanel(id: String, panel: String, recognize: String = "") = "labpanel/$id/$panel?recognize=$recognize"
 
 	fun profileReferences(id: String) = "references/$id"
 	fun profileCatalog(id: String) = "catalog/$id"
@@ -188,12 +189,12 @@ fun AppNavigation(
 				arguments = listOf(
 					navArgument("id") { type = NavType.StringType },
 					navArgument("panel") { type = NavType.StringType },
-					navArgument("recognize") { type = NavType.BoolType; defaultValue = false },
+					navArgument("recognize") { type = NavType.StringType; defaultValue = "" },
 				),
 			) { entry ->
 				val id = entry.arguments?.getString("id").orEmpty()
 				val panel = entry.arguments?.getString("panel").orEmpty()
-				val recognize = entry.arguments?.getBoolean("recognize") == true
+				val recognize = entry.arguments?.getString("recognize").orEmpty()
 				NavScreen(motion) {
 					ProfileTheme(id) {
 						com.example.openhealth.ui.labs.LabPanelScreen(

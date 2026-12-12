@@ -178,7 +178,7 @@ fun ProfileScreen(
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
 	/** Открыть набор анализов на отдельном экране. */
-	onOpenLabPanel: (String, Boolean) -> Unit = { _, _ -> },
+	onOpenLabPanel: (String, String) -> Unit = { _, _ -> },
 	/** Показатель, который надо открыть на «Показателях» (пришёл с экрана набора); `null` — ничего. */
 	labsFocusRequest: String? = null,
 	onLabsFocusHandled: () -> Unit = {},
@@ -204,7 +204,7 @@ private fun ProfileScreenContent(
 	onMedicationChanged: (medicationId: String) -> Unit,
 	deepLink: DeepLink?,
 	onDeepLinkHandled: () -> Unit,
-	onOpenLabPanel: (String, Boolean) -> Unit,
+	onOpenLabPanel: (String, String) -> Unit,
 	labsFocusRequest: String?,
 	onLabsFocusHandled: () -> Unit,
 ) {
@@ -539,7 +539,7 @@ private fun ProfileScreenContent(
 							focus = labsFocus,
 							onFocus = { labsFocus = it },
 							tabsColor = tabsColor,
-							onOpenPanel = { onOpenLabPanel(it, false) },
+							onOpenPanel = { onOpenLabPanel(it, "") },
 						)
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,

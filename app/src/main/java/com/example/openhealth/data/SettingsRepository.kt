@@ -30,6 +30,8 @@ data class AppSettings(
 	val visibleTabs: List<ProfileTab> = ProfileTabs.DEFAULT,
 	/** Регион справочника норм (код из справочника); `null` — общие нормы. */
 	val catalogRegion: String? = null,
+	/** «Показатели» анализов списком строк вместо плиток. */
+	val labParametersAsList: Boolean = false,
 )
 
 private val Context.dataStore by preferencesDataStore("settings")
@@ -43,6 +45,7 @@ class SettingsRepository(private val context: Context) {
 	private val tabsKey = stringPreferencesKey("visible_tabs")
 	private val notificationColorKey = booleanPreferencesKey("notification_profile_color")
 	private val regionKey = stringPreferencesKey("catalog_region")
+	private val paramsListKey = booleanPreferencesKey("lab_parameters_list")
 
 	val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
 		AppSettings(
@@ -54,8 +57,11 @@ class SettingsRepository(private val context: Context) {
 			profileColorInNotifications = p[notificationColorKey] ?: true,
 			visibleTabs = ProfileTabs.decode(p[tabsKey]),
 			catalogRegion = p[regionKey]?.takeIf { it.isNotBlank() },
+			labParametersAsList = p[paramsListKey] ?: false,
 		)
 	}
+
+	suspend fun setLabParametersAsList(on: Boolean) = context.dataStore.edit { it[paramsListKey] = on }.let { }
 
 	suspend fun setProfileColorInNotifications(on: Boolean) = context.dataStore.edit { it[notificationColorKey] = on }.let { }
 

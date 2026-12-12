@@ -105,8 +105,8 @@ internal fun PanelEditSheet(
 	 */
 	existingImages: List<String>,
 	onDismiss: () -> Unit,
-	/** Набор и файлы бланка, прикреплённые в форме нового набора (у правки — пусто). */
-	onSave: (LabPanel, List<LabFile>) -> Unit,
+	/** Набор, файлы бланка, прикреплённые в форме нового набора (у правки — пусто), и как их распознать. */
+	onSave: (LabPanel, List<LabFile>, RecognizeMode) -> Unit,
 ) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
@@ -131,10 +131,20 @@ internal fun PanelEditSheet(
 	var dateEdited by remember { mutableStateOf(false) }
 	var recognition by remember { mutableStateOf<NewPanelRecognition?>(null) }
 	val catalog by context.app.catalog.catalog.collectAsState()
+	val aiConfig by context.app.ai.config.collectAsState()
+	// Способ распознавания: выбирает пользователь; пока не выбрал — на телефоне, а если там не вышло (скан, фото) — ИИ
+	var chosenMode by remember { mutableStateOf<RecognizeMode?>(null) }
+	val localWorks = pendingFiles.any { LabFiles.isPdf(it.mime) } && recognition !is NewPanelRecognition.Nothing
+	val mode = when {
+		pendingFiles.isEmpty() -> RecognizeMode.NONE
+		aiConfig == null -> if (pendingFiles.any { LabFiles.isPdf(it.mime) }) RecognizeMode.LOCAL else RecognizeMode.NONE
+		else -> chosenMode ?: if (localWorks) RecognizeMode.LOCAL else RecognizeMode.AI
+	}
 	fun addFiles(added: List<LabFile>) {
 		pendingFiles += added
 		val pdfs = pendingFiles.filter { LabFiles.isPdf(it.mime) }
 		if (added.none { LabFiles.isPdf(it.mime) } || pdfs.isEmpty()) return
+		// PDF на телефоне читается сразу, без отправки: дата и лаборатория из бланка подставляются в форму
 		recognition = NewPanelRecognition.Running
 		scope.launch {
 			recognition = when (val result = recognize(context, pdfs, catalog)) {
@@ -171,6 +181,7 @@ internal fun PanelEditSheet(
 					imagePath = imagePath,
 				),
 				pendingFiles.toList(),
+				mode,
 			)
 		},
 		dirty = rememberDirty(name, date, laboratory, note, imagePath) || pendingFiles.isNotEmpty(),
@@ -238,6 +249,9 @@ internal fun PanelEditSheet(
 				files = pendingFiles,
 				photoName = stringResource(R.string.lab_file_photo_name, formatFullDate(date)),
 				recognition = recognition,
+				mode = mode,
+				aiHost = aiConfig?.host,
+				onMode = { chosenMode = it },
 				onAdd = ::addFiles,
 				onRemove = { file ->
 					pendingFiles.remove(file)

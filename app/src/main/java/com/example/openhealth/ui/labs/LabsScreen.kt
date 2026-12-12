@@ -124,7 +124,8 @@ fun LabForms(
 	repository: HealthRepository,
 	catalogNorms: com.example.openhealth.domain.NormContext?,
 	/** Открыть экран набора; `true` — сразу распознать его PDF (новый набор с бланком). */
-	onOpenPanel: ((String, Boolean) -> Unit)? = null,
+	/** Открыть набор; второй аргумент — код [RecognizeMode]: распознать бланк сразу после открытия. */
+	onOpenPanel: ((String, String) -> Unit)? = null,
 ) {
 	val scope = rememberCoroutineScope()
 	val valuesFlow = remember(repository) { repository.observeLabValues() }
@@ -149,15 +150,15 @@ fun LabForms(
 				initial = edit.panel,
 				existingImages = existingImages,
 				onDismiss = { forms.panel = null },
-				onSave = { panel, files ->
+				onSave = { panel, files, mode ->
 					scope.launch {
 						repository.saveLabPanel(panel)
 						files.forEach { repository.saveLabFile(it) }
 					}
 					forms.panel = null
-					if (edit.panel == null && onOpenPanel != null && files.any { LabFiles.isPdf(it.mime) }) {
-						// новый набор с бланком: экран набора и проверка распознанных значений
-						onOpenPanel(panel.id, true)
+					if (edit.panel == null && onOpenPanel != null && mode != RecognizeMode.NONE) {
+						// новый набор с бланком: экран набора и проверка распознанных значений (на телефоне или через ИИ)
+						onOpenPanel(panel.id, mode.code)
 					} else if (edit.panel == null) {
 						// новый набор: раскрываем его и сразу вводим значения
 						forms.expandedPanel = panel.id
@@ -280,7 +281,7 @@ fun LabsScreen(
 				LoadingPane(inner)
 			} else if (page == 1) {
 				val parameters = remember(panels, values, references) { labParameters(panels, values, references) }
-				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState)
+				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState, panels = panels, onOpenPanel = onOpenPanel)
 			} else {
 				LabsList(
 					panels = panels,

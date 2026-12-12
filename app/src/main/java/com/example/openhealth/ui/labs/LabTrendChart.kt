@@ -47,7 +47,8 @@ internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWi
 }
 
 /**
- * Подробный тренд параметра (в окне показателя): полоса последней нормы со штриховкой и подписями границ справа, линия
+ * Подробный тренд параметра (в окне показателя): полоса нормы со штриховкой (у каждой точки — её норма, при смене нормы
+ * полоса идёт ступенькой) и подписи последней нормы справа, линия
  * цветами зон, точки на каждом значении, последняя — крупная; снизу даты первого и последнего значения.
  * BigDecimal переводится во Float только для отрисовки.
  */
@@ -62,6 +63,8 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 	val measurer = rememberTextMeasurer()
 	val yRange = remember(points) { trendYRange(points) }
 	val green = remember(points) { points.lastOrNull { it.zones != null }?.zones?.green }
+	// Одна норма у всех значений — сплошная полоса; разные — ступенькой по нормам точек
+	val sameNorm = remember(points) { points.mapNotNull { it.zones?.green }.map { it.min?.stripTrailingZeros() to it.max?.stripTrailingZeros() }.distinct().size <= 1 }
 	val firstDate = points.firstOrNull()?.let { formatDate(it.date) }
 	val lastDate = points.lastOrNull()?.let { formatDate(it.date) }
 
@@ -80,12 +83,24 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 		fun x(day: Long): Float = if (last == first) (padX + plotRight) / 2 else padX + (day - first).toFloat() / (last - first) * (plotRight - padX)
 		fun y(value: Float): Float = padTop + (hi - value) / (hi - lo) * (bottom - padTop - 6.dp.toPx())
 
-		// Базовая линия и полоса нормы
+		// Базовая линия и полоса нормы. Нормы разных наборов бывают разными (другая лаборатория, другой возраст): тогда
+		// полоса идёт ступенькой — у каждой точки своя норма, смена посередине между точками
 		drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
+		fun bandTop(g: com.example.openhealth.domain.ReferenceRange) = g.max?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: 0f
+		fun bandLow(g: com.example.openhealth.domain.ReferenceRange) = g.min?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: bottom
+		if (!sameNorm) {
+			val xs = points.map { x(it.date.toEpochDay()) }
+			points.forEachIndexed { i, p ->
+				val g = p.zones?.green?.takeUnless { it.isEmpty } ?: return@forEachIndexed
+				val left = if (i == 0) 0f else (xs[i - 1] + xs[i]) / 2
+				val right = if (i == points.lastIndex) size.width - rightPad else (xs[i] + xs[i + 1]) / 2
+				if (right > left) drawNormBand(Rect(left, bandTop(g), right, bandLow(g)), palette.green)
+			}
+		}
 		if (green != null && !green.isEmpty) {
-			val top = green.max?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: 0f
-			val low = green.min?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: bottom
-			drawNormBand(Rect(0f, top, size.width - rightPad, low), palette.green)
+			val top = bandTop(green)
+			val low = bandLow(green)
+			if (sameNorm) drawNormBand(Rect(0f, top, size.width - rightPad, low), palette.green)
 			listOf(green.max to top, green.min to low).forEach { (bound, yy) ->
 				val layout = bound?.let { measurer.measure(formatAmount(it), normStyle) } ?: return@forEach
 				drawText(layout, topLeft = Offset(size.width - rightPad + 6.dp.toPx(), (yy - layout.size.height / 2f).coerceIn(0f, bottom - layout.size.height)))
@@ -94,7 +109,7 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 
 		val offsets = points.map { Offset(x(it.date.toEpochDay()), y(it.value.toFloat())) }
 		val colors = points.map { it.color(palette, neutral) }
-		drawZoneLine(offsets, colors, 3.dp.toPx(), green?.max?.let { y(it.toFloat()) }, green?.min?.let { y(it.toFloat()) })
+		drawZoneLine(offsets, colors, 3.dp.toPx(), green?.max?.takeIf { sameNorm }?.let { y(it.toFloat()) }, green?.min?.takeIf { sameNorm }?.let { y(it.toFloat()) })
 		offsets.forEachIndexed { i, o ->
 			if (i == offsets.lastIndex) {
 				drawLine(grid, o, Offset(o.x, bottom), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))

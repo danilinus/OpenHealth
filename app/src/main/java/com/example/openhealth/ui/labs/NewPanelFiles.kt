@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -47,6 +52,17 @@ import com.example.openhealth.ui.common.TooltipIconButton
 import java.io.File
 import kotlinx.coroutines.launch
 
+/** Как распознать бланк нового набора после сохранения: не нужно, на телефоне (PDF с текстом) или внешним сервисом. */
+internal enum class RecognizeMode(val code: String) {
+	NONE(""),
+	LOCAL("local"),
+	AI("ai");
+
+	companion object {
+		fun of(code: String?): RecognizeMode = entries.firstOrNull { it.code == code } ?: NONE
+	}
+}
+
 /** Состояние распознавания файлов нового набора: идёт, найдено N значений или сообщение, почему ничего. */
 internal sealed interface NewPanelRecognition {
 	data object Running : NewPanelRecognition
@@ -67,6 +83,10 @@ internal fun NewPanelFiles(
 	files: List<LabFile>,
 	photoName: String,
 	recognition: NewPanelRecognition?,
+	/** Выбранный способ распознавания и хост внешнего распознавателя (`null` — не подключён, выбора нет). */
+	mode: RecognizeMode,
+	aiHost: String?,
+	onMode: (RecognizeMode) -> Unit,
 	onAdd: (List<LabFile>) -> Unit,
 	onRemove: (LabFile) -> Unit,
 ) {
@@ -101,7 +121,33 @@ internal fun NewPanelFiles(
 				}
 			}
 		}
-		when (recognition) {
+		// Способ распознавания: выбор есть, когда подключён внешний распознаватель
+		if (files.isNotEmpty() && aiHost != null) {
+			val options = listOf(RecognizeMode.LOCAL, RecognizeMode.AI)
+			SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+				options.forEachIndexed { index, option ->
+					SegmentedButton(
+						selected = mode == option,
+						onClick = { onMode(option) },
+						shape = SegmentedButtonDefaults.itemShape(index, options.size),
+						icon = {
+							Icon(
+								if (option == RecognizeMode.AI) Icons.Rounded.AutoAwesome else Icons.Rounded.DocumentScanner,
+								contentDescription = null,
+								modifier = Modifier.size(18.dp),
+							)
+						},
+					) { Text(stringResource(if (option == RecognizeMode.AI) R.string.lab_new_recognize_ai else R.string.lab_new_recognize_local), maxLines = 1) }
+				}
+			}
+		}
+		if (mode == RecognizeMode.AI && aiHost != null) {
+			Text(
+				stringResource(R.string.lab_new_recognize_ai_hint, aiHost),
+				style = MaterialTheme.typography.bodyMedium,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		} else when (recognition) {
 			null -> Unit
 			NewPanelRecognition.Running -> Row(verticalAlignment = Alignment.CenterVertically) {
 				CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

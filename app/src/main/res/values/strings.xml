@@ -702,6 +702,8 @@
 	<string name="labs_range_both">%1$s – %2$s</string>
 	<string name="labs_range_min">от %1$s</string>
 	<string name="labs_range_max">до %1$s</string>
+	<string name="labs_view_tiles">Плитками</string>
+	<string name="labs_view_list">Списком</string>
 	<string name="labs_range_none">не обнаружено</string>
 	<string name="labs_flag_below">Ниже нормы</string>
 	<string name="labs_flag_above">Выше нормы</string>
@@ -1029,6 +1031,9 @@
 	<string name="ai_model">Модель</string>
 	<string name="ai_privacy">Бланк — медицинские данные. Сервис обрабатывает их по своим правилам: прочитайте их, прежде чем подключать.</string>
 	<string name="ai_action">Через ИИ</string>
+	<string name="lab_new_recognize_local">На телефоне</string>
+	<string name="lab_new_recognize_ai">Через ИИ</string>
+	<string name="lab_new_recognize_ai_hint">После сохранения бланк будет предложено отправить на %1$s — с подтверждением, значения вы проверите перед добавлением.</string>
 	<string name="ai_action_file">Распознать через ИИ</string>
 	<string name="ai_confirm_title">Отправить бланк на распознавание?</string>
 	<string name="ai_confirm_text">Файлы (%1$d) будут отправлены на %2$s. Это медицинские данные: дальше с ними обращаются по правилам этого сервиса. Найденное вы проверите перед добавлением.</string>
