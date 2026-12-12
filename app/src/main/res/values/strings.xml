@@ -613,6 +613,15 @@
 	<string name="lab_file_open">Открыть</string>
 	<string name="lab_file_share">Поделиться</string>
 	<string name="lab_file_delete">Удалить файл</string>
+	<string name="lab_file_remove">Убрать файл</string>
+	<string name="lab_new_files">Бланк</string>
+	<string name="lab_new_files_hint">PDF из лаборатории распознаётся на устройстве: дата и лаборатория подставятся сразу, значения можно будет проверить после сохранения.</string>
+	<plurals name="lab_new_recognized">
+		<item quantity="one">Найдено %1$d значение — проверите после сохранения</item>
+		<item quantity="few">Найдено %1$d значения — проверите после сохранения</item>
+		<item quantity="many">Найдено %1$d значений — проверите после сохранения</item>
+		<item quantity="other">Найдено %1$d значения — проверите после сохранения</item>
+	</plurals>
 	<string name="lab_file_delete_title">Удалить файл?</string>
 	<string name="lab_file_delete_text">Файл «%1$s» будет удалён из набора и с устройства.</string>
 	<string name="lab_file_no_app">Нет приложения, чтобы открыть этот файл</string>

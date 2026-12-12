@@ -2,6 +2,10 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.LabFile
+import com.example.openhealth.app
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apartment
@@ -99,7 +103,8 @@ internal fun PanelEditSheet(
 	 */
 	existingImages: List<String>,
 	onDismiss: () -> Unit,
-	onSave: (LabPanel) -> Unit,
+	/** Набор и файлы бланка, прикреплённые в форме нового набора (у правки — пусто). */
+	onSave: (LabPanel, List<LabFile>) -> Unit,
 ) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
@@ -119,11 +124,34 @@ internal fun PanelEditSheet(
 	var date by remember { mutableStateOf(initial?.date ?: LocalDate.now()) }
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
 	var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+	// Файлы бланка нового набора: PDF распознаётся сразу, дата и лаборатория из бланка подставляются, если не заданы
+	val pendingFiles = remember { mutableStateListOf<LabFile>() }
+	var dateEdited by remember { mutableStateOf(false) }
+	var recognition by remember { mutableStateOf<NewPanelRecognition?>(null) }
+	val catalog by context.app.catalog.catalog.collectAsState()
+	fun addFiles(added: List<LabFile>) {
+		pendingFiles += added
+		val pdfs = pendingFiles.filter { LabFiles.isPdf(it.mime) }
+		if (added.none { LabFiles.isPdf(it.mime) } || pdfs.isEmpty()) return
+		recognition = NewPanelRecognition.Running
+		scope.launch {
+			recognition = when (val result = recognize(context, pdfs, catalog)) {
+				is Recognition.Found -> {
+					result.report.date?.let { if (!dateEdited) date = it }
+					result.report.laboratory?.let { if (laboratory.isBlank()) laboratory = it }
+					NewPanelRecognition.Found(result.report.values.size)
+				}
+				is Recognition.Nothing -> NewPanelRecognition.Nothing(result.message)
+			}
+		}
+	}
 	FormScreen(
 		title = stringResource(if (initial == null) R.string.labs_panel_new else R.string.labs_panel_edit),
 		onDismiss = {
 			// несохранённая новая картинка не нужна
 			if (imagePath != initial?.imagePath) scope.launch { releaseImage(imagePath, existingImages) }
+			// копии файлов несохранённого набора не нужны
+			pendingFiles.forEach { file -> scope.launch { LabFiles.remove(file.path) } }
 			onDismiss()
 		},
 		onSave = {
@@ -140,9 +168,10 @@ internal fun PanelEditSheet(
 					updatedAt = now,
 					imagePath = imagePath,
 				),
+				pendingFiles.toList(),
 			)
 		},
-		dirty = rememberDirty(name, date, laboratory, note, imagePath),
+		dirty = rememberDirty(name, date, laboratory, note, imagePath) || pendingFiles.isNotEmpty(),
 	) {
 		// Картинка набора по центру: касание картинки выбирает изображение, корзина убирает его
 		Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,7 +209,7 @@ internal fun PanelEditSheet(
 		DateField(
 			label = stringResource(R.string.labs_date),
 			value = date,
-			onChange = { date = it },
+			onChange = { date = it; dateEdited = true },
 			modifier = Modifier.fillMaxWidth(),
 		)
 		AppTextField(
@@ -201,6 +230,20 @@ internal fun PanelEditSheet(
 			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
 		)
+		if (initial == null) {
+			NewPanelFiles(
+				panelId = id,
+				files = pendingFiles,
+				photoName = stringResource(R.string.lab_file_photo_name, formatFullDate(date)),
+				recognition = recognition,
+				onAdd = ::addFiles,
+				onRemove = { file ->
+					pendingFiles.remove(file)
+					scope.launch { LabFiles.remove(file.path) }
+					if (pendingFiles.none { LabFiles.isPdf(it.mime) }) recognition = null
+				},
+			)
+		}
 	}
 	if (choosingImage) {
 		ImageChoiceDialog(

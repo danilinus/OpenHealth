@@ -42,12 +42,13 @@ private object Routes {
 	const val HEALTH_CONNECT = "healthconnect/{id}"
 	const val PROFILE_EDIT = "profileedit/{id}"
 	const val PROFILE_REFERENCES = "references/{id}"
-	const val LAB_PANEL = "labpanel/{id}/{panel}"
+	const val LAB_PANEL = "labpanel/{id}/{panel}?recognize={recognize}"
 
 	/** Ключ в состоянии экрана профиля: показатель, который открыть на «Показателях» после возврата с экрана набора. */
 	const val LABS_FOCUS = "labsFocus"
 
-	fun labPanel(id: String, panel: String) = "labpanel/$id/$panel"
+	/** [recognize] — сразу распознать PDF набора (новый набор, созданный с бланком). */
+	fun labPanel(id: String, panel: String, recognize: Boolean = false) = "labpanel/$id/$panel?recognize=$recognize"
 
 	fun profileReferences(id: String) = "references/$id"
 
@@ -144,7 +145,7 @@ fun AppNavigation(
 				NavScreen(motion) {
 					ProfileScreen(
 						profileId = id,
-						onOpenLabPanel = { panel -> nav.navigateFrom(entry, Routes.labPanel(id, panel)) },
+						onOpenLabPanel = { panel, recognize -> nav.navigateFrom(entry, Routes.labPanel(id, panel, recognize)) },
 						labsFocusRequest = labsFocus,
 						onLabsFocusHandled = { entry.savedStateHandle[Routes.LABS_FOCUS] = null },
 						deepLink = deepLink?.takeIf { it.profileId == id },
@@ -182,15 +183,21 @@ fun AppNavigation(
 			}
 			composable(
 				Routes.LAB_PANEL,
-				arguments = listOf(navArgument("id") { type = NavType.StringType }, navArgument("panel") { type = NavType.StringType }),
+				arguments = listOf(
+					navArgument("id") { type = NavType.StringType },
+					navArgument("panel") { type = NavType.StringType },
+					navArgument("recognize") { type = NavType.BoolType; defaultValue = false },
+				),
 			) { entry ->
 				val id = entry.arguments?.getString("id").orEmpty()
 				val panel = entry.arguments?.getString("panel").orEmpty()
+				val recognize = entry.arguments?.getBoolean("recognize") == true
 				NavScreen(motion) {
 					ProfileTheme(id) {
 						com.example.openhealth.ui.labs.LabPanelScreen(
 							profileId = id,
 							panelId = panel,
+							recognizeOnOpen = recognize,
 							onBack = { nav.popFrom(entry) },
 							onTrend = { key ->
 								if (nav.isTop(entry)) {

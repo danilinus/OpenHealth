@@ -178,7 +178,7 @@ fun ProfileScreen(
 	deepLink: DeepLink? = null,
 	onDeepLinkHandled: () -> Unit = {},
 	/** Открыть набор анализов на отдельном экране. */
-	onOpenLabPanel: (String) -> Unit = {},
+	onOpenLabPanel: (String, Boolean) -> Unit = { _, _ -> },
 	/** Показатель, который надо открыть на «Показателях» (пришёл с экрана набора); `null` — ничего. */
 	labsFocusRequest: String? = null,
 	onLabsFocusHandled: () -> Unit = {},
@@ -204,7 +204,7 @@ private fun ProfileScreenContent(
 	onMedicationChanged: (medicationId: String) -> Unit,
 	deepLink: DeepLink?,
 	onDeepLinkHandled: () -> Unit,
-	onOpenLabPanel: (String) -> Unit,
+	onOpenLabPanel: (String, Boolean) -> Unit,
 	labsFocusRequest: String?,
 	onLabsFocusHandled: () -> Unit,
 ) {
@@ -539,7 +539,7 @@ private fun ProfileScreenContent(
 							focus = labsFocus,
 							onFocus = { labsFocus = it },
 							tabsColor = tabsColor,
-							onOpenPanel = onOpenLabPanel,
+							onOpenPanel = { onOpenLabPanel(it, false) },
 						)
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,
@@ -649,6 +649,7 @@ private fun ProfileScreenContent(
 		labForms,
 		repository,
 		catalogSex = profile?.takeIf { it.kind == com.example.openhealth.domain.ProfileKind.HUMAN && it.sex != Sex.UNSPECIFIED }?.sex,
+		onOpenPanel = onOpenLabPanel,
 	)
 	when (val open = sheet) {
 		null -> Unit

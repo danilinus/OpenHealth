@@ -118,7 +118,13 @@ fun rememberLabFormsState(): LabFormsState = remember { LabFormsState() }
  * первого значения. [catalogSex] — пол для норм справочника; `null` — не подставлять.
  */
 @Composable
-fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com.example.openhealth.domain.Sex?) {
+fun LabForms(
+	forms: LabFormsState,
+	repository: HealthRepository,
+	catalogSex: com.example.openhealth.domain.Sex?,
+	/** Открыть экран набора; `true` — сразу распознать его PDF (новый набор с бланком). */
+	onOpenPanel: ((String, Boolean) -> Unit)? = null,
+) {
 	val scope = rememberCoroutineScope()
 	val valuesFlow = remember(repository) { repository.observeLabValues() }
 	val values by valuesFlow.collectAsState(initial = emptyList())
@@ -142,10 +148,16 @@ fun LabForms(forms: LabFormsState, repository: HealthRepository, catalogSex: com
 				initial = edit.panel,
 				existingImages = existingImages,
 				onDismiss = { forms.panel = null },
-				onSave = { panel ->
-					scope.launch { repository.saveLabPanel(panel) }
+				onSave = { panel, files ->
+					scope.launch {
+						repository.saveLabPanel(panel)
+						files.forEach { repository.saveLabFile(it) }
+					}
 					forms.panel = null
-					if (edit.panel == null) {
+					if (edit.panel == null && onOpenPanel != null && files.any { LabFiles.isPdf(it.mime) }) {
+						// новый набор с бланком: экран набора и проверка распознанных значений
+						onOpenPanel(panel.id, true)
+					} else if (edit.panel == null) {
 						// новый набор: раскрываем его и сразу вводим значения
 						forms.expandedPanel = panel.id
 						forms.value = ValueEdit(panel.id, null)
