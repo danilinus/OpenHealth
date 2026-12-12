@@ -137,7 +137,7 @@ object LabTableReader {
 
 	private class Cell(val lines: MutableList<PdfFragment> = ArrayList())
 
-	private class Draft(val anchor: PdfFragment, val section: String) {
+	private class Draft(val anchor: PdfFragment, var section: String) {
 		val name = Cell()
 		val unit = Cell()
 		val reference = Cell()
@@ -153,6 +153,8 @@ object LabTableReader {
 		var current: Draft? = null
 		val drafts = ArrayList<Draft>()
 		var next = 0
+		// Куски без строки таблицы: может быть, это верх ячейки, выровненной по центру строки (см. [adopt])
+		val orphans = ArrayList<Orphan>()
 		for (f in sorted) {
 			// Строка таблицы начинается чуть выше базовой линии результата: единица и норма бывают набраны мельче и выше
 			while (next < anchors.size && anchors[next].y - anchors[next].size * 0.6f <= f.y) {
@@ -171,10 +173,14 @@ object LabTableReader {
 				cell.lines += f
 			} else if (column == Column.NAME && f.size >= rowSize * 0.85f && f.text.length <= 90) {
 				// Название без результата рядом — заголовок раздела; следующие строки уже не продолжают прежнюю
+				orphans += Orphan(f, column, section)
 				section = f.text.trim()
 				current = null
+			} else {
+				orphans += Orphan(f, column, section)
 			}
 		}
+		adopt(orphans, drafts)
 		drafts.forEach { d ->
 			val name = joinLines(d.name.lines)
 			if (name.isNotBlank()) {
@@ -182,6 +188,37 @@ object LabTableReader {
 			}
 		}
 		return section
+	}
+
+	private class Orphan(val f: PdfFragment, val column: Column, val sectionBefore: String)
+
+	/**
+	 * Ячейки по центру строки: в длинной норме или названии первая строка набрана выше результата и не попадает в строку
+	 * таблицы. Такой кусок — начало ячейки следующей строки, если он вплотную над её первой строкой и тем же кеглем.
+	 * Название так приклеивается, только если ячейка названия и правда сдвинута вниз от результата (иначе это заголовок
+	 * раздела над строкой).
+	 */
+	private fun adopt(orphans: List<Orphan>, drafts: List<Draft>) {
+		for (o in orphans.sortedByDescending { it.f.y }) {
+			val f = o.f
+			val draft = drafts.firstOrNull { it.anchor.y > f.y } ?: continue
+			val cell = when (o.column) {
+				Column.NAME -> draft.name
+				Column.UNIT -> draft.unit
+				else -> draft.reference
+			}
+			val first = cell.lines.firstOrNull() ?: continue
+			val gap = first.y - f.y
+			if (gap <= 0f || gap > maxOf(f.size, first.size) * 2.0f) continue
+			if (kotlin.math.abs(f.size - first.size) > first.size * 0.1f || f.bold != first.bold) continue
+			if (o.column == Column.NAME) {
+				// Две строки по центру: верхняя выше результата, нижняя — ниже
+				if (first.y - draft.anchor.y < first.size * 0.25f || draft.anchor.y - f.y < f.size * 0.25f) continue
+				val text = f.text.trim()
+				drafts.forEach { if (it.section == text) it.section = o.sectionBefore }
+			}
+			cell.lines.add(0, f)
+		}
 	}
 
 	/**
