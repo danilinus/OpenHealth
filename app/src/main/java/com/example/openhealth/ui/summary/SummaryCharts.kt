@@ -149,7 +149,10 @@ private fun Stat(value: String, caption: String, color: Color, modifier: Modifie
 	}
 }
 
-/** Столбик на каждый день: полный — всё принято, неполный — часть, красный огрызок — пропуск, точка — день ещё идёт. */
+/**
+ * Столбик на каждый день: полный — всё принято, неполный — часть, красный огрызок — пропуск, точка — день ещё идёт и
+ * ничего не принято; идущий день с принятыми приёмами — доля принятого основным цветом (1 из 2 — половина).
+ */
 @Composable
 private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<LocalDate, com.example.openhealth.domain.DayCount>) {
 	val colors = MaterialTheme.colorScheme
@@ -167,7 +170,11 @@ private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<Loca
 				DayMark.TAKEN -> 1f to colors.primary
 				DayMark.PARTIAL -> ((count?.done ?: 1).toFloat() / (count?.planned ?: 2).coerceAtLeast(1)).coerceIn(0.2f, 0.9f) to colors.tertiary
 				DayMark.MISSED, DayMark.SKIPPED -> 0.22f to colors.outline
-				DayMark.PENDING -> 0.1f to colors.outline
+				DayMark.PENDING -> if (count != null && count.done > 0 && count.planned > 0) {
+					(count.done.toFloat() / count.planned).coerceIn(0.2f, 1f) to colors.primary
+				} else {
+					0.1f to colors.outline
+				}
 				DayMark.NONE -> 0f to Color.Transparent
 			}
 			if (fraction > 0f) {
