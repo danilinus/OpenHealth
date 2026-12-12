@@ -22,6 +22,8 @@ data class RecognizedValue(
 	val specimen: LabSpecimen = LabSpecimen.UNKNOWN,
 	/** Норма как в бланке, если она не одна или словами («не обнаружено»): показывается при проверке. */
 	val refText: String = "",
+	/** Норма словами — допустимые результаты («соломенно-жёлтый», «жёлтый»). */
+	val refWords: List<String> = emptyList(),
 ) {
 	/** В бланке граница («< 0,5»), а не точное число. */
 	val approximate: Boolean get() = comparator != LabComparator.EXACT
@@ -148,9 +150,11 @@ object LabReportParser {
 		}
 		// Результат не числом: «соломенный», «не обнаружены», «+-»; норма словами «не обнаружено» — до 0
 		if (result.length > 40 || result.none { it.isLetterOrDigit() || it == '+' || it == '±' || it == '-' }) return null
+		// Норма перечнем слов («соломенно-жёлтый, жёлтый») — допустимые результаты
+		val words = if (range == null) LabQualitative.words(reference.joinToString(", ")).orEmpty() else emptyList()
 		return RecognizedValue(
 			shownName, null, unit.takeIf { LabQualitative.of(result) != null }.orEmpty(), range?.min, range?.max, source, lab?.code,
-			text = result, specimen = specimen, refText = refText,
+			text = result, specimen = specimen, refText = refText.takeIf { words.isEmpty() }.orEmpty(), refWords = words,
 		)
 	}
 

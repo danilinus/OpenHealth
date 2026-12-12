@@ -432,9 +432,10 @@ private fun ZonesSheet(
 	val green = remember { RangeInput(initial?.green) }
 	val yellow = remember { RangeInput(initial?.yellow) }
 	val orange = remember { RangeInput(initial?.orange) }
-	var extra by remember { mutableStateOf(initial?.hasOuterZones == true) }
-	val zones = ReferenceZones(green.range, if (extra) yellow.range else ReferenceRange(), if (extra) orange.range else ReferenceRange())
-	val fieldsOk = green.ok && (!extra || (yellow.ok && orange.ok))
+	// Сколько внешних зон открыто: 0 — только норма, 1 — и жёлтая, 2 — и оранжевая; добавляются по одной
+	var shown by remember { mutableStateOf(if (initial == null) 0 else if (!initial.orange.isEmpty) 2 else if (!initial.yellow.isEmpty) 1 else 0) }
+	val zones = ReferenceZones(green.range, if (shown >= 1) yellow.range else ReferenceRange(), if (shown >= 2) orange.range else ReferenceRange())
+	val fieldsOk = green.ok && (shown < 1 || yellow.ok) && (shown < 2 || orange.ok)
 	val nested = !fieldsOk || zones.isValid
 	EditSheet(
 		title = title,
@@ -442,7 +443,7 @@ private fun ZonesSheet(
 		saveEnabled = fieldsOk && nested && (name == null || nameText.isNotBlank()),
 		onDismiss = onDismiss,
 		onSave = { onSave(name?.let { nameText.trim() }, unitText.trim(), zones) },
-		dirty = rememberDirty(nameText, unitText, green.min, green.max, yellow.min, yellow.max, orange.min, orange.max, extra),
+		dirty = rememberDirty(nameText, unitText, green.min, green.max, yellow.min, yellow.max, orange.min, orange.max, shown),
 		extraAction = if (canDelete) stringResource(R.string.references_delete) to onDelete else null,
 	) {
 		if (name != null) {
@@ -468,19 +469,20 @@ private fun ZonesSheet(
 		}
 		val palette = zonePalette()
 		ZoneFields(stringResource(R.string.references_green), palette.green, green)
-		if (extra) {
-			ZoneFields(stringResource(R.string.references_yellow), palette.yellow, yellow)
-			ZoneFields(stringResource(R.string.references_orange), palette.orange, orange)
+		if (shown >= 1) ZoneFields(stringResource(R.string.references_yellow), palette.yellow, yellow)
+		if (shown >= 2) ZoneFields(stringResource(R.string.references_orange), palette.orange, orange)
+		if (shown >= 1) {
 			Text(
 				stringResource(if (nested) R.string.references_zones_hint else R.string.references_zones_error),
 				style = MaterialTheme.typography.bodySmall,
 				color = if (nested) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
 			)
-		} else {
-			TextButton(onClick = { extra = true }, shapes = ButtonDefaults.shapes()) {
+		}
+		if (shown < 2) {
+			TextButton(onClick = { shown += 1 }, shapes = ButtonDefaults.shapes()) {
 				Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
 				Spacer(Modifier.width(8.dp))
-				Text(stringResource(R.string.references_more_zones))
+				Text(stringResource(if (shown == 0) R.string.references_add_yellow else R.string.references_add_orange))
 			}
 		}
 	}

@@ -219,7 +219,7 @@ interface HealthDao {
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 		LabFileEntity::class,
 	],
-	version = 15,
+	version = 16,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -454,7 +454,14 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/** Норма словами у значения анализа (цвет, прозрачность): допустимые результаты. */
+		val MIGRATION_15_16 = object : Migration(15, 16) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL("ALTER TABLE `lab_values` ADD COLUMN `refWords` TEXT NOT NULL DEFAULT ''")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
 	}
 }

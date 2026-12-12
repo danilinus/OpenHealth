@@ -665,7 +665,9 @@
 	</plurals>
 	<string name="lab_recognize_exists">уже есть в наборе</string>
 	<string name="lab_recognize_not_in_catalog">нет в справочнике — проверьте название</string>
-	<string name="lab_recognize_ref_text">норма в бланке: %1$s</string>
+	<string name="lab_recognize_ref_variants">Нормы в бланке</string>
+	<string name="lab_recognize_ref_more">и ещё %1$d…</string>
+	<string name="lab_recognize_source">Строка бланка: %1$s</string>
 	<string name="lab_specimen_serum">сыворотка</string>
 	<string name="lab_specimen_plasma">плазма</string>
 	<string name="lab_specimen_blood">кровь</string>
@@ -675,7 +677,6 @@
 	<string name="lab_specimen_csf">ликвор</string>
 	<string name="lab_specimen_swab">мазок</string>
 	<string name="lab_specimen_semen">эякулят</string>
-	<string name="lab_recognize_bound">сохранится как в бланке: %1$s</string>
 	<string name="lab_recognize_maybe">нет в справочнике — возможно, «%1$s»; нажмите, чтобы выбрать</string>
 	<string name="labs_value_similar">Возможно, это</string>
 	<string name="lab_recognize_only_pdf">Распознаются пока только PDF с текстом. Фото и сканы — позже.</string>
@@ -711,6 +712,9 @@
 	<string name="labs_flag_above">Выше нормы</string>
 	<string name="labs_flag_normal">В норме</string>
 	<string name="labs_flag_none">Без нормы</string>
+	<string name="labs_flag_outside">Не как в норме</string>
+	<string name="labs_ref_words">Норма словами</string>
+	<string name="labs_ref_words_hint">Допустимые результаты через запятую: «соломенно-жёлтый, жёлтый»</string>
 	<string name="summary_title">Сводка приёмов</string>
 	<string name="summary_week">Неделя</string>
 	<string name="summary_month">Месяц</string>
@@ -966,7 +970,9 @@
 	<string name="references_green">Норма (зелёная зона)</string>
 	<string name="references_yellow">Жёлтая зона</string>
 	<string name="references_orange">Оранжевая зона</string>
-	<string name="references_more_zones">Жёлтая и оранжевая зоны</string>
+	<string name="references_add_yellow">Добавить жёлтую зону</string>
+	<string name="references_add_orange">Добавить оранжевую зону</string>
+	<string name="labs_zones_hint">Зоны общие для всех значений этого показателя и сохраняются в «Нормы» профиля. Пустая граница — как у зоны внутри.</string>
 	<string name="references_zones_hint">Пустая граница совпадает с границей зоны внутри. Всё, что вне зон, — красная зона.</string>
 	<string name="references_zones_error">Зоны вкладываются друг в друга: норма внутри жёлтой, жёлтая внутри оранжевой</string>
 	<string name="references_zone_yellow_short">жёлтая %1$s</string>

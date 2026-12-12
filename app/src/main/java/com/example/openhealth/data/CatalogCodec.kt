@@ -58,6 +58,7 @@ object CatalogCodec {
 		val norms: List<NormDto> = emptyList(),
 		val specimen: String? = null,
 		val description: Map<String, String> = emptyMap(),
+		val normWords: Map<String, List<String>> = emptyMap(),
 	)
 
 	@Serializable
@@ -90,6 +91,7 @@ object CatalogCodec {
 					norms = norms(lab.zones, lab.norms),
 					specimen = LabSpecimen.of(lab.specimen),
 					description = lab.description,
+					normWords = lab.normWords.mapValues { (_, words) -> words.map { it.trim() }.filter { it.isNotEmpty() } }.filterValues { it.isNotEmpty() },
 				)
 			},
 		)

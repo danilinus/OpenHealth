@@ -62,6 +62,8 @@ data class LabValueEntity(
 	@ColumnInfo(defaultValue = "") val text: String = "",
 	/** Материал анализа; Room 15. */
 	@ColumnInfo(defaultValue = "") val specimen: String = "",
+	/** Норма словами — допустимые результаты по одному в строке; Room 16. */
+	@ColumnInfo(defaultValue = "") val refWords: String = "",
 )
 
 fun LabPanelEntity.toDomain() = LabPanel(
@@ -81,10 +83,12 @@ fun LabValueEntity.toDomain() = LabValue(
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 	comparator = runCatching { LabComparator.valueOf(comparator) }.getOrDefault(LabComparator.EXACT),
 	text = if (value == null && text.isBlank()) "?" else text, specimen = specimen,
+	refWords = refWords.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
 )
 
 fun LabValue.toEntity() = LabValueEntity(
 	id = id, panelId = panelId, parameterName = parameterName, value = value, unit = unit, refMin = refMin, refMax = refMax,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 	comparator = comparator.name, text = text, specimen = specimen,
+	refWords = refWords.joinToString("\n") { it.replace('\n', ' ').trim() },
 )

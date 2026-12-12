@@ -72,7 +72,7 @@ class HealthMigrationTest {
 	 */
 	@Test
 	fun openingVersion1RunsWholeChainToVersion14() {
-		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13, 13 to 14, 14 to 15), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
+		assertEquals(listOf(1 to 2, 2 to 3, 3 to 4, 4 to 5, 5 to 6, 6 to 7, 7 to 8, 8 to 9, 9 to 10, 10 to 11, 11 to 12, 12 to 13, 13 to 14, 14 to 15, 15 to 16), HealthDatabase.MIGRATIONS.map { it.startVersion to it.endVersion })
 
 		conn = BundledSQLiteDriver().open(":memory:")
 		SchemaTestUtil.createSchema(conn, schemaName, 1)
@@ -82,11 +82,11 @@ class HealthMigrationTest {
 			next.migrate(conn)
 			version = next.endVersion
 		}
-		assertEquals(15, version)
+		assertEquals(16, version)
 
 		val expected = BundledSQLiteDriver().open(":memory:")
 		try {
-			SchemaTestUtil.createSchema(expected, schemaName, 15)
+			SchemaTestUtil.createSchema(expected, schemaName, 16)
 			assertEquals(SchemaTestUtil.tables(expected), SchemaTestUtil.tables(conn))
 			for (table in SchemaTestUtil.tables(expected)) {
 				assertEquals(SchemaTestUtil.columns(expected, table), SchemaTestUtil.columns(conn, table), "колонки таблицы $table")
@@ -328,6 +328,27 @@ class HealthMigrationTest {
 			SchemaTestUtil.createSchema(expected, schemaName, 15)
 			assertEquals(SchemaTestUtil.columns(expected, "lab_values"), SchemaTestUtil.columns(conn, "lab_values"))
 			assertEquals(SchemaTestUtil.indexes(expected, "lab_values"), SchemaTestUtil.indexes(conn, "lab_values"))
+		} finally {
+			expected.close()
+		}
+	}
+
+	@Test
+	fun migrate15to16AddsWordNormAndKeepsValues() {
+		conn = BundledSQLiteDriver().open(":memory:")
+		SchemaTestUtil.createSchema(conn, schemaName, 15)
+		conn.execSQL(
+			"INSERT INTO lab_values (id, panelId, parameterName, value, unit, refMin, refMax, createdAt, updatedAt, deleted, text) " +
+				"VALUES ('v1', 'p1', 'Тест-цвет', NULL, '', NULL, NULL, 1, 2, 0, 'тестовый')",
+		)
+
+		HealthDatabase.MIGRATION_15_16.migrate(conn)
+
+		assertEquals(listOf(listOf("v1", "тестовый", "")), conn.rows("SELECT id, text, refWords FROM lab_values"))
+		val expected = BundledSQLiteDriver().open(":memory:")
+		try {
+			SchemaTestUtil.createSchema(expected, schemaName, 16)
+			assertEquals(SchemaTestUtil.columns(expected, "lab_values"), SchemaTestUtil.columns(conn, "lab_values"))
 		} finally {
 			expected.close()
 		}

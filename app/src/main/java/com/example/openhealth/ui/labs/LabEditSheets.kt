@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.rounded.Apartment
 import androidx.compose.material.icons.rounded.Title
 import com.example.openhealth.ui.common.AppTextField
@@ -31,8 +32,13 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.background
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.ReferenceRange
+import com.example.openhealth.domain.ReferenceZones
 import com.example.openhealth.domain.ReferenceCatalog
 import com.example.openhealth.domain.ReferenceBook
 import com.example.openhealth.domain.LabUnits
@@ -338,6 +344,11 @@ internal fun ValueEditSheet(
 	onDismiss: () -> Unit,
 	/** Сохранить значение; `more` — сразу открыть ввод следующего значения этого набора. */
 	onSave: (LabValue, more: Boolean) -> Unit,
+	/**
+	 * Сохранить жёлтую и оранжевую зоны показателя в нормы профиля (название, единица, зоны); `null` — зоны в форме не
+	 * показываются.
+	 */
+	onSaveZones: ((String, String, ReferenceZones) -> Unit)? = null,
 ) {
 	val language = stringResource(R.string.catalog_language)
 	// Последнее значение каждого параметра: из него подставляются единица и границы нормы
@@ -357,6 +368,9 @@ internal fun ValueEditSheet(
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
+	// Норма словами у результата текстом: допустимые слова через запятую
+	var refWords by remember { mutableStateOf(initial?.refWords.orEmpty().joinToString(", ")) }
+	val parsedWords = refWords.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
 
 	val catalogLab = remember(name, catalog) { catalog?.find(name) }
 	val reference = remember(name, references, catalog) { CatalogRules.findLab(references, name, catalog) }
@@ -416,6 +430,7 @@ internal fun ValueEditSheet(
 			comparator = if (textMode) LabComparator.EXACT else effectiveComparator,
 			text = if (textMode) value.trim() else "",
 			specimen = initial?.specimen.orEmpty(),
+			refWords = if (textMode) parsedWords else emptyList(),
 			unit = unit.trim(),
 			refMin = parsedMin,
 			refMax = parsedMax,
@@ -438,6 +453,7 @@ internal fun ValueEditSheet(
 			refMin = formatAmount(norm.min)
 			refMax = formatAmount(norm.max)
 		}
+		if (refWords.isBlank()) s.lab?.words(language)?.takeIf { it.isNotEmpty() }?.let { refWords = it.joinToString(", ") }
 		// Параметр выбран — дальше вводится результат
 		valueFocus.requestFocus()
 	}
@@ -454,19 +470,55 @@ internal fun ValueEditSheet(
 	// Ошибки показываются после попытки сохранить, а не пока поле ещё заполняется
 	var attempted by remember { mutableStateOf(false) }
 	val valid = name.isNotBlank() && resultOk && minOk && maxOk && orderOk
+	// Жёлтая и оранжевая зоны — из норм профиля для этого показателя, общие для всех его значений. По умолчанию скрыты,
+	// кнопка открывает следующую зону
+	val storedZones = reference?.zones?.let { z -> if (reference.unit.isBlank() || unit.isBlank() || LabUnits.same(reference.unit, unit)) z else LabUnits.convert(z, reference.unit, unit, lab) }
+	var zonesShown by remember { mutableStateOf(-1) }
+	var yellowMin by remember { mutableStateOf("") }
+	var yellowMax by remember { mutableStateOf("") }
+	var orangeMin by remember { mutableStateOf("") }
+	var orangeMax by remember { mutableStateOf("") }
+	// Зоны из норм профиля подставляются, когда показатель стал известен (один раз)
+	LaunchedEffect(storedZones) {
+		if (zonesShown >= 0 || storedZones == null) return@LaunchedEffect
+		yellowMin = formatAmount(storedZones.yellow.min); yellowMax = formatAmount(storedZones.yellow.max)
+		orangeMin = formatAmount(storedZones.orange.min); orangeMax = formatAmount(storedZones.orange.max)
+		zonesShown = when {
+			!storedZones.orange.isEmpty -> 2
+			!storedZones.yellow.isEmpty -> 1
+			else -> 0
+		}
+	}
+	val shown = zonesShown.coerceAtLeast(0)
+	val yellowRange = ReferenceRange(yellowMin.toLabAmount(), yellowMax.toLabAmount()).takeIf { shown >= 1 } ?: ReferenceRange()
+	val orangeRange = ReferenceRange(orangeMin.toLabAmount(), orangeMax.toLabAmount()).takeIf { shown >= 2 } ?: ReferenceRange()
+	val zonesTouched = onSaveZones != null && shown > 0 &&
+		(yellowRange != (storedZones?.yellow ?: ReferenceRange()) || orangeRange != (storedZones?.orange ?: ReferenceRange()))
+	// Норма для проверки вложенности: из формы, а без неё — из норм профиля
+	val zonesGreen = ReferenceRange(parsedMin, parsedMax).takeUnless { it.isEmpty } ?: storedZones?.green ?: ReferenceRange()
+	val newZones = ReferenceZones(zonesGreen, yellowRange, orangeRange)
+	val zonesOk = !zonesTouched || newZones.isValid
+
 	fun save(more: Boolean) {
-		if (!valid) {
+		if (!valid || !zonesOk) {
 			attempted = true
 			return
 		}
-		build()?.let { onSave(it, more) }
+		val value = build() ?: return
+		if (zonesTouched) {
+			// В норму профиля — в её единице; новая норма профиля — в единице значения
+			val target = reference?.unit?.takeIf { it.isNotBlank() } ?: unit.trim()
+			val zones = if (LabUnits.same(target, unit) || unit.isBlank()) newZones else LabUnits.convert(newZones, unit, target, lab) ?: newZones
+			onSaveZones?.invoke(reference?.name ?: value.parameterName, target, zones)
+		}
+		onSave(value, more)
 	}
 
 	FormScreen(
 		title = stringResource(if (initial == null) R.string.labs_value_new else R.string.labs_value_edit),
 		onDismiss = onDismiss,
 		onSave = { save(more = false) },
-		dirty = rememberDirty(name, value, unit, refMin, refMax),
+		dirty = rememberDirty(name, value, unit, refMin, refMax, refWords),
 	) {
 		Column {
 			AppTextField(
@@ -550,6 +602,18 @@ internal fun ValueEditSheet(
 		} else if (unit.isNotBlank() && LabUnits.find(unit) == null) {
 			Text(stringResource(R.string.labs_unit_custom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
+		// Результат словами: норма — перечень допустимых слов («соломенно-жёлтый, жёлтый»)
+		if (textMode) {
+			AppTextField(
+				value = refWords,
+				onValueChange = { refWords = it },
+				singleLine = true,
+				label = { Text(stringResource(R.string.labs_ref_words)) },
+				supportingText = { Text(stringResource(R.string.labs_ref_words_hint)) },
+				keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+				modifier = Modifier.fillMaxWidth(),
+			)
+		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
 			AppTextField(
 				value = refMin,
@@ -571,11 +635,62 @@ internal fun ValueEditSheet(
 				modifier = Modifier.weight(1f),
 			)
 		}
+		if (onSaveZones != null) {
+			val palette = com.example.openhealth.ui.common.zonePalette()
+			if (shown >= 1) ZoneRangeFields(stringResource(R.string.references_yellow), palette.yellow, yellowMin, yellowMax, { yellowMin = it }, { yellowMax = it })
+			if (shown >= 2) ZoneRangeFields(stringResource(R.string.references_orange), palette.orange, orangeMin, orangeMax, { orangeMin = it }, { orangeMax = it })
+			if (shown >= 1) {
+				Text(
+					stringResource(if (zonesOk) R.string.labs_zones_hint else R.string.references_zones_error),
+					style = MaterialTheme.typography.bodySmall,
+					color = if (zonesOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+				)
+			}
+			if (shown < 2) {
+				TextButton(onClick = { zonesShown = shown + 1 }, shapes = ButtonDefaults.shapes()) {
+					Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+					Spacer(Modifier.width(8.dp))
+					Text(stringResource(if (shown == 0) R.string.references_add_yellow else R.string.references_add_orange))
+				}
+			}
+		}
 		// Как «Сохранить с графиком» у препарата: следующее значение того же набора сразу
 		if (initial == null) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { save(more = true) }, modifier = Modifier.fillMaxWidth()) {
 				Text(stringResource(R.string.labs_save_more))
 			}
+		}
+	}
+}
+
+/** Зона нормы в форме значения: подпись с цветной точкой и поля «от» и «до». */
+@Composable
+private fun ZoneRangeFields(label: String, color: androidx.compose.ui.graphics.Color, min: String, max: String, onMin: (String) -> Unit, onMax: (String) -> Unit) {
+	Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+		Row(verticalAlignment = Alignment.CenterVertically) {
+			Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+			Spacer(Modifier.width(8.dp))
+			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		}
+		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			AppTextField(
+				value = min,
+				onValueChange = onMin,
+				singleLine = true,
+				isError = min.isNotBlank() && min.toLabAmount() == null,
+				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+				label = { Text(stringResource(R.string.references_min)) },
+				modifier = Modifier.weight(1f),
+			)
+			AppTextField(
+				value = max,
+				onValueChange = onMax,
+				singleLine = true,
+				isError = max.isNotBlank() && max.toLabAmount() == null,
+				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+				label = { Text(stringResource(R.string.references_max)) },
+				modifier = Modifier.weight(1f),
+			)
 		}
 	}
 }

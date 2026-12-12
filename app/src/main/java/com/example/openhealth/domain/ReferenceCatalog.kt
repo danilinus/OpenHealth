@@ -26,7 +26,12 @@ data class CatalogLab(
 	val specimen: LabSpecimen = LabSpecimen.UNKNOWN,
 	/** Пояснение к параметру: что показывает, особенности сдачи. */
 	val description: Map<String, String> = emptyMap(),
+	/** Норма словами по языкам: допустимые результаты («соломенно-жёлтый», «прозрачная»). */
+	val normWords: Map<String, List<String>> = emptyMap(),
 ) {
+	/** Норма словами на языке [language] (или русская); пусто — нормы словами нет. */
+	fun words(language: String = "ru"): List<String> = normWords[language] ?: normWords["ru"] ?: normWords.values.firstOrNull().orEmpty()
+
 	/** Зоны для человека [context]; `null` — подходящей нормы в справочнике нет. */
 	fun zonesFor(context: NormContext): ReferenceZones? = Norms.pick(norms, context)?.zones
 

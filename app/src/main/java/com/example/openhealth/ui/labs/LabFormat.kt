@@ -37,6 +37,7 @@ internal fun flagText(flag: LabFlag): String = stringResource(
 		LabFlag.ABOVE -> R.string.labs_flag_above
 		LabFlag.NORMAL -> R.string.labs_flag_normal
 		LabFlag.NO_REFERENCE -> R.string.labs_flag_none
+		LabFlag.OUTSIDE -> R.string.labs_flag_outside
 	},
 )
 
@@ -44,10 +45,11 @@ internal fun flagText(flag: LabFlag): String = stringResource(
 @Composable
 internal fun zoneColor(zone: Zone?): Color = zone?.let { com.example.openhealth.ui.common.zonePalette().of(it) } ?: MaterialTheme.colorScheme.onSurface
 
-/** Текст референса («Норма: 4 – 5.6», «Норма: от 4»), `null`, если границ нет. */
+/** Текст референса («Норма: 4 – 5.6», «Норма: от 4», «Норма: соломенно-жёлтый, жёлтый»), `null`, если нормы нет. */
 @Composable
-internal fun referenceText(refMin: BigDecimal?, refMax: BigDecimal?): String? {
+internal fun referenceText(refMin: BigDecimal?, refMax: BigDecimal?, words: List<String> = emptyList()): String? {
 	val range = when {
+		words.isNotEmpty() -> words.joinToString(", ")
 		// «До 0» — норма «не обнаружено»
 		refMax != null && refMax.signum() == 0 && (refMin == null || refMin.signum() == 0) -> stringResource(R.string.labs_range_none)
 		refMin != null && refMax != null -> stringResource(R.string.labs_range_both, formatAmount(refMin), formatAmount(refMax))

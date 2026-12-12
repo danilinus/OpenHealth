@@ -273,6 +273,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 					ValueRow(
 						value = value,
 						zones = value.zones(norms),
+						words = value.words(norms),
 						onEdit = { forms.value = ValueEdit(panelId, value) },
 						onDelete = { deleteValue = value },
 						onTrend = { trendKey = LabStats.key(value.parameterName, catalog) }.takeIf {

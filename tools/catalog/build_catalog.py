@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-VERSION = 3
+VERSION = 4
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "catalog", "references.json")
@@ -82,7 +82,7 @@ def m(green, **kw):
 LABS = []
 
 
-def lab(code, group, ru, en, aliases=(), unit="", norms=(), molar=None, specimen=None, units=None, desc=None):
+def lab(code, group, ru, en, aliases=(), unit="", norms=(), molar=None, specimen=None, units=None, desc=None, words=None):
     item = {"code": code, "group": group, "names": {"ru": ru, "en": en}}
     if aliases:
         item["aliases"] = list(aliases)
@@ -98,6 +98,9 @@ def lab(code, group, ru, en, aliases=(), unit="", norms=(), molar=None, specimen
         item["description"] = {"ru": desc}
     if norms:
         item["norms"] = list(norms)
+    if words:
+        # Норма словами: допустимые результаты (цвет, прозрачность)
+        item["normWords"] = {"ru": list(words)}
     LABS.append(item)
 
 
@@ -362,17 +365,19 @@ lab("rh_factor", "infections", "Резус-фактор", "Rh factor", ["Rh", "�
 
 # ---------------------------------------------------------------- Анализ мочи (материал — моча)
 U = "urine"
-lab("urine_color", "urine", "Цвет мочи", "Urine color", ["Цвет (моча)", "Цвет"], specimen=U)
-lab("urine_clarity", "urine", "Прозрачность мочи", "Urine clarity", ["Прозрачность (моча)", "Прозрачность"], specimen=U)
+lab("urine_color", "urine", "Цвет мочи", "Urine color", ["Цвет (моча)", "Цвет"], specimen=U,
+    words=["соломенно-жёлтый", "светло-жёлтый", "жёлтый"])
+lab("urine_clarity", "urine", "Прозрачность мочи", "Urine clarity", ["Прозрачность (моча)", "Прозрачность"], specimen=U,
+    words=["прозрачная"])
 lab("urine_ph", "urine", "Реакция мочи (pH)", "Urine pH", ["pH мочи", "Реакция мочи", "pH (моча)", "Кислотность мочи"], "", [z("5.0..7.0", yellow="4.5..8.0")], specimen=U)
 lab("urine_sg", "urine", "Удельный вес мочи", "Urine specific gravity", ["Удельный вес (моча)", "Удельный вес", "Относительная плотность мочи", "Плотность мочи", "SG"], "", [z("1.010..1.025", yellow="1.005..1.030")], specimen=U)
 lab("urine_protein", "urine", "Белок в моче", "Urine protein", ["Белок мочи", "Белок (моча)", "PRO"], "г/л", [z("..0.14")], specimen=U)
 lab("urine_glucose", "urine", "Глюкоза в моче", "Urine glucose", ["Глюкоза мочи", "Глюкоза (моча)", "GLU (моча)"], "ммоль/л", [z("..2.8")], specimen=U)
 lab("urine_ketones", "urine", "Кетоновые тела в моче", "Urine ketones", ["Кетоновые тела", "Кетоновые тела (моча)", "Кетоны", "KET"], "ммоль/л", [z("..0.5")], specimen=U)
-lab("urine_bilirubin", "urine", "Билирубин в моче", "Urine bilirubin", ["Билирубин (моча)", "BIL (моча)"], specimen=U)
+lab("urine_bilirubin", "urine", "Билирубин в моче", "Urine bilirubin", ["Билирубин (моча)", "BIL (моча)"], specimen=U, words=["не обнаружено"])
 lab("urine_urobilinogen", "urine", "Уробилиноген в моче", "Urine urobilinogen", ["Уробилиноген", "Уробилиноген (моча)", "UBG"], "мкмоль/л", [z("..34")], specimen=U)
-lab("urine_nitrite", "urine", "Нитриты в моче", "Urine nitrite", ["Нитриты", "Нитриты (моча)", "NIT"], specimen=U)
-lab("urine_hemoglobin", "urine", "Гемоглобин в моче", "Urine hemoglobin", ["Гемоглобин (моча)", "Кровь в моче", "BLD"], specimen=U)
+lab("urine_nitrite", "urine", "Нитриты в моче", "Urine nitrite", ["Нитриты", "Нитриты (моча)", "NIT"], specimen=U, words=["не обнаружено"])
+lab("urine_hemoglobin", "urine", "Гемоглобин в моче", "Urine hemoglobin", ["Гемоглобин (моча)", "Кровь в моче", "BLD"], specimen=U, words=["не обнаружено"])
 # Тест-полоска (физико-химические свойства) и микроскопия осадка — разные исследования с разными нормами: на полоске
 # «не обнаружено», в осадке — счёт клеток. Разбор бланка выбирает вариант «(тест-полоска)» по разделу бланка.
 lab("urine_le", "urine", "Лейкоцитарная эстераза", "Leukocyte esterase", ["Лейкоциты в моче (тест-полоска)", "Лейкоциты (тест-полоска)", "LEU"], "/мкл", [z("..0")], specimen=U)

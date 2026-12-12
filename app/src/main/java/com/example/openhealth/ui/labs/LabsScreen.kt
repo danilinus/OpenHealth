@@ -73,6 +73,9 @@ import com.example.openhealth.domain.LabFlag
 import com.example.openhealth.domain.LabPanel
 import com.example.openhealth.domain.LabTrends
 import com.example.openhealth.domain.LabValue
+import com.example.openhealth.domain.LabVerdict
+import com.example.openhealth.domain.LabReference
+import com.example.openhealth.domain.ReferenceRules
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.ActionMenu
 import com.example.openhealth.ui.common.ConfirmDialog
@@ -184,6 +187,11 @@ fun LabForms(
 					scope.launch { repository.saveLabValue(value) }
 					forms.value = if (more) ValueEdit(edit.panelId, null) else null
 				},
+				onSaveZones = { name, unit, zones ->
+					val stored = book.lab(name)
+					val item = LabReference(name, unit, zones, stored?.code ?: catalog?.find(name)?.code, custom = true)
+					scope.launch { repository.saveReferences(ReferenceRules.withLab(book, name, item)) }
+				},
 			)
 		}
 	}
@@ -211,11 +219,15 @@ internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?)
 /** Зоны значения: норма из бланка, а без неё и для жёлтой и оранжевой зон — референс профиля (в единице значения). */
 internal fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
 
-/** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
-internal fun LabValue.outside(norms: LabNorms): Boolean {
-	val zones = zones(norms)
-	return LabQualitative.zoneValue(value, text, zones?.green?.max)?.let { zones?.zone(it) }.let { it != null && it != Zone.GREEN }
-}
+/** Норма словами: своя (из бланка), а без неё — из справочника. */
+internal fun LabValue.words(norms: LabNorms): List<String> = refWords.ifEmpty { norms.catalogLab(parameterName)?.words().orEmpty() }
+
+/** Оценка значения: зона и положение — по границам или по норме словами. */
+internal fun LabValue.verdict(norms: LabNorms, zones: ReferenceZones? = zones(norms)): LabVerdict =
+	LabZones.verdict(value, text, zones, words(norms))
+
+/** Значение вне нормы (в жёлтой, оранжевой или красной зоне или не из допустимых слов). */
+internal fun LabValue.outside(norms: LabNorms): Boolean = verdict(norms).zone.let { it != null && it != Zone.GREEN }
 
 /**
  * Раздел «Анализы» (вкладка профиля): «Наборы» (дата, лаборатория, значения) и «Показатели» (параметры за все наборы).
@@ -501,6 +513,7 @@ private fun PanelRow(
 					ValueRow(
 						value = value,
 						zones = value.zones(references),
+						words = value.words(references),
 						onEdit = { actions.onEditValue(value) },
 						onDelete = { actions.onDeleteValue(value) },
 						onTrend = { actions.onTrend(value.parameterName) },
@@ -521,6 +534,8 @@ private fun PanelRow(
 internal fun ValueRow(
 	value: LabValue,
 	zones: ReferenceZones?,
+	/** Норма словами (своя или справочника). */
+	words: List<String> = emptyList(),
 	onEdit: () -> Unit,
 	onDelete: () -> Unit,
 	onTrend: (() -> Unit)?,
@@ -528,10 +543,9 @@ internal fun ValueRow(
 ) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
-	// Результат словом: «не обнаружено» — как ноль, «обнаружено» и «следы» — выше нормы «не обнаружено»; прочие слова — без зоны
-	val zoneValue = LabQualitative.zoneValue(value.value, value.text, zones?.green?.max)
-	val flag = zoneValue?.let { LabTrends.flag(it, zones?.green?.min, zones?.green?.max) } ?: LabFlag.NO_REFERENCE
-	val zone = zoneValue?.let { zones?.zone(it) }
+	// Результат словом: «не обнаружено» — как ноль, «обнаружено» и «следы» — выше нормы «не обнаружено»; прочие слова —
+	// по норме словами, а без неё — без зоны
+	val (zone, flag) = LabZones.verdict(value.value, value.text, zones, words)
 	val colors = MaterialTheme.colorScheme
 	Box(modifier) {
 		Surface(
@@ -549,7 +563,7 @@ internal fun ValueRow(
 				Spacer(Modifier.width(12.dp))
 				Column(Modifier.weight(1f)) {
 					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge)
-					referenceText(zones?.green?.min, zones?.green?.max)?.let {
+					referenceText(zones?.green?.min, zones?.green?.max, words.takeIf { value.value == null }.orEmpty())?.let {
 						Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
@@ -561,7 +575,7 @@ internal fun ValueRow(
 						color = zoneColor(zone),
 						textAlign = androidx.compose.ui.text.style.TextAlign.End,
 					)
-					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW) {
+					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW || flag == LabFlag.OUTSIDE) {
 						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
 					}
 				}

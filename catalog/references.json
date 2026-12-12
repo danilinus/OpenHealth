@@ -1,5 +1,5 @@
 {
-	"version": 3,
+	"version": 4,
 	"note": "Общие ориентиры; норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана. Правила norms: sex, age (годы, до — не включая), trimester (0 — любой срок), regions. Собирается tools/catalog/build_catalog.py.",
 	"groups": {
 		"cbc": {
@@ -4083,7 +4083,14 @@
 				"Цвет (моча)",
 				"Цвет"
 			],
-			"specimen": "urine"
+			"specimen": "urine",
+			"normWords": {
+				"ru": [
+					"соломенно-жёлтый",
+					"светло-жёлтый",
+					"жёлтый"
+				]
+			}
 		},
 		{
 			"code": "urine_clarity",
@@ -4096,7 +4103,12 @@
 				"Прозрачность (моча)",
 				"Прозрачность"
 			],
-			"specimen": "urine"
+			"specimen": "urine",
+			"normWords": {
+				"ru": [
+					"прозрачная"
+				]
+			}
 		},
 		{
 			"code": "urine_ph",
@@ -4213,7 +4225,12 @@
 				"Билирубин (моча)",
 				"BIL (моча)"
 			],
-			"specimen": "urine"
+			"specimen": "urine",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
 		},
 		{
 			"code": "urine_urobilinogen",
@@ -4247,7 +4264,12 @@
 				"Нитриты (моча)",
 				"NIT"
 			],
-			"specimen": "urine"
+			"specimen": "urine",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
 		},
 		{
 			"code": "urine_hemoglobin",
@@ -4261,7 +4283,12 @@
 				"Кровь в моче",
 				"BLD"
 			],
-			"specimen": "urine"
+			"specimen": "urine",
+			"normWords": {
+				"ru": [
+					"не обнаружено"
+				]
+			}
 		},
 		{
 			"code": "urine_le",

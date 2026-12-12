@@ -63,6 +63,8 @@ data class LabValue(
 	val comparator: LabComparator = LabComparator.EXACT,
 	val text: String = "",
 	val specimen: String = "",
+	/** Норма словами — допустимые результаты («соломенно-жёлтый», «жёлтый»); у результата текстом вместо границ. */
+	val refWords: List<String> = emptyList(),
 ) {
 	init {
 		require(refMin == null || refMax == null || refMin <= refMax) { "Нижняя граница референса больше верхней" }
@@ -71,7 +73,10 @@ data class LabValue(
 }
 
 /** Положение значения относительно референса. */
-enum class LabFlag { BELOW, NORMAL, ABOVE, NO_REFERENCE }
+enum class LabFlag { BELOW, NORMAL, ABOVE, NO_REFERENCE, OUTSIDE }
+
+/** Оценка результата: зона (`null` — оценить нельзя) и положение относительно нормы. */
+data class LabVerdict(val zone: Zone?, val flag: LabFlag)
 
 /** Точка тренда: значение параметра на дату набора. */
 data class LabPoint(
@@ -109,6 +114,20 @@ object LabZones {
 	}
 
 	fun sameUnit(a: String, b: String): Boolean = a.isBlank() || b.isBlank() || LabUnits.same(a, b)
+
+	/**
+	 * Оценка результата: число — по зонам [zones]; слово — по норме словами [words] (есть в списке — норма, нет — вне
+	 * нормы, [LabFlag.OUTSIDE]); «не обнаружено» и «следы» — как числа ([LabQualitative.zoneValue]). Оценить нельзя —
+	 * зона `null` и [LabFlag.NO_REFERENCE].
+	 */
+	fun verdict(value: BigDecimal?, text: String, zones: ReferenceZones?, words: List<String>): LabVerdict {
+		if (value == null && text.isNotBlank() && words.isNotEmpty()) {
+			return if (LabQualitative.matches(text, words)) LabVerdict(Zone.GREEN, LabFlag.NORMAL) else LabVerdict(Zone.RED, LabFlag.OUTSIDE)
+		}
+		val number = LabQualitative.zoneValue(value, text, zones?.green?.max) ?: return LabVerdict(null, LabFlag.NO_REFERENCE)
+		val zone = zones?.zone(number)
+		return LabVerdict(zone, if (zone == null) LabFlag.NO_REFERENCE else LabTrends.flag(number, zones.green.min, zones.green.max))
+	}
 }
 
 object LabTrends {

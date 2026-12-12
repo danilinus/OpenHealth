@@ -36,6 +36,39 @@ object LabQualitative {
 		}
 	}
 
+	/**
+	 * Результат [text] есть среди допустимых [words]: без учёта регистра, «ё», дефисов и окончаний — «Соломенно-жёлтая»
+	 * совпадает с «соломенно-желтый». «Не обнаружено» совпадает с «отрицательно» и другими словами того же вида.
+	 */
+	fun matches(text: String, words: List<String>): Boolean {
+		val kind = of(text)
+		val own = stems(text)
+		if (own.isEmpty()) return false
+		return words.any { w -> (kind != null && of(w) == kind) || stems(w).let { it.size == own.size && it.zip(own).all { (a, b) -> sameStem(a, b) } } }
+	}
+
+	/**
+	 * Норма словами из бланка: перечень через запятую, «;», «/» или «или» («соломенно-жёлтый, жёлтый»). `null` — это не
+	 * перечень слов (есть числа) или норма «не обнаружено», которая записывается как «до 0».
+	 */
+	fun words(text: String): List<String>? {
+		val t = text.trim().trimEnd('.')
+		if (t.isEmpty() || t.any { it.isDigit() } || negativeNorm(t)) return null
+		val items = t.split(Regex("""(?iu)\s*(?:[,;/\n]|\sили\s)\s*""")).map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }
+		if (items.isEmpty() || items.any { item -> item.none { it.isLetter() } || item.length > 40 }) return null
+		return items
+	}
+
+	private fun stems(text: String): List<String> =
+		text.lowercase().replace('ё', 'е').split(Regex("""[^\p{L}\p{N}+]+""")).filter { it.isNotEmpty() }
+
+	/** Одно слово с разными окончаниями: «желтый» и «желтая», «прозрачная» и «прозрачный». */
+	private fun sameStem(a: String, b: String): Boolean {
+		if (a == b) return true
+		val common = a.commonPrefixWith(b).length
+		return common >= 3 && common >= maxOf(a.length, b.length) - 3
+	}
+
 	/** Норма словами «не обнаружено» / «отрицательно»: до нуля включительно. */
 	fun negativeNorm(text: String): Boolean = of(text) == Kind.NEGATIVE
 

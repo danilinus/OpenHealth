@@ -5,7 +5,9 @@ package com.example.openhealth.ui.labs
 import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -141,6 +143,8 @@ internal fun RecognitionForm(
 	onSave: (values: List<LabValue>, panel: LabPanel?) -> Unit,
 ) {
 	val report = result.report
+	// Нормы для оценки строк: из бланка, профиля и справочника — как у значений набора
+	val labNorms = remember(references, catalog) { LabNorms(references, catalog) }
 	val present = remember(existing) { existing.map { LabStats.key(it.parameterName, catalog) }.toSet() }
 	// Строки можно поправить до добавления: правки — здесь, исходный отчёт не меняется
 	val rows = remember(report) { mutableStateListOf(*report.values.toTypedArray()) }
@@ -162,7 +166,7 @@ internal fun RecognitionForm(
 			val values = rows.filterIndexed { i, _ -> checked[i] }.map { v ->
 				LabValue(
 					UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now,
-					comparator = v.comparator, text = v.text, specimen = v.specimen.code,
+					comparator = v.comparator, text = v.text, specimen = v.specimen.code, refWords = v.refWords,
 				)
 			}
 			val updated = panel.takeIf { (useDate && dateDiffers) || (useLab && labMissing) }?.copy(
@@ -190,7 +194,8 @@ internal fun RecognitionForm(
 		}
 		FormSection(pluralStringResource(R.plurals.lab_recognize_found, report.values.size, report.values.size)) {
 			rows.forEachIndexed { i, v ->
-				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present, catalog, onEdit = { editing = i }) { checked[i] = it }
+				val verdict = remember(v, labNorms) { v.toLabValue(panel.id).verdict(labNorms) }
+				RecognizedRow(v, verdict, checked[i], LabStats.key(v.name, catalog) in present, catalog, onEdit = { editing = i }) { checked[i] = it }
 			}
 		}
 	}
@@ -216,7 +221,7 @@ internal fun RecognitionForm(
 /** Распознанное значение как значение набора — для формы правки. */
 private fun RecognizedValue.toLabValue(panelId: String) = LabValue(
 	id = "recognized", panelId = panelId, parameterName = name, value = value, unit = unit, refMin = refMin, refMax = refMax,
-	comparator = comparator, text = text, specimen = specimen.code,
+	comparator = comparator, text = text, specimen = specimen.code, refWords = refWords,
 )
 
 /** Правка из формы: исходная строка бланка остаётся для сверки; норма бланка словами — только если границы не трогали. */
@@ -230,11 +235,14 @@ private fun RecognizedValue.edited(v: LabValue, catalog: ReferenceCatalog?) = co
 	text = v.text,
 	catalogCode = catalog?.find(v.parameterName)?.code,
 	refText = refText.takeIf { v.refMin == refMin && v.refMax == refMax }.orEmpty(),
+	refWords = v.refWords,
 )
 
 @Composable
 private fun RecognizedRow(
 	value: RecognizedValue,
+	/** Оценка: зелёная — норма, цвет зоны — вне нормы, серый кружок — оценить нельзя (нет нормы, незнакомое слово). */
+	verdict: com.example.openhealth.domain.LabVerdict,
 	checked: Boolean,
 	exists: Boolean,
 	catalog: ReferenceCatalog?,
@@ -258,33 +266,41 @@ private fun RecognizedRow(
 					Text(
 						resultText(value.value, value.comparator, value.text, value.unit),
 						style = MaterialTheme.typography.titleMediumEmphasized,
+						color = zoneColor(verdict.zone),
+						modifier = Modifier.padding(start = 8.dp),
 					)
+					Spacer(Modifier.width(8.dp))
+					Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) {
+						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
+					}
 				}
-				val reference = referenceText(value.refMin, value.refMax)
+				// Под названием — коротко, каждое сведение своей строкой: выбранная норма и материал; варианты нормы из
+				// бланка (по возрасту, полу) — по строке, не больше трёх; исходная строка бланка — одной строкой для сверки
+				val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
 				val specimen = specimenLabel(value.specimen)
-				listOfNotNull(specimen, reference).takeIf { it.isNotEmpty() }?.let {
-					Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+				Text(
+					listOfNotNull(reference, specimen).joinToString(" · "),
+					style = MaterialTheme.typography.bodyMedium,
+					color = colors.onSurfaceVariant,
+				)
+				val variants = remember(value.refText) { com.example.openhealth.domain.LabReferenceText.variants(value.refText) }
+				if (variants.size > 1 || (variants.size == 1 && value.refMin == null && value.refMax == null && value.refWords.isEmpty())) {
+					Text(stringResource(R.string.lab_recognize_ref_variants), style = MaterialTheme.typography.labelSmall, color = colors.outline, modifier = Modifier.padding(top = 2.dp))
+					variants.take(3).forEach {
+						Text("• $it", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					}
+					if (variants.size > 3) {
+						Text(stringResource(R.string.lab_recognize_ref_more, variants.size - 3), style = MaterialTheme.typography.bodySmall, color = colors.outline)
+					}
 				}
-				// Норма бланка целиком, если их несколько (по возрасту, полу) или она словами
-				if (value.refText.isNotBlank()) {
-					Text(
-						stringResource(R.string.lab_recognize_ref_text, value.refText.replace('\n', ' ')),
-						style = MaterialTheme.typography.bodySmall,
-						color = colors.onSurfaceVariant,
-						maxLines = 3,
-						overflow = TextOverflow.Ellipsis,
-					)
-				}
-				// Исходная строка бланка: по ней видно, правильно ли разобрано
-				Text(value.source, style = MaterialTheme.typography.labelSmall, color = colors.outline, maxLines = 2)
-				// Значение «< 0.6» — обычное дело, не ошибка: спокойная подпись
-				if (value.approximate) {
-					Text(
-						stringResource(R.string.lab_recognize_bound, resultText(value.value, value.comparator, value.text, value.unit)),
-						style = MaterialTheme.typography.labelMedium,
-						color = colors.onSurfaceVariant,
-					)
-				}
+				Text(
+					stringResource(R.string.lab_recognize_source, value.source),
+					style = MaterialTheme.typography.labelSmall,
+					color = colors.outline,
+					maxLines = 1,
+					overflow = TextOverflow.Ellipsis,
+					modifier = Modifier.padding(top = 2.dp),
+				)
 				val notes = listOfNotNull(
 					stringResource(R.string.lab_recognize_exists).takeIf { exists },
 					when {
@@ -293,9 +309,7 @@ private fun RecognizedRow(
 						else -> stringResource(R.string.lab_recognize_not_in_catalog)
 					},
 				)
-				if (notes.isNotEmpty()) {
-					Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.tertiary)
-				}
+				notes.forEach { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
 			}
 			Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
 		}
