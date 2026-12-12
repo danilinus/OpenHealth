@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.Icons
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import com.example.openhealth.domain.Medication
 import androidx.compose.material.icons.rounded.Add
@@ -49,7 +51,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
@@ -427,7 +428,7 @@ fun IntakeSheet(
 					}
 					// Заметка встроенного вида «Настроение» уже есть среди его полей — общую не дублируем
 					if (only !is Entry.Measure || only.item.type.fields.none { it.key == "note" }) {
-						OutlinedTextField(
+						AppTextField(
 							value = note,
 							onValueChange = { note = it },
 							label = { Text(stringResource(R.string.note)) },
@@ -917,10 +918,11 @@ internal fun TypePickerDialog(types: List<RecordType>, selectedId: String?, onPi
 					modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
 				)
 				if (types.size > 5) {
-					OutlinedTextField(
+					AppTextField(
 						value = query,
 						onValueChange = { query = it },
 						singleLine = true,
+						icon = Icons.Rounded.Search,
 						placeholder = { Text(stringResource(R.string.record_type_search)) },
 						shape = MaterialTheme.shapes.large,
 						modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -960,10 +962,11 @@ internal fun MedicationPickerDialog(medications: List<Medication>, onPick: (Stri
 					modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
 				)
 				if (medications.size > 5) {
-					OutlinedTextField(
+					AppTextField(
 						value = query,
 						onValueChange = { query = it },
 						singleLine = true,
+						icon = Icons.Rounded.Search,
 						placeholder = { Text(stringResource(R.string.record_type_search)) },
 						shape = MaterialTheme.shapes.large,
 						modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),

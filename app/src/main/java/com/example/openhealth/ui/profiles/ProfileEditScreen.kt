@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.profiles
 
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.Icons
+import com.example.openhealth.ui.common.AppTextField
 import com.example.openhealth.domain.ProfileKind
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Photo
@@ -31,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -195,10 +196,11 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 						Text(stringResource(R.string.profile_photo_pick), modifier = Modifier.padding(start = 8.dp))
 					}
 				}
-				OutlinedTextField(
+				AppTextField(
 					value = name,
 					onValueChange = { name = it },
 					singleLine = true,
+					icon = Icons.Rounded.Person,
 					label = { Text(stringResource(R.string.name)) },
 					modifier = Modifier.fillMaxWidth(),
 				)

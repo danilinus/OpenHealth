@@ -2,6 +2,15 @@
 
 package com.example.openhealth.ui.common
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,11 +67,18 @@ private fun Long.toPickerDate(): LocalDate = Instant.ofEpochMilli(this).atZone(Z
 
 /** Строка-поле с подписью и значением; касание открывает выбор. */
 @Composable
-fun PickerRow(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PickerRow(label: String, value: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) {
 	Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth()) {
-		Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-			Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-			Text(value, style = MaterialTheme.typography.bodyLarge)
+		Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+			// Значок — на месте значка поля ввода (AppTextField), чтобы поля формы стояли ровно
+			if (icon != null) {
+				Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+				Spacer(Modifier.width(16.dp))
+			}
+			Column {
+				Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+				Text(value, style = MaterialTheme.typography.bodyLarge)
+			}
 		}
 	}
 }
@@ -71,7 +87,7 @@ fun PickerRow(label: String, value: String, onClick: () -> Unit, modifier: Modif
 @Composable
 fun DateField(label: String, value: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
 	var open by remember { mutableStateOf(false) }
-	PickerRow(label, formatDate(value), onClick = { open = true }, modifier = modifier)
+	PickerRow(label, formatDate(value), onClick = { open = true }, modifier = modifier, icon = Icons.Rounded.Event)
 	if (open) DayDialog(value, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
 }
 
@@ -94,7 +110,7 @@ fun DayDialog(initial: LocalDate, onConfirm: (LocalDate) -> Unit, onDismiss: () 
 @Composable
 fun TimeField(label: String, value: LocalTime, onChange: (LocalTime) -> Unit, modifier: Modifier = Modifier) {
 	var open by remember { mutableStateOf(false) }
-	PickerRow(label, formatTime(value), onClick = { open = true }, modifier = modifier)
+	PickerRow(label, formatTime(value), onClick = { open = true }, modifier = modifier, icon = Icons.Rounded.Schedule)
 	if (open) {
 		TimeDialog(initial = value, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
 	}

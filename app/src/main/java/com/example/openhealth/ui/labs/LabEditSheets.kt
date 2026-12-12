@@ -2,6 +2,11 @@
 
 package com.example.openhealth.ui.labs
 
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apartment
+import androidx.compose.material.icons.rounded.Title
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import com.example.openhealth.ui.theme.Motion
@@ -35,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
@@ -48,7 +52,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -141,7 +144,7 @@ internal fun PanelEditSheet(
 		},
 		dirty = rememberDirty(name, date, laboratory, note, imagePath),
 	) {
-		// Картинка набора по центру, как фото в профиле: касание картинки или кнопка выбирает изображение, корзина убирает его
+		// Картинка набора по центру: касание картинки выбирает изображение, корзина убирает его
 		Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
 			Box {
 				LabPanelIcon(
@@ -161,15 +164,13 @@ internal fun PanelEditSheet(
 					)
 				}
 			}
-			FilledTonalButton(onClick = { choosingImage = true }) {
-				Icon(Icons.Default.Photo, contentDescription = null, modifier = Modifier.size(18.dp))
-				Text(stringResource(R.string.profile_photo_pick), modifier = Modifier.padding(start = 8.dp))
-			}
+
 		}
-		OutlinedTextField(
+		AppTextField(
 			value = name,
 			onValueChange = { name = it },
 			singleLine = true,
+			icon = Icons.Rounded.Title,
 			label = { Text(stringResource(R.string.labs_panel_name)) },
 			// без названия в списке будет дата
 			placeholder = { Text(formatFullDate(date)) },
@@ -182,18 +183,20 @@ internal fun PanelEditSheet(
 			onChange = { date = it },
 			modifier = Modifier.fillMaxWidth(),
 		)
-		OutlinedTextField(
+		AppTextField(
 			value = laboratory,
 			onValueChange = { laboratory = it },
 			singleLine = true,
+			icon = Icons.Rounded.Apartment,
 			label = { Text(stringResource(R.string.labs_laboratory)) },
 			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
 		)
-		OutlinedTextField(
+		AppTextField(
 			value = note,
 			onValueChange = { note = it },
 			minLines = 2,
+			icon = Icons.Rounded.EditNote,
 			label = { Text(stringResource(R.string.note)) },
 			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 			modifier = Modifier.fillMaxWidth(),
@@ -340,7 +343,7 @@ internal fun ValueEditSheet(
 		dirty = rememberDirty(name, value, unit, refMin, refMax),
 	) {
 		Column {
-			OutlinedTextField(
+			AppTextField(
 				value = name,
 				onValueChange = { name = it; picked = false },
 				singleLine = true,
@@ -372,7 +375,7 @@ internal fun ValueEditSheet(
 			}
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			OutlinedTextField(
+			AppTextField(
 				value = value,
 				onValueChange = { value = it },
 				singleLine = true,
@@ -397,7 +400,7 @@ internal fun ValueEditSheet(
 			Text(stringResource(R.string.labs_unit_custom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			OutlinedTextField(
+			AppTextField(
 				value = refMin,
 				onValueChange = { refMin = it },
 				singleLine = true,
@@ -406,7 +409,7 @@ internal fun ValueEditSheet(
 				label = { Text(stringResource(R.string.labs_ref_min)) },
 				modifier = Modifier.weight(1f),
 			)
-			OutlinedTextField(
+			AppTextField(
 				value = refMax,
 				onValueChange = { refMax = it },
 				singleLine = true,
@@ -449,7 +452,7 @@ private fun SuggestionRow(s: ParamSuggestion, catalog: ReferenceCatalog?, langua
 @Composable
 private fun UnitField(unit: String, choices: List<String>, onType: (String) -> Unit, onChoose: (String) -> Unit, modifier: Modifier) {
 	var expanded by remember { mutableStateOf(false) }
-	OutlinedTextField(
+	AppTextField(
 		value = unit,
 		onValueChange = onType,
 		singleLine = true,

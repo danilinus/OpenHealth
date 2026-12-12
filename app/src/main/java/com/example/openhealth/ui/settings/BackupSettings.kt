@@ -2,13 +2,15 @@
 
 package com.example.openhealth.ui.settings
 
+import androidx.compose.material.icons.rounded.Password
+import androidx.compose.material.icons.Icons
+import com.example.openhealth.ui.common.AppTextField
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Restore
@@ -20,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -81,9 +82,10 @@ private fun PasswordDialog(title: String, hint: String, optional: Boolean, confi
 		text = {
 			Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 				Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-				OutlinedTextField(
+				AppTextField(
 					value = password,
 					onValueChange = { password = it },
+					icon = Icons.Rounded.Password,
 					label = { Text(stringResource(R.string.backup_password)) },
 					singleLine = true,
 					visualTransformation = PasswordVisualTransformation(),

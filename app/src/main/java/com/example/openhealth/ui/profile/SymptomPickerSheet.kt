@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -36,7 +37,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -131,7 +131,7 @@ fun SymptomPickerSheet(
 	DiscardGuardSheet(dirty = chosen != selected, onDismiss = onDismiss) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 			Text(stringResource(R.string.symptoms_title), style = MaterialTheme.typography.headlineSmall)
-			OutlinedTextField(
+			AppTextField(
 				value = query,
 				onValueChange = { query = it },
 				singleLine = true,

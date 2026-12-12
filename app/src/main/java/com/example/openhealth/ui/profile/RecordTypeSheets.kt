@@ -2,6 +2,10 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material.icons.automirrored.rounded.Label
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Title
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ButtonDefaults
@@ -23,7 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -233,11 +235,12 @@ fun RecordTypeSheet(
 		},
 		dirty = rememberDirty(name, fields),
 	) {
-		OutlinedTextField(
+		AppTextField(
 			value = name,
 			onValueChange = { name = it },
 			singleLine = true,
 			enabled = !builtin,
+			icon = Icons.Rounded.Title,
 			label = { Text(stringResource(R.string.record_type_name)) },
 			placeholder = if (measurement && !builtin) ({ Text(stringResource(R.string.measurement_custom_hint)) }) else null,
 			isError = attempted && name.isBlank(),
@@ -376,10 +379,11 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 		},
 		dirty = rememberDirty(label, kind, unit, min, max, required),
 	) {
-		OutlinedTextField(
+		AppTextField(
 			value = label,
 			onValueChange = { label = it },
 			singleLine = true,
+			icon = Icons.AutoMirrored.Rounded.Label,
 			label = { Text(stringResource(R.string.field_label)) },
 			isError = attempted && label.isBlank(),
 			supportingText = if (attempted && label.isBlank()) ({ Text(stringResource(R.string.error_label_empty)) }) else null,
@@ -397,7 +401,7 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 			onSelect = { kind = it },
 		)
 		if (kind == FieldKind.NUMBER) {
-			OutlinedTextField(
+			AppTextField(
 				value = unit,
 				onValueChange = { unit = it },
 				singleLine = true,
@@ -407,7 +411,7 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 		}
 		if (hasRange) {
 			Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				OutlinedTextField(
+				AppTextField(
 					value = min,
 					onValueChange = { min = it },
 					singleLine = true,
@@ -415,7 +419,7 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
 					modifier = Modifier.weight(1f),
 				)
-				OutlinedTextField(
+				AppTextField(
 					value = max,
 					onValueChange = { max = it },
 					singleLine = true,

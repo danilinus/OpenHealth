@@ -2,6 +2,10 @@
 
 package com.example.openhealth.ui.profiles
 
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Link
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
@@ -23,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -186,15 +188,15 @@ fun AttachSheet(existingIds: Set<String>, onDismiss: () -> Unit, onAttached: (St
 
 @Composable
 private fun ServerFields(url: String, token: String, onUrl: (String) -> Unit, onToken: (String) -> Unit) {
-	OutlinedTextField(
-		url, onUrl, singleLine = true, label = { Text(stringResource(R.string.server_url)) },
+	AppTextField(
+		url, onUrl, singleLine = true, icon = Icons.Rounded.Link, label = { Text(stringResource(R.string.server_url)) },
 		placeholder = { Text("https://example.com") }, modifier = Modifier.fillMaxWidth(),
 	)
 	if (url.isNotBlank() && url.trim().startsWith("http://")) {
 		Text(stringResource(R.string.server_http_warning), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 	}
-	OutlinedTextField(
-		token, onToken, singleLine = true, label = { Text(stringResource(R.string.server_token)) },
+	AppTextField(
+		token, onToken, singleLine = true, icon = Icons.Rounded.Key, label = { Text(stringResource(R.string.server_token)) },
 		visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
 	)
 }

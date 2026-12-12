@@ -2,6 +2,12 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.Medication
+import com.example.openhealth.ui.common.AppTextField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
@@ -19,7 +25,6 @@ import com.example.openhealth.ui.common.CornerTrash
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -28,7 +33,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -198,10 +202,11 @@ fun MedicationSheet(
 				}
 			}
 		}
-		OutlinedTextField(
+		AppTextField(
 			value = name,
 			onValueChange = { name = it },
 			singleLine = true,
+			icon = Icons.Rounded.Medication,
 			label = { Text(stringResource(R.string.name)) },
 			isError = attempted && !nameOk,
 			supportingText = if (attempted && !nameOk) ({ Text(stringResource(R.string.error_name_empty)) }) else null,
@@ -235,10 +240,11 @@ fun MedicationSheet(
 					)
 					if (trackStock) {
 						val unitLabel = stringResource(doseUnitRes(unit))
-						OutlinedTextField(
+						AppTextField(
 							value = stock,
 							onValueChange = { stock = it },
 							singleLine = true,
+							icon = Icons.Rounded.Inventory2,
 							label = { Text(stringResource(R.string.medication_stock)) },
 							suffix = { Text(unitLabel) },
 							keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -248,10 +254,11 @@ fun MedicationSheet(
 						)
 						SwitchLine(title = stringResource(R.string.medication_low_notify), checked = notify, onCheckedChange = { notify = it })
 						if (notify) {
-							OutlinedTextField(
+							AppTextField(
 								value = threshold,
 								onValueChange = { threshold = it },
 								singleLine = true,
+								icon = Icons.Rounded.NotificationsActive,
 								label = { Text(stringResource(R.string.medication_threshold)) },
 								suffix = { Text(unitLabel) },
 								keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -270,9 +277,10 @@ fun MedicationSheet(
 						DateField(stringResource(R.string.med_expiry), expiry, onChange = { expiry = it }, modifier = Modifier.fillMaxWidth())
 					}
 				}
-				OutlinedTextField(
+				AppTextField(
 					value = note,
 					onValueChange = { note = it },
+					icon = Icons.Rounded.EditNote,
 					label = { Text(stringResource(R.string.note)) },
 					keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
 					modifier = Modifier.fillMaxWidth(),

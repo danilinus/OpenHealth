@@ -1,5 +1,8 @@
 package com.example.openhealth.ui.references
 
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.Icons
+import com.example.openhealth.ui.common.AppTextField
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.ProfileKind
 import com.example.openhealth.domain.CatalogRules
@@ -26,7 +29,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Science
@@ -37,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
@@ -431,10 +432,11 @@ private fun ZonesSheet(
 		extraAction = if (canDelete) stringResource(R.string.references_delete) to onDelete else null,
 	) {
 		if (name != null) {
-			OutlinedTextField(
+			AppTextField(
 				value = nameText,
 				onValueChange = { nameText = it },
 				singleLine = true,
+				icon = Icons.Rounded.Science,
 				label = { Text(stringResource(R.string.labs_param)) },
 				modifier = Modifier.fillMaxWidth(),
 			)
@@ -442,7 +444,7 @@ private fun ZonesSheet(
 		if (!unitEditable) {
 			unit?.let { Text(stringResource(R.string.references_unit, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		} else {
-			OutlinedTextField(
+			AppTextField(
 				value = unitText,
 				onValueChange = { unitText = it },
 				singleLine = true,
@@ -480,7 +482,7 @@ private fun ZoneFields(label: String, color: Color, input: RangeInput) {
 			Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			OutlinedTextField(
+			AppTextField(
 				value = input.min,
 				onValueChange = { input.min = it },
 				singleLine = true,
@@ -489,7 +491,7 @@ private fun ZoneFields(label: String, color: Color, input: RangeInput) {
 				label = { Text(stringResource(R.string.references_min)) },
 				modifier = Modifier.weight(1f),
 			)
-			OutlinedTextField(
+			AppTextField(
 				value = input.max,
 				onValueChange = { input.max = it },
 				singleLine = true,

@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.Icons
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -76,7 +78,7 @@ internal fun RecordFieldInputs(
 			val message = errors[field.key]?.takeIf { attempted }?.let { fieldErrorText(it, field) }
 			val unit = field.unit
 			when (field.kind) {
-				FieldKind.NUMBER -> OutlinedTextField(
+				FieldKind.NUMBER -> AppTextField(
 					value = raw,
 					onValueChange = { onChange(values + (field.key to it)) },
 					singleLine = true,
@@ -88,8 +90,9 @@ internal fun RecordFieldInputs(
 					shape = MaterialTheme.shapes.large,
 					modifier = Modifier.fillMaxWidth(),
 				)
-				FieldKind.TEXT -> OutlinedTextField(
+				FieldKind.TEXT -> AppTextField(
 					value = raw,
+					icon = Icons.Rounded.EditNote,
 					onValueChange = { onChange(values + (field.key to it)) },
 					label = { Text(field.label) },
 					isError = message != null,
