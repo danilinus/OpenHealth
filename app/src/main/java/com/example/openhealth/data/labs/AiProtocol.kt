@@ -62,10 +62,10 @@ object AiProtocol {
 		- Переписывай как в бланке: ничего не вычисляй, не пересчитывай единицы, не исправляй и не дополняй значения.
 		- rows — каждая строка таблицы с результатом исследования, по порядку бланка. Пропусти шапку, подписи, комментарии и строки без результата.
 		- name — название показателя как в бланке, вместе с сокращением, если оно есть, например «Гемоглобин (HGB)».
-		- result — результат как в бланке, со знаками < и >; если результат словом — само слово («не обнаружено»). Флаги H/L, стрелки и звёздочки не переноси.
-		- unit — единица измерения как в бланке; пустая строка, если её нет.
-		- reference — норма как в бланке. Если норм несколько для разных групп (пол, возраст, срок беременности, фаза цикла), каждая — отдельный элемент вместе с подписью группы, например «Мужчины: 130 - 170». Пустой список, если нормы нет.
-		- section — заголовок раздела или материал, к которому относится строка («Общий анализ мочи», «Сыворотка»); пустая строка, если нет.
+		- result — результат как в бланке, со знаками <, > и ± (как «0,03/+-»); если результат словом — само слово («не обнаружено»). Флаги H/L, стрелки и звёздочки не переноси.
+		- unit — только единица измерения как в бланке («Ед/мкл», «г/л»), без чисел и нормы; пустая строка, если её нет.
+		- reference — норма как в бланке. Если норм несколько для разных групп (пол, возраст, срок беременности, фаза цикла), каждая — отдельный элемент вместе с подписью группы, например «Мужчины: 130 - 170». Норму, записанную рядом с единицей («Ед/мкл <500»), тоже переноси сюда («<500»). Пустой список, если нормы нет.
+		- section — заголовок раздела целиком, как в бланке, с уточнением в скобках («Общий анализ мочи (физико-химические свойства)», «Общий анализ мочи (микроскопия осадка)», «Сыворотка»); пустая строка, если нет.
 		- date — дата взятия биоматериала (если её нет — дата выполнения) в формате ГГГГ-ММ-ДД, иначе null.
 		- laboratory — название лаборатории, иначе null.
 		- sex и age_years — пол (male или female) и возраст пациента в годах, если указаны в бланке, иначе null.
@@ -152,9 +152,9 @@ object AiProtocol {
 	 * Тело запроса к OpenAI-совместимому `/chat/completions`: картинки как `data:`-адреса (PDF сюда приходит уже
 	 * страницами-картинками), ответ — JSON-объект.
 	 */
-	fun openAiRequest(model: String, parts: List<AiPart.Image>): JsonObject = buildJsonObject {
+	fun openAiRequest(model: String, parts: List<AiPart.Image>, jsonMode: Boolean = true): JsonObject = buildJsonObject {
 		put("model", model)
-		putJsonObject("response_format") { put("type", "json_object") }
+		if (jsonMode) putJsonObject("response_format") { put("type", "json_object") }
 		putJsonArray("messages") {
 			add(buildJsonObject { put("role", "system"); put("content", INSTRUCTION + "\n" + OPENAI_FORMAT) })
 			add(buildJsonObject {
@@ -248,6 +248,28 @@ object AiProtocol {
 			rows = rows,
 		)
 	}
+
+	/** Адрес списка моделей: `/v1/models` у Anthropic, `…/models` у OpenAI-совместимых. */
+	fun modelsEndpoint(provider: AiProvider, baseUrl: String): String {
+		val base = normalizeUrl(baseUrl)
+		return when (provider) {
+			AiProvider.ANTHROPIC -> if (base.endsWith("/v1")) "$base/models" else "$base/v1/models"
+			AiProvider.GEMINI, AiProvider.OPENAI -> "$base/models"
+		}
+	}
+
+	/**
+	 * Названия моделей из ответа `…/models`: `{"data": [{"id": …}]}` (OpenAI, Anthropic, Groq, LM Studio) или
+	 * `{"models": [{"name"/"model": …}]}` (Ollama `/api/tags`). У Gemini имя бывает с префиксом `models/` — он убирается.
+	 */
+	fun parseModels(body: String): List<String> = runCatching {
+		val root = json.parseToJsonElement(body).jsonObject
+		val items = (root["data"] as? JsonArray) ?: (root["models"] as? JsonArray) ?: JsonArray(emptyList())
+		items.mapNotNull { item ->
+			val obj = item as? JsonObject ?: return@mapNotNull null
+			listOf("id", "name", "model").firstNotNullOfOrNull { (obj[it] as? JsonPrimitive)?.contentOrNull }?.removePrefix("models/")
+		}.filter { it.isNotBlank() }.distinct().sorted()
+	}.getOrDefault(emptyList())
 
 	/** Адрес сервиса без завершающей «/», с https:// по умолчанию. */
 	fun normalizeUrl(url: String): String {

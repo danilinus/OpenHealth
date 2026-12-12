@@ -113,8 +113,12 @@ object LabReferenceText {
 		return ranges.singleOrNull()
 	}
 
-	/** Одна норма из текста: «130 - 160», «< 5,2», «до 15», «> 90», «5.0|5.5|6.0» (от первого до последнего). */
+	/**
+	 * Одна норма из текста: «130 - 160», «< 5,2», «до 15», «> 90», «5.0|5.5|6.0» (от первого до последнего),
+	 * «не обнаружено» / «отрицательно» — до 0 включительно.
+	 */
 	fun range(text: String): LabRange? {
+		if (LabQualitative.negativeNorm(text)) return LabRange(null, BigDecimal.ZERO)
 		if (LIST.matches(text)) {
 			val numbers = text.split('|').mapNotNull { number(it.trim()) }
 			return LabRange(numbers.min(), numbers.max())

@@ -411,6 +411,8 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 			existing = values,
 			result = found,
 			catalog = catalog,
+			references = book,
+			norms = rememberNormContext(profile),
 			onDismiss = { recognition = null },
 			onSave = { added, updated ->
 				recognition = null

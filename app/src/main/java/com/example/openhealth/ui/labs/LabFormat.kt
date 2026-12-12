@@ -48,6 +48,8 @@ internal fun zoneColor(zone: Zone?): Color = zone?.let { com.example.openhealth.
 @Composable
 internal fun referenceText(refMin: BigDecimal?, refMax: BigDecimal?): String? {
 	val range = when {
+		// «До 0» — норма «не обнаружено»
+		refMax != null && refMax.signum() == 0 && (refMin == null || refMin.signum() == 0) -> stringResource(R.string.labs_range_none)
 		refMin != null && refMax != null -> stringResource(R.string.labs_range_both, formatAmount(refMin), formatAmount(refMax))
 		refMin != null -> stringResource(R.string.labs_range_min, formatAmount(refMin))
 		refMax != null -> stringResource(R.string.labs_range_max, formatAmount(refMax))

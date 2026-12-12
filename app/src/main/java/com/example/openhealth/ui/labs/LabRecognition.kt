@@ -11,7 +11,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import com.example.openhealth.domain.NormContext
+import com.example.openhealth.domain.ReferenceBook
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,7 +54,8 @@ import java.util.UUID
 
 /** Итог распознавания файлов набора: найденные значения или причина, почему их нет (строка для сообщения). */
 internal sealed interface Recognition {
-	data class Found(val report: LabReport, val files: List<String>) : Recognition
+	/** [service] — хост внешнего распознавателя; `null` — распознано на устройстве. */
+	data class Found(val report: LabReport, val files: List<String>, val service: String? = null) : Recognition
 
 	/** Ничего не нашлось: [message] — строка интерфейса, [detail] — подробность от внешнего сервиса, если есть. */
 	data class Nothing(val message: Int, val detail: String? = null) : Recognition
@@ -71,7 +77,7 @@ internal suspend fun recognizeWithAi(
 	return try {
 		val report = com.example.openhealth.data.labs.AiRecognizer.recognize(context, config, targets, catalog, sex)
 		if (report.values.isEmpty()) Recognition.Nothing(R.string.lab_recognize_nothing)
-		else Recognition.Found(report, targets.map { it.name })
+		else Recognition.Found(report, targets.map { it.name }, config.host)
 	} catch (e: com.example.openhealth.data.labs.AiException) {
 		Recognition.Nothing(e.messageRes, e.detail)
 	}
@@ -119,7 +125,8 @@ internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: 
 
 /**
  * Проверка распознанного перед добавлением в набор: строки с галочками (уже есть в наборе — без галочки), под каждой —
- * исходная строка бланка, предупреждения «нет в справочнике» и «в бланке граница». Дату и лабораторию из файла можно
+ * исходная строка бланка, предупреждения «нет в справочнике» и «в бланке граница». Касание строки открывает её правку
+ * (название, результат, единица, норма) — та же форма, что у значения набора. Дату и лабораторию из файла можно
  * подставить в набор. Ничего не сохраняется без нажатия «Добавить».
  */
 @Composable
@@ -128,14 +135,19 @@ internal fun RecognitionForm(
 	existing: List<LabValue>,
 	result: Recognition.Found,
 	catalog: ReferenceCatalog?,
+	references: ReferenceBook = ReferenceBook(),
+	norms: NormContext? = null,
 	onDismiss: () -> Unit,
 	onSave: (values: List<LabValue>, panel: LabPanel?) -> Unit,
 ) {
 	val report = result.report
 	val present = remember(existing) { existing.map { LabStats.key(it.parameterName, catalog) }.toSet() }
+	// Строки можно поправить до добавления: правки — здесь, исходный отчёт не меняется
+	val rows = remember(report) { mutableStateListOf(*report.values.toTypedArray()) }
 	val checked = remember(report) {
 		mutableStateListOf(*report.values.map { LabStats.key(it.name, catalog) !in present }.toTypedArray())
 	}
+	var editing by remember(report) { mutableStateOf<Int?>(null) }
 	val dateDiffers = report.date != null && report.date != panel.date
 	val labMissing = report.laboratory != null && panel.laboratory.isBlank()
 	var useDate by remember { mutableStateOf(dateDiffers) }
@@ -147,7 +159,7 @@ internal fun RecognitionForm(
 		onDismiss = onDismiss,
 		onSave = {
 			val now = System.currentTimeMillis()
-			val values = report.values.filterIndexed { i, _ -> checked[i] }.map { v ->
+			val values = rows.filterIndexed { i, _ -> checked[i] }.map { v ->
 				LabValue(
 					UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now,
 					comparator = v.comparator, text = v.text, specimen = v.specimen.code,
@@ -160,12 +172,13 @@ internal fun RecognitionForm(
 			)
 			onSave(values, updated)
 		},
-		dirty = count > 0,
+		dirty = count > 0 || rows.toList() != report.values,
 		saveLabel = pluralStringResource(R.plurals.lab_recognize_add, count, count),
 		canSave = count > 0 || (useDate && dateDiffers) || (useLab && labMissing),
 	) {
 		Text(
-			stringResource(R.string.lab_recognize_hint, result.files.joinToString(", ")),
+			result.service?.let { stringResource(R.string.lab_recognize_hint_ai, result.files.joinToString(", "), it) }
+				?: stringResource(R.string.lab_recognize_hint, result.files.joinToString(", ")),
 			style = MaterialTheme.typography.bodyMedium,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
@@ -176,17 +189,53 @@ internal fun RecognitionForm(
 			}
 		}
 		FormSection(pluralStringResource(R.plurals.lab_recognize_found, report.values.size, report.values.size)) {
-			report.values.forEachIndexed { i, v ->
-				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present) { checked[i] = it }
+			rows.forEachIndexed { i, v ->
+				RecognizedRow(v, checked[i], LabStats.key(v.name, catalog) in present, onEdit = { editing = i }) { checked[i] = it }
 			}
 		}
 	}
+	editing?.let { index ->
+		val source = rows[index]
+		ValueEditSheet(
+			panelId = panel.id,
+			initial = source.toLabValue(panel.id),
+			knownValues = existing,
+			references = references,
+			catalog = catalog,
+			norms = norms,
+			onDismiss = { editing = null },
+			onSave = { edited, _ ->
+				rows[index] = source.edited(edited, catalog)
+				checked[index] = true
+				editing = null
+			},
+		)
+	}
 }
 
+/** Распознанное значение как значение набора — для формы правки. */
+private fun RecognizedValue.toLabValue(panelId: String) = LabValue(
+	id = "recognized", panelId = panelId, parameterName = name, value = value, unit = unit, refMin = refMin, refMax = refMax,
+	comparator = comparator, text = text, specimen = specimen.code,
+)
+
+/** Правка из формы: исходная строка бланка остаётся для сверки; норма бланка словами — только если границы не трогали. */
+private fun RecognizedValue.edited(v: LabValue, catalog: ReferenceCatalog?) = copy(
+	name = v.parameterName,
+	value = v.value,
+	unit = v.unit,
+	refMin = v.refMin,
+	refMax = v.refMax,
+	comparator = v.comparator,
+	text = v.text,
+	catalogCode = catalog?.find(v.parameterName)?.code,
+	refText = refText.takeIf { v.refMin == refMin && v.refMax == refMax }.orEmpty(),
+)
+
 @Composable
-private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Boolean, onChange: (Boolean) -> Unit) {
+private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Boolean, onEdit: () -> Unit, onChange: (Boolean) -> Unit) {
 	val colors = MaterialTheme.colorScheme
-	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable { onChange(!checked) }) {
+	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit)) {
 		Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 			Checkbox(checked = checked, onCheckedChange = onChange)
 			Spacer(Modifier.width(4.dp))
@@ -224,6 +273,7 @@ private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Bool
 					Text(notes.joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = colors.tertiary)
 				}
 			}
+			Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
 		}
 	}
 }

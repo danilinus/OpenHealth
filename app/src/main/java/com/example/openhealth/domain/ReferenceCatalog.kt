@@ -73,16 +73,35 @@ data class ReferenceCatalog(
 	fun search(query: String, language: String, limit: Int = 8): List<CatalogLab> {
 		val q = normalize(query)
 		if (q.isEmpty()) return emptyList()
-		return labs.mapNotNull { lab -> (lab.terms + lab.code).minOfOrNull { rank(q, normalize(it)) }?.takeIf { it < NO_MATCH }?.let { lab to it } }
+		return searchTerms.mapNotNull { (lab, terms) -> terms.minOf { rank(q, it) }.takeIf { it < NO_MATCH }?.let { lab to it } }
 			.sortedWith(compareBy({ it.second }, { it.first.name(language).length }))
 			.take(limit)
 			.map { it.first }
 	}
 
+	/** Написания каждого параметра, уже приведённые к виду поиска: поиск идёт на каждую букву ввода. */
+	private val searchTerms: List<Pair<CatalogLab, List<String>>> by lazy {
+		labs.map { lab -> lab to (lab.terms + lab.code).map(::normalize).distinct() }
+	}
+
 	companion object {
 		private const val NO_MATCH = 9
 
-		fun normalize(text: String): String = text.trim().lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ")
+		fun normalize(text: String): String {
+			val out = StringBuilder(text.length)
+			var space = false
+			for (c in text.trim()) {
+				if (c.isWhitespace()) {
+					space = true
+					continue
+				}
+				if (space) out.append(' ')
+				space = false
+				val lower = c.lowercaseChar()
+				out.append(if (lower == 'ё') 'е' else lower)
+			}
+			return out.toString()
+		}
 
 		private fun rank(q: String, term: String): Int = when {
 			term == q -> 0

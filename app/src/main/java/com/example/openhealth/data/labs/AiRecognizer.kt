@@ -77,11 +77,18 @@ object AiRecognizer {
 		val provider = config.kind ?: throw AiException(R.string.ai_error_not_configured)
 		val parts = withContext(Dispatchers.IO) { prepare(files, provider) }
 		if (parts.isEmpty()) throw AiException(R.string.ai_error_no_files)
-		val body = when (provider) {
-			AiProvider.ANTHROPIC -> AiProtocol.anthropicRequest(config.model, parts)
-			AiProvider.GEMINI, AiProvider.OPENAI -> AiProtocol.openAiRequest(config.model, parts.filterIsInstance<AiPart.Image>())
-		}.toString()
-		val response = post(config, provider, body)
+		val url = AiProtocol.endpoint(provider, config.url)
+		val response = when (provider) {
+			AiProvider.ANTHROPIC -> send(config, provider, url, AiProtocol.anthropicRequest(config.model, parts).toString()).successOrThrow()
+			AiProvider.GEMINI, AiProvider.OPENAI -> {
+				val images = parts.filterIsInstance<AiPart.Image>()
+				val first = send(config, provider, url, AiProtocol.openAiRequest(config.model, images).toString())
+				// Часть серверов (LM Studio, старые llama.cpp) не знает режима JSON-объекта — повтор без него, JSON просит инструкция
+				if (first.code == 400 || first.code == 422) {
+					send(config, provider, url, AiProtocol.openAiRequest(config.model, images, jsonMode = false).toString()).successOrThrow()
+				} else first.successOrThrow()
+			}
+		}
 		val reply = when (provider) {
 			AiProvider.ANTHROPIC -> AiProtocol.anthropicReply(response)
 			AiProvider.GEMINI, AiProvider.OPENAI -> AiProtocol.openAiReply(response)
@@ -146,25 +153,31 @@ object AiRecognizer {
 		}
 	}.getOrDefault(emptyList())
 
-	private suspend fun post(config: AiConfig, provider: AiProvider, body: String): String = withContext(Dispatchers.IO) {
+	/** Ответ сервиса с кодом: тело успеха или ошибки. */
+	private class HttpResult(val code: Int, val body: String)
+
+	/** Запрос к сервису: [body] — POST с JSON, `null` — GET. Ключ — в заголовке по виду сервиса. */
+	private suspend fun send(config: AiConfig, provider: AiProvider, url: String, body: String?): HttpResult = withContext(Dispatchers.IO) {
 		val connection = try {
-			(URL(AiProtocol.endpoint(provider, config.url)).openConnection() as HttpURLConnection).apply {
-				requestMethod = "POST"
+			(URL(url).openConnection() as HttpURLConnection).apply {
+				requestMethod = if (body == null) "GET" else "POST"
 				connectTimeout = 20_000
 				// Распознавание нескольких страниц с размышлениями модели идёт минуты
-				readTimeout = 300_000
-				doOutput = true
-				setRequestProperty("Content-Type", "application/json; charset=utf-8")
+				readTimeout = if (body == null) 30_000 else 300_000
 				setRequestProperty("Accept", "application/json")
 				when (provider) {
 					AiProvider.ANTHROPIC -> {
 						setRequestProperty("x-api-key", config.key)
 						setRequestProperty("anthropic-version", AiProtocol.ANTHROPIC_VERSION)
-						if (AiProtocol.usesFallbacks(config.model)) setRequestProperty("anthropic-beta", AiProtocol.FALLBACK_BETA)
+						if (body != null && AiProtocol.usesFallbacks(config.model)) setRequestProperty("anthropic-beta", AiProtocol.FALLBACK_BETA)
 					}
-					AiProvider.GEMINI, AiProvider.OPENAI -> if (config.key.isNotBlank()) setRequestProperty("Authorization", "Bearer ${config.key}")
+					AiProvider.GEMINI, AiProvider.OPENAI -> if (config.key.isNotBlank()) setRequestProperty("Authorization", "Bearer ${config.key.trim()}")
 				}
-				outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+				if (body != null) {
+					doOutput = true
+					setRequestProperty("Content-Type", "application/json; charset=utf-8")
+					outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+				}
 			}
 		} catch (e: IOException) {
 			throw AiException(R.string.ai_error_network, e.message, e)
@@ -173,19 +186,34 @@ object AiRecognizer {
 		}
 		try {
 			val code = connection.responseCode
-			if (code in 200..299) return@withContext connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-			val error = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-			val detail = AiProtocol.errorMessage(error)
-			throw when (code) {
-				401, 403 -> AiException(R.string.ai_error_key, detail)
-				404 -> AiException(R.string.ai_error_not_found, detail)
-				429 -> AiException(R.string.ai_error_limit, detail)
-				else -> AiException(R.string.ai_error_server, listOfNotNull("HTTP $code", detail).joinToString(": "))
-			}
+			val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+			HttpResult(code, stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty())
 		} catch (e: IOException) {
 			throw AiException(R.string.ai_error_network, e.message, e)
 		} finally {
 			connection.disconnect()
 		}
+	}
+
+	private fun HttpResult.successOrThrow(): String {
+		if (code in 200..299) return body
+		val detail = AiProtocol.errorMessage(body)
+		throw when (code) {
+			401, 403 -> AiException(R.string.ai_error_key, detail)
+			404 -> AiException(R.string.ai_error_not_found, detail)
+			429 -> AiException(R.string.ai_error_limit, detail)
+			else -> AiException(R.string.ai_error_server, listOfNotNull("HTTP $code", detail).joinToString(": "))
+		}
+	}
+
+	/**
+	 * Модели сервиса (`GET …/models` — у Anthropic, Gemini, Groq, OpenRouter, Ollama, LM Studio и других одинаково):
+	 * для выбора в настройках вместо ввода названия руками.
+	 */
+	suspend fun models(config: AiConfig): List<String> {
+		val provider = config.kind ?: throw AiException(R.string.ai_error_not_configured)
+		val models = AiProtocol.parseModels(send(config, provider, AiProtocol.modelsEndpoint(provider, config.url), null).successOrThrow())
+		if (models.isEmpty()) throw AiException(R.string.ai_error_no_models)
+		return models
 	}
 }

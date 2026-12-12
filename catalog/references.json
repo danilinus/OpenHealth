@@ -1,5 +1,5 @@
 {
-	"version": 2,
+	"version": 3,
 	"note": "Общие ориентиры; норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана. Правила norms: sex, age (годы, до — не включая), trimester (0 — любой срок), regions. Собирается tools/catalog/build_catalog.py.",
 	"groups": {
 		"cbc": {
@@ -4272,9 +4272,37 @@
 			},
 			"aliases": [
 				"Лейкоциты в моче (тест-полоска)",
+				"Лейкоциты (тест-полоска)",
 				"LEU"
 			],
-			"specimen": "urine"
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0"
+				}
+			]
+		},
+		{
+			"code": "urine_rbc_strip",
+			"group": "urine",
+			"names": {
+				"ru": "Эритроциты в моче (тест-полоска)",
+				"en": "Urine blood (dipstick)"
+			},
+			"aliases": [
+				"Эритроциты (тест-полоска)",
+				"Кровь в моче (тест-полоска)",
+				"ERY",
+				"BLD (тест-полоска)"
+			],
+			"unit": "/мкл",
+			"specimen": "urine",
+			"norms": [
+				{
+					"green": "..0"
+				}
+			]
 		},
 		{
 			"code": "urine_rbc",

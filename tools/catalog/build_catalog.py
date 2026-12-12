@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-VERSION = 2
+VERSION = 3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "catalog", "references.json")
@@ -373,7 +373,10 @@ lab("urine_bilirubin", "urine", "Билирубин в моче", "Urine bilirub
 lab("urine_urobilinogen", "urine", "Уробилиноген в моче", "Urine urobilinogen", ["Уробилиноген", "Уробилиноген (моча)", "UBG"], "мкмоль/л", [z("..34")], specimen=U)
 lab("urine_nitrite", "urine", "Нитриты в моче", "Urine nitrite", ["Нитриты", "Нитриты (моча)", "NIT"], specimen=U)
 lab("urine_hemoglobin", "urine", "Гемоглобин в моче", "Urine hemoglobin", ["Гемоглобин (моча)", "Кровь в моче", "BLD"], specimen=U)
-lab("urine_le", "urine", "Лейкоцитарная эстераза", "Leukocyte esterase", ["Лейкоциты в моче (тест-полоска)", "LEU"], specimen=U)
+# Тест-полоска (физико-химические свойства) и микроскопия осадка — разные исследования с разными нормами: на полоске
+# «не обнаружено», в осадке — счёт клеток. Разбор бланка выбирает вариант «(тест-полоска)» по разделу бланка.
+lab("urine_le", "urine", "Лейкоцитарная эстераза", "Leukocyte esterase", ["Лейкоциты в моче (тест-полоска)", "Лейкоциты (тест-полоска)", "LEU"], "/мкл", [z("..0")], specimen=U)
+lab("urine_rbc_strip", "urine", "Эритроциты в моче (тест-полоска)", "Urine blood (dipstick)", ["Эритроциты (тест-полоска)", "Кровь в моче (тест-полоска)", "ERY", "BLD (тест-полоска)"], "/мкл", [z("..0")], specimen=U)
 lab("urine_rbc", "urine", "Эритроциты в моче", "Urine red blood cells", ["Эритроциты (моча)", "Эритроциты в осадке", "RBC (моча)"], "/мкл", [z("..20")], specimen=U)
 lab("urine_rbc_unlysed", "urine", "Неизменённые эритроциты в моче", "Unlysed urine red cells", ["Нелизированные эритроциты (моча)", "Неизмененные эритроциты (моча)"], "/мкл", [z("..20")], specimen=U)
 lab("urine_wbc", "urine", "Лейкоциты в моче", "Urine white blood cells", ["Лейкоциты (моча)", "Лейкоциты в осадке", "WBC (моча)"], "/мкл", [f("..25"), m("..18")], specimen=U)

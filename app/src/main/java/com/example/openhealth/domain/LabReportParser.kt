@@ -43,7 +43,10 @@ data class LabReport(
  */
 object LabReportParser {
 	private const val NUM = """\d+(?:[.,]\d+)?"""
-	private val VALUE_CELL = Regex("""^([<>≤≥]?)\s*($NUM)\s*[↑↓*!]{0,2}\s*(?:[HLhl]|[НВнв])?$""")
+	/** Ячейка результата: «128», «< 0,5», «18 ↑ H», «0,03/+-» и «10 ±» (число со знаком «±» — сомнительный результат). */
+	private val VALUE_CELL = Regex("""^([<>≤≥±]?)\s*($NUM)\s*(/?\s*(?:\+\s*/?\s*-|±))?\s*[↑↓*!]{0,2}\s*(?:[HLhl]|[НВнв])?$""")
+	/** Норма, записанная в ячейке единицы: «Ед/мкл <500», «мг/л 0 - 5». */
+	private val UNIT_WITH_RANGE = Regex("""^(.*?\p{L}.*?)\s+((?:<=|>=|[<>≤≥]|до\s|от\s)\s*$NUM.*|$NUM\s*(?:-|–|—)\s*$NUM.*)$""", RegexOption.IGNORE_CASE)
 	private val VALUE_TOKEN = Regex("""^([<>≤≥]?)($NUM)[↑↓*!]{0,2}$""")
 	private val RANGE_BOTH = Regex("""(?<![\d.,^*])($NUM)\s*(?:-|–|—|\.\.\.?|…)\s*($NUM)(?![\d^*])""")
 	private val RANGE_MAX = Regex("""(?:<=|<|≤|до|менее|ниже)\s*($NUM)""", RegexOption.IGNORE_CASE)
@@ -116,10 +119,14 @@ object LabReportParser {
 		val result = row.result.trim()
 		if (result.isEmpty()) return null
 		val specimen = LabSpecimen.detect(name, row.section)
-		val unit = unitOf(row.unit)
-		val lab = catalog?.let { findInCatalog(name, it, specimen, unit) }
+		// Норма бывает дописана к единице («Ед/мкл <500»): единица — отдельно, норма — к нормам
+		val unitSplit = UNIT_WITH_RANGE.matchEntire(row.unit.trim())
+		val unit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit)
+		// Раздел «физико-химические свойства» мочи — тест-полоска: у эритроцитов и лейкоцитов там свои параметры и нормы
+		val strip = specimen == LabSpecimen.URINE && URINE_STRIP.containsMatchIn(row.section) && !URINE_SEDIMENT.containsMatchIn(row.section)
+		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit) }
 		val shownName = lab?.name("ru") ?: withSpecimen(name, specimen)
-		val reference = row.reference.filter { it.isNotBlank() }
+		val reference = row.reference.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(unitSplit?.groupValues?.get(2)) }
 		val range = LabReferenceText.choose(reference, patient)
 		val refText = reference.joinToString("\n").takeIf { range == null || reference.size > 1 }.orEmpty()
 		val source = listOf(row.name, row.result, row.unit, reference.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" ")
@@ -133,16 +140,16 @@ object LabReportParser {
 				refMax = range?.max,
 				source = source,
 				catalogCode = lab?.code,
-				comparator = LabComparator.of(number.groupValues[1]),
+				comparator = if (number.groupValues[3].isNotBlank()) LabComparator.TRACE else LabComparator.of(number.groupValues[1]),
 				specimen = specimen,
 				refText = refText,
 			)
 		}
-		// Результат не числом: «соломенный», «не обнаружены», «10/+-»
-		if (result.length > 40 || result.none { it.isLetterOrDigit() || it == '+' }) return null
+		// Результат не числом: «соломенный», «не обнаружены», «+-»; норма словами «не обнаружено» — до 0
+		if (result.length > 40 || result.none { it.isLetterOrDigit() || it == '+' || it == '±' || it == '-' }) return null
 		return RecognizedValue(
-			shownName, null, "", null, null, source, lab?.code,
-			text = result, specimen = specimen, refText = reference.joinToString("\n"),
+			shownName, null, unit.takeIf { LabQualitative.of(result) != null }.orEmpty(), range?.min, range?.max, source, lab?.code,
+			text = result, specimen = specimen, refText = refText,
 		)
 	}
 
@@ -259,7 +266,8 @@ object LabReportParser {
 		if (parts.size < 2) return null
 		for (i in 1 until parts.size) {
 			val m = VALUE_CELL.matchEntire(parts[i]) ?: continue
-			return Split(parts.subList(0, i).joinToString(" "), m.groupValues[1], m.groupValues[2], parts.drop(i + 1).joinToString(" "), strict = false)
+			val sign = if (m.groupValues[3].isNotBlank()) "±" else m.groupValues[1]
+			return Split(parts.subList(0, i).joinToString(" "), sign, m.groupValues[2], parts.drop(i + 1).joinToString(" "), strict = false)
 		}
 		return null
 	}
@@ -334,6 +342,16 @@ object LabReportParser {
 			return lab
 		}
 		return null
+	}
+
+	private val URINE_STRIP = Regex("(?iu)физико|химическ|тест-?полоск|полоск|dipstick")
+	private val URINE_SEDIMENT = Regex("(?iu)микроскоп|осад|sediment")
+
+	/** Вариант «(тест-полоска)» параметра мочи: «Эритроциты в моче» → «Эритроциты в моче (тест-полоска)». */
+	private fun findStrip(name: String, catalog: ReferenceCatalog): CatalogLab? {
+		val bare = name.replace(Regex("\\(.*?\\)"), " ").trim().replace(Regex("\\s+"), " ")
+		return listOf(name, bare, withSpecimen(bare, LabSpecimen.URINE)).distinct()
+			.firstNotNullOfOrNull { catalog.find("$it (тест-полоска)") }
 	}
 
 	private fun findByName(name: String, catalog: ReferenceCatalog): CatalogLab? {

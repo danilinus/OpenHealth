@@ -81,7 +81,7 @@ class LabTableTest {
 		assertNull(protein.value)
 		assertEquals(LabSpecimen.URINE, protein.specimen)
 		assertEquals("Эритроциты (моча)", rbc.name)
-		assertEquals("/мкл", rbc.unit)
+		assertEquals("Ед/мкл", rbc.unit)
 		assertEquals(null to BigDecimal("3"), rbc.refMin to rbc.refMax)
 	}
 

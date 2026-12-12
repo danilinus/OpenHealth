@@ -619,6 +619,7 @@
 	<string name="labs_result_less_eq">Не больше</string>
 	<string name="labs_result_greater">Больше</string>
 	<string name="labs_result_greater_eq">Не меньше</string>
+	<string name="labs_result_trace">Сомнительно, следы (±)</string>
 	<string name="labs_result_text">Текстом (отрицательно, 1+, не обнаружено)</string>
 	<string name="labs_result_text_short">Аа</string>
 	<string name="lab_new_files">Бланк</string>
@@ -639,7 +640,8 @@
 	<string name="lab_recognize_action">Распознать значения</string>
 	<string name="lab_recognize_running">Распознаю…</string>
 	<string name="lab_recognize_title">Распознанные значения</string>
-	<string name="lab_recognize_hint">Найдено в «%1$s» на устройстве, файл никуда не отправлялся. Проверьте строки: под каждой — как она записана в бланке.</string>
+	<string name="lab_recognize_hint">Найдено в «%1$s» на устройстве, файл никуда не отправлялся. Проверьте строки: под каждой — как она записана в бланке; касание строки — исправить.</string>
+	<string name="lab_recognize_hint_ai">Распознано сервисом %2$s по «%1$s». Проверьте строки: касание строки — исправить название, результат, единицу или норму.</string>
 	<string name="lab_recognize_panel">Набор</string>
 	<string name="lab_recognize_date">Дата из бланка: %1$s</string>
 	<string name="lab_recognize_lab">Лаборатория: %1$s</string>
@@ -700,6 +702,7 @@
 	<string name="labs_range_both">%1$s – %2$s</string>
 	<string name="labs_range_min">от %1$s</string>
 	<string name="labs_range_max">до %1$s</string>
+	<string name="labs_range_none">не обнаружено</string>
 	<string name="labs_flag_below">Ниже нормы</string>
 	<string name="labs_flag_above">Выше нормы</string>
 	<string name="labs_flag_normal">В норме</string>
@@ -1018,7 +1021,8 @@
 	<string name="ai_provider_gemini">Google Gemini</string>
 	<string name="ai_provider_gemini_hint">Ключ — в Google AI Studio. PDF отправляется страницами-картинками.</string>
 	<string name="ai_provider_openai">OpenAI-совместимый сервер</string>
-	<string name="ai_provider_openai_hint">Любой сервис или свой сервер с /chat/completions и картинками: адрес обычно заканчивается на /v1. PDF отправляется страницами-картинками.</string>
+	<string name="ai_provider_openai_hint">Groq, OpenRouter, свой сервер (Ollama, LM Studio, llama.cpp, vLLM) — любой сервис с /chat/completions и картинками; адрес обычно заканчивается на /v1. Для домашнего сервера впишите адрес компьютера, например http://192.168.1.50:11434/v1. Модель нужна с поддержкой изображений. PDF отправляется страницами-картинками.</string>
+	<string name="ai_models_load">Загрузить список моделей</string>
 	<string name="ai_url">Адрес сервиса</string>
 	<string name="ai_key">Ключ API</string>
 	<string name="ai_key_optional">Ключ API (если нужен)</string>
@@ -1039,6 +1043,7 @@
 	<string name="ai_error_server">Сервис распознавания ответил ошибкой</string>
 	<string name="ai_error_refused">Сервис отказался распознавать этот файл</string>
 	<string name="ai_error_truncated">Ответ сервиса оборвался: попробуйте отправить файлы по одному</string>
+	<string name="ai_error_no_models">Сервис не вернул список моделей — впишите название вручную</string>
 	<string name="ai_error_bad_answer">Сервис ответил, но не таблицей значений</string>
 	<string name="chart_start">Начало</string>
 	<string name="chart_last">Последнее</string>

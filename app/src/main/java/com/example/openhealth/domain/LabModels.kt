@@ -18,7 +18,8 @@ data class LabPanel(
 
 /**
  * Знак результата: «< 0,5» — значение меньше границы 0,5 (так пишут, когда результат ниже предела измерения), «> 90» —
- * больше. [EXACT] — точное число.
+ * больше. [TRACE] — «±»: число со знаком сомнительного, слабоположительного результата («0,03/+-», «10 ±»).
+ * [EXACT] — точное число.
  */
 enum class LabComparator(val symbol: String) {
 	EXACT(""),
@@ -26,15 +27,17 @@ enum class LabComparator(val symbol: String) {
 	LESS_OR_EQUAL("≤"),
 	GREATER(">"),
 	GREATER_OR_EQUAL("≥"),
+	TRACE("±"),
 	;
 
 	companion object {
-		/** Знак по написанию: «<», «<=», «≤», «>», «>=», «≥»; всё прочее — точное число. */
-		fun of(text: String): LabComparator = when (text.trim()) {
+		/** Знак по написанию: «<», «<=», «≤», «>», «>=», «≥», «±» / «+-» / «+/-»; всё прочее — точное число. */
+		fun of(text: String): LabComparator = when (text.trim().replace(" ", "")) {
 			"<" -> LESS
 			"<=", "≤" -> LESS_OR_EQUAL
 			">" -> GREATER
 			">=", "≥" -> GREATER_OR_EQUAL
+			"±", "+-", "+/-", "/+-", "/±" -> TRACE
 			else -> EXACT
 		}
 	}

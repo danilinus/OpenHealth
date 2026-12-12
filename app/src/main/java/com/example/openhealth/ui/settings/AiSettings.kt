@@ -1,6 +1,23 @@
 package com.example.openhealth.ui.settings
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.openhealth.data.labs.AiException
+import com.example.openhealth.data.labs.AiRecognizer
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +62,16 @@ import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.rememberDirty
 import com.example.openhealth.ui.common.rowColors
 
+/** Готовый адрес OpenAI-совместимого сервиса; у домашних серверов адрес компьютера вписывает пользователь. */
+private data class OpenAiPreset(val name: String, val url: String, val model: String = "")
+
+private val OPENAI_PRESETS = listOf(
+	OpenAiPreset("Groq", "https://api.groq.com/openai/v1", "meta-llama/llama-4-scout-17b-16e-instruct"),
+	OpenAiPreset("OpenRouter", "https://openrouter.ai/api/v1"),
+	OpenAiPreset("Ollama", "http://:11434/v1"),
+	OpenAiPreset("LM Studio", "http://:1234/v1"),
+)
+
 /** Раздел настроек «Распознавание бланков»: строка внешнего распознавателя, касание открывает его настройку. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 internal fun LazyListScope.aiSettingsItems() {
@@ -76,6 +103,10 @@ private fun AiSheet(initial: AiConfig?, onDismiss: () -> Unit, onSave: (AiConfig
 	var url by rememberSaveable { mutableStateOf(initial?.url.orEmpty()) }
 	var key by rememberSaveable { mutableStateOf(initial?.key.orEmpty()) }
 	var model by rememberSaveable { mutableStateOf(initial?.model.orEmpty()) }
+	val context = LocalContext.current
+	val scope = rememberCoroutineScope()
+	var loadingModels by remember { mutableStateOf(false) }
+	var models by remember { mutableStateOf(emptyList<String>()) }
 	fun choose(next: AiProvider?) {
 		if (next == provider) return
 		provider = next
@@ -125,6 +156,21 @@ private fun AiSheet(initial: AiConfig?, onDismiss: () -> Unit, onSave: (AiConfig
 				}
 			}
 			if (provider != null) {
+				if (provider == AiProvider.OPENAI) {
+					// Готовые адреса: облачные сервисы и домашние серверы (адрес компьютера вписывает пользователь)
+					Row(
+						Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
+						horizontalArrangement = Arrangement.spacedBy(8.dp),
+					) {
+						OPENAI_PRESETS.forEach { preset ->
+							FilterChip(
+								selected = url == preset.url,
+								onClick = { url = preset.url; model = preset.model },
+								label = { Text(preset.name) },
+							)
+						}
+					}
+				}
 				if (provider != AiProvider.ANTHROPIC) {
 				Text(
 				stringResource(if (provider == AiProvider.GEMINI) R.string.ai_provider_gemini_hint else R.string.ai_provider_openai_hint),
@@ -152,14 +198,43 @@ private fun AiSheet(initial: AiConfig?, onDismiss: () -> Unit, onSave: (AiConfig
 					visualTransformation = PasswordVisualTransformation(),
 					keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
 				)
-				AppTextField(
-					value = model,
-					onValueChange = { model = it },
-					modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-					icon = Icons.Rounded.Memory,
-					label = { Text(stringResource(R.string.ai_model)) },
-					singleLine = true,
-				)
+				Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+					AppTextField(
+						value = model,
+						onValueChange = { model = it },
+						modifier = Modifier.fillMaxWidth(),
+						icon = Icons.Rounded.Memory,
+						label = { Text(stringResource(R.string.ai_model)) },
+						singleLine = true,
+						trailingIcon = {
+							if (loadingModels) {
+								CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+							} else {
+								IconButton(
+									enabled = url.isNotBlank() && (provider == AiProvider.OPENAI || key.isNotBlank()),
+									onClick = {
+										val config = AiConfig(provider!!.code, AiProtocol.normalizeUrl(url), key.trim(), model.trim())
+										loadingModels = true
+										scope.launch {
+											try {
+												models = AiRecognizer.models(config)
+											} catch (e: AiException) {
+												Toast.makeText(context, listOfNotNull(context.getString(e.messageRes), e.detail).joinToString(": "), Toast.LENGTH_LONG).show()
+											} finally {
+												loadingModels = false
+											}
+										}
+									},
+								) { Icon(Icons.Rounded.ExpandMore, stringResource(R.string.ai_models_load)) }
+							}
+						},
+					)
+					DropdownMenu(expanded = models.isNotEmpty(), onDismissRequest = { models = emptyList() }, modifier = Modifier.heightIn(max = 360.dp)) {
+						models.forEach { id ->
+							DropdownMenuItem(text = { Text(id) }, onClick = { model = id; models = emptyList() })
+						}
+					}
+				}
 				Text(
 					stringResource(R.string.ai_privacy),
 					style = MaterialTheme.typography.bodySmall,

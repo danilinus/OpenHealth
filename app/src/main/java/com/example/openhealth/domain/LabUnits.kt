@@ -37,7 +37,9 @@ object LabUnits {
 		unit("пмоль/л", UnitKind.MOLAR, "0.000000000001", "pmol/l"),
 		unit("×10¹²/л", UnitKind.COUNT, "1000000000000", "10^12/l", "10^12 клеток/л", "10^12 кл/л", "t/l", "млн/мкл", "10^6/ul", "m/ul"),
 		unit("×10⁹/л", UnitKind.COUNT, "1000000000", "10^9/l", "10^9 клеток/л", "10^9 кл/л", "тыс/мкл", "10^3/ul", "k/ul"),
-		unit("/мкл", UnitKind.COUNT, "1000000", "/ul", "кл/мкл", "ед/мкл", "cells/ul"),
+		unit("/мкл", UnitKind.COUNT, "1000000", "/ul", "кл/мкл", "cells/ul"),
+		// Так пишут счёт клеток в моче на анализаторах («эритроциты 24 Ед/мкл»): то же, что штук в микролитре
+		unit("Ед/мкл", UnitKind.COUNT, "1000000", "u/ul", "ед/мкл"),
 		unit("Ед/л", UnitKind.ACTIVITY, "1", "u/l", "ме/л", "iu/l"),
 		unit("Ед/мл", UnitKind.ACTIVITY, "1000", "u/ml", "ме/мл", "iu/ml"),
 		unit("мЕд/л", UnitKind.ACTIVITY, "0.001", "mu/l", "мме/л", "miu/l", "мкЕд/мл", "мкме/мл", "uiu/ml", "uu/ml"),

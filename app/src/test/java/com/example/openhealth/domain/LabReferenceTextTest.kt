@@ -68,6 +68,7 @@ class LabReferenceTextTest {
 		assertEquals(range(null, "0.1"), LabReferenceText.choose(listOf("≤ 0.1")))
 		assertEquals(range("5.0", "7.0"), LabReferenceText.choose(listOf("5.0|5.5|6.0|6.5|7.0")))
 		assertNull(LabReferenceText.choose(listOf("светло-желтый|соломенный|желтый")))
-		assertNull(LabReferenceText.choose(listOf("не обнаружено")))
+		// Норма словами «не обнаружено» — до 0 включительно
+		assertEquals(LabRange(null, BigDecimal.ZERO), LabReferenceText.choose(listOf("не обнаружено")))
 	}
 }

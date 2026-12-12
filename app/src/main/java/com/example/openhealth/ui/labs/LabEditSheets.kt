@@ -37,6 +37,7 @@ import com.example.openhealth.domain.ReferenceCatalog
 import com.example.openhealth.domain.ReferenceBook
 import com.example.openhealth.domain.LabUnits
 import com.example.openhealth.domain.LabReference
+import com.example.openhealth.domain.LabQualitative
 import com.example.openhealth.domain.CatalogRules
 import com.example.openhealth.domain.CatalogLab
 import androidx.compose.ui.text.style.TextOverflow
@@ -297,6 +298,7 @@ private fun comparatorLabel(c: LabComparator): Int = when (c) {
 	LabComparator.LESS_OR_EQUAL -> R.string.labs_result_less_eq
 	LabComparator.GREATER -> R.string.labs_result_greater
 	LabComparator.GREATER_OR_EQUAL -> R.string.labs_result_greater_eq
+	LabComparator.TRACE -> R.string.labs_result_trace
 }
 
 /** Вариант в списке под полем параметра: название, пояснение и откуда взяты единица и норма. */
@@ -336,7 +338,8 @@ internal fun ValueEditSheet(
 	var value by remember { mutableStateOf(initial?.value?.let { formatAmount(it) } ?: initial?.text.orEmpty()) }
 	// Знак результата («< 0,5») и результат текстом («отрицательно») — выбираются значком в начале поля
 	var comparator by remember { mutableStateOf(initial?.comparator ?: LabComparator.EXACT) }
-	var textMode by remember { mutableStateOf(initial != null && initial.value == null) }
+	// «0,03/+-», введённое раньше текстом, открывается числом со знаком «±»
+	var textMode by remember { mutableStateOf(initial != null && initial.value == null && LabQualitative.traceNumber(initial.text) == null) }
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
@@ -345,10 +348,11 @@ internal fun ValueEditSheet(
 	val reference = remember(name, references, catalog) { CatalogRules.findLab(references, name, catalog) }
 	val lab = catalogLab ?: reference?.code?.let { catalog?.lab(it) }
 
-	// Знак можно и вписать: «<0,5» из буфера обмена
-	val typedSign = Regex("^\\s*(<=|>=|[<>≤≥])").find(value)
-	val parsedValue = if (textMode) null else (typedSign?.let { value.substring(it.range.last + 1) } ?: value).toLabAmount()
-	val effectiveComparator = typedSign?.let { LabComparator.of(it.groupValues[1]) } ?: comparator
+	// Знак можно и вписать: «<0,5» из буфера обмена, «0,03/+-» и «10 ±» — сомнительный результат
+	val typedSign = Regex("^\\s*(<=|>=|[<>≤≥±])").find(value)
+	val typedTrace = Regex("\\s*/?\\s*(\\+\\s*/?\\s*-|±)\\s*$").find(value)?.takeIf { typedSign == null }
+	val parsedValue = if (textMode) null else (typedSign?.let { value.substring(it.range.last + 1) } ?: typedTrace?.let { value.substring(0, it.range.first) } ?: value).toLabAmount()
+	val effectiveComparator = typedSign?.let { LabComparator.of(it.groupValues[1]) } ?: typedTrace?.let { LabComparator.TRACE } ?: comparator
 	val resultOk = if (textMode) value.isNotBlank() else parsedValue != null
 	val parsedMin = refMin.toLabAmount()
 	val parsedMax = refMax.toLabAmount()
@@ -356,20 +360,27 @@ internal fun ValueEditSheet(
 	val maxOk = refMax.isBlank() || parsedMax != null
 	val orderOk = parsedMin == null || parsedMax == null || parsedMin <= parsedMax
 
-	val suggestions = remember(name, usedNames, references, catalog) {
+	// Параметр справочника для каждого введённого раньше названия — один раз, а не на каждую букву
+	val usedLabs = remember(usedNames, catalog) { usedNames.associateWith { catalog?.find(it) } }
+	val suggestions = remember(name, usedLabs, references, catalog) {
 		val typed = name.trim()
-		fun key(n: String) = catalog?.find(n)?.code ?: n.trim().lowercase()
-		val used = if (typed.isEmpty()) usedNames else usedNames.filter { it.contains(typed, ignoreCase = true) || catalog?.find(it)?.let { lab -> catalog.search(typed, language).contains(lab) } == true }
-		val own = references.labs.filter { typed.isNotEmpty() && it.name.contains(typed, ignoreCase = true) }
 		val found = catalog?.search(typed, language).orEmpty()
-		val list = used.map { n -> ParamSuggestion(n, "", catalog?.find(n), CatalogRules.findLab(references, n, catalog), lastByName[n.lowercase()]) } +
-			own.map { ParamSuggestion(it.name, "", catalog?.find(it.name) ?: it.code?.let { c -> catalog?.lab(c) }, it, null) } +
-			found.map { lab ->
-				// Если профиль уже вводил этот параметр под другим написанием — то же написание, чтобы тренд не делился
-				val existing = usedNames.firstOrNull { catalog?.find(it)?.code == lab.code }
-				ParamSuggestion(existing ?: lab.name(language), "", lab, CatalogRules.findLab(references, lab.name(language), catalog), existing?.let { lastByName[it.lowercase()] })
-			}
-		list.distinctBy { key(it.name) }.filterNot { picked && it.name.equals(typed, ignoreCase = true) }.take(6)
+		val foundCodes = found.mapTo(HashSet()) { it.code }
+		// Кандидаты: название и параметр справочника; норма профиля ищется только для показанных шести
+		val used = usedLabs.entries.filter { (n, lab) -> typed.isEmpty() || n.contains(typed, ignoreCase = true) || lab?.code in foundCodes }
+			.map { (n, lab) -> Triple(n, lab, null as LabReference?) }
+		val own = if (typed.isEmpty()) emptyList() else references.labs.filter { it.name.contains(typed, ignoreCase = true) }
+			.map { Triple(it.name, catalog?.find(it.name) ?: it.code?.let { c -> catalog?.lab(c) }, it) }
+		val fromCatalog = found.map { lab ->
+			// Если профиль уже вводил этот параметр под другим написанием — то же написание, чтобы тренд не делился
+			val existing = usedLabs.entries.firstOrNull { it.value?.code == lab.code }?.key
+			Triple(existing ?: lab.name(language), lab, null as LabReference?)
+		}
+		(used + own + fromCatalog)
+			.distinctBy { (n, lab, _) -> lab?.code ?: n.trim().lowercase() }
+			.filterNot { picked && it.first.equals(typed, ignoreCase = true) }
+			.take(6)
+			.map { (n, lab, ref) -> ParamSuggestion(n, "", lab, ref ?: CatalogRules.findLab(references, n, catalog), lastByName[n.lowercase()]) }
 	}
 
 	fun build(): LabValue? {
@@ -535,16 +546,17 @@ internal fun ValueEditSheet(
 private fun SuggestionRow(s: ParamSuggestion, catalog: ReferenceCatalog?, language: String, onClick: () -> Unit) {
 	val detail = listOfNotNull(
 		stringResource(R.string.labs_param_used).takeIf { s.last != null },
-		s.lab?.aliases?.take(3)?.joinToString(", ")?.takeIf { it.isNotEmpty() },
+		s.lab?.aliases?.distinctBy { it.lowercase() }?.take(3)?.joinToString(", ")?.takeIf { it.isNotEmpty() },
 		catalog?.groupName(s.lab?.group, language),
 		(s.last?.unit ?: s.reference?.unit ?: s.lab?.unit)?.takeIf { it.isNotBlank() },
 	).joinToString(" · ")
 	Column(
 		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
 	) {
-		Text(s.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		// Название и пояснение целиком, в несколько строк: длинные названия («Средняя концентрация гемоглобина…») не обрезаются
+		Text(s.name, style = MaterialTheme.typography.bodyLarge)
 		if (detail.isNotEmpty()) {
-			Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
 	}
 }

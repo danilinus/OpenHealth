@@ -113,6 +113,21 @@ class AiProtocolTest {
 	}
 
 	@Test
+	fun openAiRequestWithoutJsonMode() {
+		assertTrue("response_format" !in AiProtocol.openAiRequest("m", emptyList(), jsonMode = false))
+	}
+
+	@Test
+	fun modelListsOfDifferentServers() {
+		assertEquals(listOf("llama-4-scout", "qwen-vl"), AiProtocol.parseModels("""{"object":"list","data":[{"id":"qwen-vl"},{"id":"llama-4-scout"}]}"""))
+		assertEquals(listOf("gemini-2.5-flash"), AiProtocol.parseModels("""{"data":[{"id":"models/gemini-2.5-flash"}]}"""))
+		assertEquals(listOf("llava:7b"), AiProtocol.parseModels("""{"models":[{"name":"llava:7b"}]}"""))
+		assertTrue(AiProtocol.parseModels("not json").isEmpty())
+		assertEquals("https://api.anthropic.com/v1/models", AiProtocol.modelsEndpoint(AiProvider.ANTHROPIC, AiProtocol.ANTHROPIC_URL))
+		assertEquals("http://192.168.1.50:11434/v1/models", AiProtocol.modelsEndpoint(AiProvider.OPENAI, "http://192.168.1.50:11434/v1"))
+	}
+
+	@Test
 	fun urlsAndEndpoints() {
 		assertEquals("https://example.org", AiProtocol.normalizeUrl(" example.org/ "))
 		assertEquals("http://10.0.0.2:8080", AiProtocol.normalizeUrl("http://10.0.0.2:8080"))
