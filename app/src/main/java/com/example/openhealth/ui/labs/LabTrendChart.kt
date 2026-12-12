@@ -1,16 +1,23 @@
 package com.example.openhealth.ui.labs
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -26,6 +33,7 @@ import com.example.openhealth.ui.common.drawZoneLine
 import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.formatDate
 import com.example.openhealth.ui.common.zonePalette
+import kotlin.math.abs
 
 /** Цвет точки анализа: цвет её зоны, без нормы — [neutral]. */
 private fun LabPoint.color(palette: ZonePalette, neutral: Color): Color = zone?.let(palette::of) ?: neutral
@@ -47,76 +55,138 @@ internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWi
 }
 
 /**
- * Подробный тренд параметра (в окне показателя): полоса нормы со штриховкой (у каждой точки — её норма, при смене нормы
- * полоса идёт ступенькой) и подписи последней нормы справа, линия
- * цветами зон, точки на каждом значении, последняя — крупная; снизу даты первого и последнего значения.
+ * Подробный тренд параметра (в окне показателя). Полоса нормы со штриховкой строится по нормам самих значений: если
+ * нормы наборов разные, границы между точками идут наклонно, полоса цельная. Справа — последнее значение и границы
+ * последней нормы (подписи раздвигаются, если не помещаются). Линия цветами зон, точки на каждом значении, последняя —
+ * крупная; снизу даты первого и последнего значения.
+ *
+ * Палец, проведённый по графику (или касание), выбирает ближайшее значение: [selected] — его индекс в [points],
+ * [onSelect] сообщает выбор (повторное касание той же точки снимает его). Над графиком — подсказка со значением и датой.
  * BigDecimal переводится во Float только для отрисовки.
  */
 @Composable
-fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
+fun LabTrendChart(
+	points: List<LabPoint>,
+	modifier: Modifier = Modifier,
+	unit: String = "",
+	selected: Int? = null,
+	onSelect: ((Int?) -> Unit)? = null,
+) {
 	val palette = zonePalette()
-	val neutral = MaterialTheme.colorScheme.primary
-	val ring = MaterialTheme.colorScheme.surfaceContainerLow
-	val grid = MaterialTheme.colorScheme.outlineVariant
-	val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+	val colors = MaterialTheme.colorScheme
+	val neutral = colors.primary
+	val ring = colors.surfaceContainerLow
+	val grid = colors.outlineVariant
+	val labelStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurfaceVariant)
 	val normStyle = labelStyle.copy(color = palette.green)
+	val valueStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+	val tipStyle = MaterialTheme.typography.labelMedium.copy(color = colors.inverseOnSurface)
+	val tipBackground = colors.inverseSurface
+	val selectLine = colors.onSurfaceVariant
 	val measurer = rememberTextMeasurer()
 	val yRange = remember(points) { trendYRange(points) }
 	val green = remember(points) { points.lastOrNull { it.zones != null }?.zones?.green }
-	// Одна норма у всех значений — сплошная полоса; разные — ступенькой по нормам точек
 	val sameNorm = remember(points) { points.mapNotNull { it.zones?.green }.map { it.min?.stripTrailingZeros() to it.max?.stripTrailingZeros() }.distinct().size <= 1 }
 	val firstDate = points.firstOrNull()?.let { formatDate(it.date) }
 	val lastDate = points.lastOrNull()?.let { formatDate(it.date) }
+	// Координаты x точек с последней отрисовки — по ним палец находит ближайшее значение
+	val xs = remember(points) { FloatArray(points.size) }
+	val current = rememberUpdatedState(selected)
+	val select = rememberUpdatedState(onSelect)
+	fun nearest(x: Float): Int? = xs.indices.minByOrNull { abs(xs[it] - x) }
 
-	Canvas(modifier.height(200.dp)) {
+	val touch = if (onSelect == null) Modifier else Modifier
+		.pointerInput(points) {
+			detectTapGestures { pos ->
+				val i = nearest(pos.x)
+				select.value?.invoke(if (i == current.value) null else i)
+			}
+		}
+		.pointerInput(points) {
+			detectHorizontalDragGestures(
+				onDragStart = { pos -> select.value?.invoke(nearest(pos.x)) },
+			) { change, _ ->
+				change.consume()
+				nearest(change.position.x)?.let { if (it != current.value) select.value?.invoke(it) }
+			}
+		}
+
+	Canvas(modifier.height(if (onSelect != null) 228.dp else 200.dp).then(touch)) {
 		if (points.isEmpty()) return@Canvas
 		val labelsHeight = 20.dp.toPx()
-		val normLabels = listOfNotNull(green?.min, green?.max).map { measurer.measure(formatAmount(it), normStyle) }
-		val rightPad = (normLabels.maxOfOrNull { it.size.width } ?: 0) + 8.dp.toPx()
 		val padX = 10.dp.toPx()
-		val padTop = 12.dp.toPx()
+		val padTop = if (onSelect != null) 36.dp.toPx() else 12.dp.toPx()
 		val bottom = size.height - labelsHeight
 		val (lo, hi) = yRange
 		val first = points.first().date.toEpochDay()
 		val last = points.last().date.toEpochDay()
+		val lastPoint = points.last()
+		val lastColor = lastPoint.color(palette, neutral)
+
+		// Подписи справа: последнее значение и границы последней нормы
+		val valueLabel = measurer.measure(formatAmount(lastPoint.value), valueStyle.copy(color = lastColor))
+		val normLabels = listOfNotNull(green?.max, green?.min).map { it to measurer.measure(formatAmount(it), normStyle) }
+		val rightPad = (normLabels.map { it.second } + valueLabel).maxOf { it.size.width } + 8.dp.toPx()
 		val plotRight = size.width - rightPad - padX
 		fun x(day: Long): Float = if (last == first) (padX + plotRight) / 2 else padX + (day - first).toFloat() / (last - first) * (plotRight - padX)
 		fun y(value: Float): Float = padTop + (hi - value) / (hi - lo) * (bottom - padTop - 6.dp.toPx())
+		points.forEachIndexed { i, p -> if (i < xs.size) xs[i] = x(p.date.toEpochDay()) }
 
-		// Базовая линия и полоса нормы. Нормы разных наборов бывают разными (другая лаборатория, другой возраст): тогда
-		// полоса идёт ступенькой — у каждой точки своя норма, смена посередине между точками
 		drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
-		fun bandTop(g: com.example.openhealth.domain.ReferenceRange) = g.max?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: 0f
-		fun bandLow(g: com.example.openhealth.domain.ReferenceRange) = g.min?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: bottom
-		if (!sameNorm) {
-			val xs = points.map { x(it.date.toEpochDay()) }
-			points.forEachIndexed { i, p ->
-				val g = p.zones?.green?.takeUnless { it.isEmpty } ?: return@forEachIndexed
-				val left = if (i == 0) 0f else (xs[i - 1] + xs[i]) / 2
-				val right = if (i == points.lastIndex) size.width - rightPad else (xs[i] + xs[i + 1]) / 2
-				if (right > left) drawNormBand(Rect(left, bandTop(g), right, bandLow(g)), palette.green)
-			}
-		}
-		if (green != null && !green.isEmpty) {
-			val top = bandTop(green)
-			val low = bandLow(green)
-			if (sameNorm) drawNormBand(Rect(0f, top, size.width - rightPad, low), palette.green)
-			listOf(green.max to top, green.min to low).forEach { (bound, yy) ->
-				val layout = bound?.let { measurer.measure(formatAmount(it), normStyle) } ?: return@forEach
-				drawText(layout, topLeft = Offset(size.width - rightPad + 6.dp.toPx(), (yy - layout.size.height / 2f).coerceIn(0f, bottom - layout.size.height)))
-			}
+		// Полоса нормы по нормам точек; без верхней границы — до верха, без нижней — до базовой линии
+		val normed = points.indices.filter { points[it].zones?.green?.isEmpty == false }
+		if (normed.isNotEmpty()) {
+			fun top(i: Int) = points[i].zones?.green?.max?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: 0f
+			fun low(i: Int) = points[i].zones?.green?.min?.let { y(it.toFloat()) }?.coerceIn(0f, bottom) ?: bottom
+			val edgeX = listOf(0f) + normed.map { x(points[it].date.toEpochDay()) } + (size.width - rightPad)
+			val idx = listOf(normed.first()) + normed + normed.last()
+			drawNormBand(
+				edgeX.zip(idx) { ex, i -> Offset(ex, top(i)) },
+				edgeX.zip(idx) { ex, i -> Offset(ex, low(i)) },
+				palette.green,
+			)
 		}
 
 		val offsets = points.map { Offset(x(it.date.toEpochDay()), y(it.value.toFloat())) }
-		val colors = points.map { it.color(palette, neutral) }
-		drawZoneLine(offsets, colors, 3.dp.toPx(), green?.max?.takeIf { sameNorm }?.let { y(it.toFloat()) }, green?.min?.takeIf { sameNorm }?.let { y(it.toFloat()) })
+		val pointColors = points.map { it.color(palette, neutral) }
+		drawZoneLine(offsets, pointColors, 3.dp.toPx(), green?.max?.takeIf { sameNorm }?.let { y(it.toFloat()) }, green?.min?.takeIf { sameNorm }?.let { y(it.toFloat()) })
+
+		// Выбранное пальцем значение: вертикальная линия через весь график
+		val sel = selected?.takeIf { it in points.indices }
+		if (sel != null) drawLine(selectLine, Offset(offsets[sel].x, padTop - 4.dp.toPx()), Offset(offsets[sel].x, bottom), strokeWidth = 1.5.dp.toPx())
 		offsets.forEachIndexed { i, o ->
-			if (i == offsets.lastIndex) {
-				drawLine(grid, o, Offset(o.x, bottom), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-				drawEndDot(o, colors[i], ring, 7.dp.toPx(), 2.5.dp.toPx())
-			} else {
-				drawEndDot(o, colors[i], ring, 4.dp.toPx(), 1.5.dp.toPx())
+			when {
+				i == sel -> drawEndDot(o, pointColors[i], ring, 7.dp.toPx(), 2.5.dp.toPx())
+				i == offsets.lastIndex -> {
+					if (sel == null) drawLine(grid, o, Offset(o.x, bottom), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
+					drawEndDot(o, pointColors[i], ring, if (sel == null) 7.dp.toPx() else 5.dp.toPx(), 2.dp.toPx())
+				}
+				else -> drawEndDot(o, pointColors[i], ring, 4.dp.toPx(), 1.5.dp.toPx())
 			}
+		}
+
+		// Подписи справа раздвигаются по вертикали, чтобы не наслаиваться при узкой норме
+		val labels: List<Pair<TextLayoutResult, Float>> =
+			normLabels.map { (bound, layout) -> layout to y(bound.toFloat()) } + (valueLabel to offsets.last().y)
+		val tops = spreadLabels(labels.map { it.second }, labels.map { it.first.size.height.toFloat() }, 0f, bottom)
+		labels.forEachIndexed { i, (layout, _) -> drawText(layout, topLeft = Offset(size.width - rightPad + 6.dp.toPx(), tops[i])) }
+
+		// Подсказка над выбранным значением
+		if (sel != null) {
+			val p = points[sel]
+			val text = listOf(
+				listOf(formatAmount(p.value), unit).filter { it.isNotBlank() }.joinToString(" "),
+				formatDate(p.date),
+			).joinToString(" · ")
+			val tip = measurer.measure(text, tipStyle)
+			val padH = 8.dp.toPx()
+			val padV = 4.dp.toPx()
+			val w = tip.size.width + padH * 2
+			val h = tip.size.height + padV * 2
+			val left = (offsets[sel].x - w / 2).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+			val top = (padTop - h - 6.dp.toPx()).coerceAtLeast(0f)
+			drawRoundRect(tipBackground, Offset(left, top), Size(w, h), CornerRadius(h / 2))
+			drawText(tip, topLeft = Offset(left + padH, top + padV))
 		}
 
 		// Даты первого и последнего значения
@@ -127,6 +197,28 @@ fun LabTrendChart(points: List<LabPoint>, modifier: Modifier = Modifier) {
 			drawText(layout, topLeft = Offset((offsets.last().x - layout.size.width / 2f).coerceIn(0f, size.width - layout.size.width), dateTop))
 		}
 	}
+}
+
+/**
+ * Раскладка подписей по вертикали: каждая хочет стоять центром на [centers], высоты — [heights]. Подписи не
+ * наслаиваются и остаются в [minTop]..[maxBottom] (если помещаются); порядок по высоте сохраняется. Возвращает верх
+ * каждой подписи в исходном порядке.
+ */
+internal fun spreadLabels(centers: List<Float>, heights: List<Float>, minTop: Float, maxBottom: Float): List<Float> {
+	val order = centers.indices.sortedBy { centers[it] }
+	val tops = FloatArray(centers.size)
+	var next = minTop
+	order.forEach { i ->
+		tops[i] = maxOf(centers[i] - heights[i] / 2, next)
+		next = tops[i] + heights[i]
+	}
+	// Вылезли снизу — поднимаем с конца
+	var limit = maxBottom
+	order.asReversed().forEach { i ->
+		if (tops[i] + heights[i] > limit) tops[i] = limit - heights[i]
+		limit = tops[i]
+	}
+	return tops.toList()
 }
 
 /** Диапазон оси Y: значения и границы нормы плюс запас 15 %; почти плоская серия раздвигается на единицу. */

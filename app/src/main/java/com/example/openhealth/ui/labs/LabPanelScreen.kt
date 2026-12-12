@@ -90,10 +90,10 @@ import kotlinx.coroutines.launch
 /**
  * Набор анализов целиком: картинка, дата, лаборатория, заметка, все значения и прикреплённые файлы (фото бланков, PDF).
  * Файлы копируются в память приложения и хранятся вместе с набором, пока пользователь их не удалит.
- * [onTrend] — открыть показатель на вкладке «Показатели» профиля (ключ [LabStats.key]).
+ * Кнопка графика у значения открывает окно показателя поверх набора; [onOpenPanel] — перейти из его истории в другой набор.
  */
 @Composable
-fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTrend: (String) -> Unit, recognizeOnOpen: String = "") {
+fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpenPanel: (String) -> Unit, recognizeOnOpen: String = "") {
 	val context = LocalContext.current
 	val app = context.app
 	val scope = rememberCoroutineScope()
@@ -117,6 +117,10 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 	val panel = panels?.firstOrNull { it.id == panelId }
 	val values = remember(allValues, panelId) { allValues.filter { it.panelId == panelId }.sortedBy { it.parameterName.lowercase() } }
 	val files = remember(allFiles, panelId) { allFiles.filter { it.panelId == panelId } }
+	// Показатели профиля — для окна с графиком по кнопке у значения
+	val parameters = remember(panels, allValues, norms) { panels?.let { labParameters(it, allValues, norms) }.orEmpty() }
+	val panelsById = remember(panels) { panels.orEmpty().associateBy { it.id } }
+	var trendKey by remember { mutableStateOf<String?>(null) }
 	// Набор удалили (здесь или на другом устройстве) — экран закрывается
 	LaunchedEffect(panels, panel) { if (panels != null && panel == null) onBack() }
 
@@ -271,7 +275,9 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 						zones = value.zones(norms),
 						onEdit = { forms.value = ValueEdit(panelId, value) },
 						onDelete = { deleteValue = value },
-						onTrend = { onTrend(LabStats.key(value.parameterName, catalog)) },
+						onTrend = { trendKey = LabStats.key(value.parameterName, catalog) }.takeIf {
+							parameters.any { it.key == LabStats.key(value.parameterName, catalog) }
+						},
 						modifier = Modifier.animateItem(),
 					)
 				}
@@ -367,6 +373,14 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 				}
 			},
 			onDismiss = { deletePanel = false },
+		)
+	}
+	parameters.firstOrNull { it.key == trendKey }?.let { p ->
+		ParameterSheet(
+			p,
+			panels = panelsById,
+			onOpenPanel = { id -> trendKey = null; if (id != panelId) onOpenPanel(id) },
+			onDismiss = { trendKey = null },
 		)
 	}
 	deleteValue?.let { value ->

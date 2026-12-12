@@ -202,12 +202,7 @@ fun AppNavigation(
 							panelId = panel,
 							recognizeOnOpen = recognize,
 							onBack = { nav.popFrom(entry) },
-							onTrend = { key ->
-								if (nav.isTop(entry)) {
-									nav.previousBackStackEntry?.savedStateHandle?.set(Routes.LABS_FOCUS, key)
-									nav.popBackStack()
-								}
-							},
+							onOpenPanel = { other -> nav.navigateFrom(entry, Routes.labPanel(id, other)) },
 						)
 					}
 				}

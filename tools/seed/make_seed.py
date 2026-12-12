@@ -47,6 +47,13 @@ labs = [
   {"date": str(end - datetime.timedelta(days=21)), "name": "", "laboratory": "Тест-лаб",
    "values": [{"name": "Глюкоза", "value": "5.2", "unit": "ммоль/л", "min": "3.9", "max": "6.1"},
               {"name": "Холестерин общий", "value": "5.6", "unit": "ммоль/л", "max": "5.2"}]},
+  # История с разными нормами (другая лаборатория) — для полосы нормы и подписей на графике
+  {"date": str(end - datetime.timedelta(days=70)), "name": "Общий анализ крови", "laboratory": "Другая тест-лаб",
+   "values": [{"name": "Гемоглобин", "value": "125", "unit": "г/л", "min": "120", "max": "150"},
+              {"name": "Лейкоциты", "value": "8.6", "unit": "10^9/л", "min": "4", "max": "9"}]},
+  {"date": str(end - datetime.timedelta(days=150)), "name": "Общий анализ крови", "laboratory": "Тест-лаб",
+   "values": [{"name": "Гемоглобин", "value": "137", "unit": "г/л", "min": "130", "max": "160"},
+              {"name": "Лейкоциты", "value": "5.0", "unit": "10^9/л", "min": "4", "max": "9"}]},
 ]
 json.dump({"profile": "[test] Демо", "replace": True, "sex": "MALE", "records": recs, "labs": labs}, open(out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(len(recs), 'records')

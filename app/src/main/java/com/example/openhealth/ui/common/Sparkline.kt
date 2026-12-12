@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -91,6 +92,43 @@ fun DrawScope.drawNormBand(rect: Rect, color: Color) {
 	}
 	drawLine(color.copy(alpha = 0.45f), Offset(rect.left, rect.top), Offset(rect.right, rect.top), strokeWidth = stroke)
 	drawLine(color.copy(alpha = 0.45f), Offset(rect.left, rect.bottom), Offset(rect.right, rect.bottom), strokeWidth = stroke)
+}
+
+/**
+ * Полоса нормы переменной ширины: верхняя граница — ломаная [tops], нижняя — [lows] (по одной вершине на x, слева
+ * направо). Между вершинами границы идут наклонно, полоса остаётся цельной. Заливка и штриховка — как у [drawNormBand].
+ */
+fun DrawScope.drawNormBand(tops: List<Offset>, lows: List<Offset>, color: Color) {
+	if (tops.size < 2 || tops.size != lows.size) return
+	val area = Path().apply {
+		moveTo(tops.first().x, tops.first().y)
+		tops.drop(1).forEach { lineTo(it.x, it.y) }
+		lows.asReversed().forEach { lineTo(it.x, it.y) }
+		close()
+	}
+	drawPath(area, color.copy(alpha = 0.14f))
+	val left = tops.first().x
+	val right = tops.last().x
+	val top = tops.minOf { it.y }
+	val bottom = lows.maxOf { it.y }
+	val height = bottom - top
+	if (height > 0f) {
+		val step = 6.dp.toPx()
+		clipPath(area) {
+			var start = left - height
+			while (start < right) {
+				drawLine(color.copy(alpha = 0.32f), Offset(start, bottom), Offset(start + height, top), strokeWidth = 1.dp.toPx())
+				start += step
+			}
+		}
+	}
+	listOf(tops, lows).forEach { edge ->
+		val path = Path().apply {
+			moveTo(edge.first().x, edge.first().y)
+			edge.drop(1).forEach { lineTo(it.x, it.y) }
+		}
+		drawPath(path, color.copy(alpha = 0.45f), style = Stroke(1.dp.toPx()))
+	}
 }
 
 /**

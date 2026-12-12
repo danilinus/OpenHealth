@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
@@ -522,7 +523,7 @@ internal fun ValueRow(
 	zones: ReferenceZones?,
 	onEdit: () -> Unit,
 	onDelete: () -> Unit,
-	onTrend: () -> Unit,
+	onTrend: (() -> Unit)?,
 	modifier: Modifier = Modifier,
 ) {
 	var menu by remember { mutableStateOf(false) }
@@ -547,22 +548,25 @@ internal fun ValueRow(
 				ZoneDot(zone)
 				Spacer(Modifier.width(12.dp))
 				Column(Modifier.weight(1f)) {
-					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+					Text(value.parameterName, style = MaterialTheme.typography.bodyLarge)
 					referenceText(zones?.green?.min, zones?.green?.max)?.let {
 						Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 					}
 				}
-				Column(horizontalAlignment = Alignment.End) {
+				// Значение — не шире половины строки, чтобы название помещалось целиком (переносится по словам)
+				Column(Modifier.padding(start = 8.dp).widthIn(max = 168.dp), horizontalAlignment = Alignment.End) {
 					Text(
 						resultText(value),
 						style = MaterialTheme.typography.titleMediumEmphasized,
 						color = zoneColor(zone),
+						textAlign = androidx.compose.ui.text.style.TextAlign.End,
 					)
 					if (flag == LabFlag.ABOVE || flag == LabFlag.BELOW) {
 						Text(flagText(flag), style = MaterialTheme.typography.labelSmall, color = zoneColor(zone))
 					}
 				}
-				TooltipIconButton(stringResource(R.string.labs_show_trend), ActionIcons.trend, onTrend)
+				if (onTrend != null) TooltipIconButton(stringResource(R.string.labs_show_trend), ActionIcons.trend, onTrend)
+				else Spacer(Modifier.width(12.dp))
 			}
 		}
 		ActionMenu(

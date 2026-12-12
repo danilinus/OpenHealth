@@ -345,17 +345,22 @@ internal fun ZoneMark(zone: Zone?, flag: LabFlag, size: androidx.compose.ui.unit
 	}
 }
 
-/** Окно показателя: последнее значение с нормой, подробный график и все значения от новых к старым. */
+/**
+ * Окно показателя: последнее значение с нормой, подробный график и все значения от новых к старым. Палец на графике
+ * подсвечивает строку значения; строки раскрываются независимо (норма значения, набор, «Открыть набор»).
+ */
 @Composable
-private fun ParameterSheet(
+internal fun ParameterSheet(
 	p: LabParameter,
 	panels: Map<String, com.example.openhealth.domain.LabPanel>,
 	onOpenPanel: ((String) -> Unit)?,
 	onDismiss: () -> Unit,
 ) {
 	val colors = MaterialTheme.colorScheme
-	// Раскрытая строка истории: норма этого значения, набор и лаборатория
-	var expanded by remember(p.key) { mutableStateOf<String?>(null) }
+	// Раскрытые строки истории: норма этого значения, набор и лаборатория; открытые не сворачиваются сами
+	var expanded by remember(p.key) { mutableStateOf(emptySet<String>()) }
+	// Значение, выбранное пальцем на графике (индекс в p.points)
+	var selected by remember(p.key) { mutableStateOf<Int?>(null) }
 	androidx.compose.material3.ModalBottomSheet(
 		onDismissRequest = onDismiss,
 		sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -381,16 +386,32 @@ private fun ParameterSheet(
 				style = MaterialTheme.typography.bodyMedium,
 				color = colors.onSurfaceVariant,
 			)
-			if (p.points.size > 1) LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+			if (p.points.size > 1) {
+				LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = p.unit, selected = selected, onSelect = { selected = it })
+			}
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 				p.points.asReversed().forEachIndexed { index, point ->
 					val rowKey = point.panelId + point.date
-					val open = expanded == rowKey
+					val open = rowKey in expanded
+					val pointIndex = p.points.lastIndex - index
+					val highlighted = selected == pointIndex
 					val panel = panels[point.panelId]
+					val background by androidx.compose.animation.animateColorAsState(
+						when {
+							highlighted -> colors.secondaryContainer
+							open -> colors.surfaceContainerHigh
+							else -> colors.surfaceContainer
+						},
+						label = "historyRow",
+					)
 					Surface(
-						onClick = { expanded = if (open) null else rowKey },
+						onClick = {
+							expanded = if (open) expanded - rowKey else expanded + rowKey
+							if (!open) selected = pointIndex
+						},
 						shape = ListItemDefaults.segmentedShapes(index, p.points.size).shape,
-						color = if (open) colors.surfaceContainerHigh else colors.surfaceContainer,
+						color = background,
+						contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
 						modifier = Modifier.fillMaxWidth(),
 					) {
 						Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
