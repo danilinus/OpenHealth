@@ -22,9 +22,21 @@ import androidx.compose.ui.unit.dp
 /** Точка мини-графика: [x] — время (дни, миллисекунды — что угодно возрастающее), [y] — значение, [color] — цвет зоны. */
 data class SparkPoint(val x: Float, val y: Float, val color: Color)
 
-/** Ряд мини-графика: точки по времени и необязательная норма — полоса от [normMin] до [normMax] (одна граница — до края). */
-data class SparkSeries(val points: List<SparkPoint>, val normMin: Float? = null, val normMax: Float? = null, val normColor: Color? = null) {
+/**
+ * Ряд мини-графика: точки по времени и необязательная норма — полоса от [normMin] до [normMax] (одна граница — до края).
+ * [pointNorms] — своя норма у каждой точки (min to max, `null` — нормы нет; анализы из разных лабораторий): если нормы
+ * отличаются, полоса идёт по ним с наклонными переходами вместо одной полосы [normMin]..[normMax].
+ */
+data class SparkSeries(
+	val points: List<SparkPoint>,
+	val normMin: Float? = null,
+	val normMax: Float? = null,
+	val normColor: Color? = null,
+	val pointNorms: List<Pair<Float?, Float?>?>? = null,
+) {
 	val hasNorm: Boolean get() = normMin != null || normMax != null
+	/** Нормы точек различаются — полоса рисуется по ним. */
+	val variableNorm: Boolean get() = pointNorms != null && pointNorms.size == points.size && pointNorms.filterNotNull().distinct().size > 1
 }
 
 /**
@@ -48,14 +60,25 @@ fun Sparkline(series: List<SparkSeries>, modifier: Modifier = Modifier, lineWidt
 		fun x(v: Float) = if (xs.endInclusive == xs.start) right else (v - xs.start) / (xs.endInclusive - xs.start) * right
 		fun y(v: Float) = padTop + (ys.endInclusive - v) / (ys.endInclusive - ys.start) * (size.height - padTop - padBottom)
 
-		series.filter { it.hasNorm }.forEach { s ->
+		series.filter { it.variableNorm }.forEach { s ->
+			val norms = s.pointNorms!!
+			val normed = norms.indices.filter { norms[it] != null && (norms[it]!!.first != null || norms[it]!!.second != null) }
+			if (normed.isEmpty()) return@forEach
+			fun top(i: Int) = norms[i]!!.second?.let(::y)?.coerceIn(0f, size.height) ?: 0f
+			fun low(i: Int) = norms[i]!!.first?.let(::y)?.coerceIn(0f, size.height) ?: size.height
+			val edgeX = listOf(0f) + normed.map { x(s.points[it].x) } + size.width
+			val idx = listOf(normed.first()) + normed + normed.last()
+			drawNormBand(edgeX.zip(idx) { ex, i -> Offset(ex, top(i)) }, edgeX.zip(idx) { ex, i -> Offset(ex, low(i)) }, s.normColor ?: green)
+		}
+		series.filter { it.hasNorm && !it.variableNorm }.forEach { s ->
 			val top = s.normMax?.let(::y)?.coerceIn(0f, size.height) ?: 0f
 			val bottom = s.normMin?.let(::y)?.coerceIn(0f, size.height) ?: size.height
 			drawNormBand(Rect(0f, top, size.width, bottom), s.normColor ?: green)
 		}
 		series.forEach { s ->
 			val offsets = s.points.map { Offset(x(it.x), y(it.y)) }
-			drawZoneLine(offsets, s.points.map { it.color }, lineWidth.toPx(), s.normMax?.let(::y), s.normMin?.let(::y))
+			val fixed = !s.variableNorm
+			drawZoneLine(offsets, s.points.map { it.color }, lineWidth.toPx(), s.normMax?.takeIf { fixed }?.let(::y), s.normMin?.takeIf { fixed }?.let(::y))
 			val last = offsets.lastOrNull() ?: return@forEach
 			if (guide) {
 				drawLine(guideColor, Offset(last.x, last.y), Offset(last.x, size.height), strokeWidth = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
@@ -69,7 +92,9 @@ fun Sparkline(series: List<SparkSeries>, modifier: Modifier = Modifier, lineWidt
 internal fun sparkRange(series: List<SparkSeries>): Pair<ClosedFloatingPointRange<Float>, ClosedFloatingPointRange<Float>>? {
 	val points = series.flatMap { it.points }
 	if (points.isEmpty()) return null
-	val values = points.map { it.y } + series.flatMap { listOfNotNull(it.normMin, it.normMax) }
+	val values = points.map { it.y } + series.flatMap { s ->
+		listOfNotNull(s.normMin, s.normMax) + s.pointNorms.orEmpty().filterNotNull().flatMap { listOfNotNull(it.first, it.second) }
+	}
 	var lo = values.min()
 	var hi = values.max()
 	if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }

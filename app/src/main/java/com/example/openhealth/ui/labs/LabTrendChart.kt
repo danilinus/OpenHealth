@@ -38,7 +38,7 @@ import kotlin.math.abs
 /** Цвет точки анализа: цвет её зоны, без нормы — [neutral]. */
 private fun LabPoint.color(palette: ZonePalette, neutral: Color): Color = zone?.let(palette::of) ?: neutral
 
-/** Мини-график показателя: линия цветами зон и полоса последней нормы. */
+/** Мини-график показателя: линия цветами зон и полоса нормы — по нормам самих значений, как в [LabTrendChart]. */
 @Composable
 internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWidth: Dp = 2.5.dp, dotRadius: Dp = 5.dp, guide: Boolean = true) {
 	val palette = zonePalette()
@@ -49,6 +49,7 @@ internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWi
 			p.points.map { SparkPoint(it.date.toEpochDay().toFloat(), it.value.toFloat(), it.color(palette, neutral)) },
 			green?.min?.toFloat(),
 			green?.max?.toFloat(),
+			pointNorms = p.points.map { pt -> pt.zones?.green?.takeUnless { it.isEmpty }?.let { it.min?.toFloat() to it.max?.toFloat() } },
 		)
 	}
 	Sparkline(listOf(series), modifier, lineWidth, dotRadius, guide)
