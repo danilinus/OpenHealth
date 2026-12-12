@@ -169,7 +169,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.setGroup(groupKey(profileId))
 			.setCategory(NotificationCompat.CATEGORY_STATUS)
 			.setAutoCancel(true)
-			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.DOSE), requestCode = "low|$profileId|${medication.id}"))
+			.setContentIntent(openProfile(DeepLink(profileId, DeepLink.Target.TODAY), requestCode = "low|$profileId|${medication.id}"))
 			.build()
 		post(profileId, "low|$profileId|${medication.id}".hashCode(), notification, look)
 	}

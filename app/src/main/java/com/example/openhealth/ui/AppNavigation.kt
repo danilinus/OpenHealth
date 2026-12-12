@@ -107,7 +107,14 @@ fun AppNavigation(
 		val link = pending ?: return@LaunchedEffect
 		app.pendingDeepLink.value = null
 		deepLink = link
-		nav.navigate(Routes.profile(link.profileId)) { launchSingleTop = true }
+		// Маршрут у всех профилей один («profile/{id}»), поэтому launchSingleTop оставил бы открытым другой профиль.
+		// Тот же профиль уже в стеке — возвращаемся к нему; другой — открываем поверх списка профилей.
+		val open = nav.currentBackStack.value.lastOrNull { it.destination.route == Routes.PROFILE }
+		if (open?.arguments?.getString("id") == link.profileId) {
+			nav.popBackStack(open.destination.id, inclusive = false)
+		} else {
+			nav.navigate(Routes.profile(link.profileId)) { popUpTo(Routes.PROFILES) }
+		}
 	}
 	// Сами переходы NavHost пустые: всё движение рисует NavScreen (см. NavMotion). Лямбды лишь сообщают направление.
 	Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {

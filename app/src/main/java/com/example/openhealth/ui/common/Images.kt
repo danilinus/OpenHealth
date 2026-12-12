@@ -93,4 +93,7 @@ fun ProfileAvatar(name: String, path: String?, size: Dp, modifier: Modifier = Mo
 
 /** Инициалы: первые буквы первых двух слов, заглавные. */
 fun initials(name: String): String =
-	name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).map { it.first().uppercaseChar() }.joinToString("")
+	// Пометки в скобках («[test] Мама») и знаки не в счёт: инициалы — первые буквы слов
+	(name.replace(Regex("\\[.*?]|\\(.*?\\)"), " ").takeIf { it.isNotBlank() } ?: name)
+		.split(Regex("\\s+")).mapNotNull { word -> word.firstOrNull { it.isLetterOrDigit() } }.take(2)
+		.joinToString("") { it.uppercaseChar().toString() }

@@ -10,8 +10,12 @@ import com.example.openhealth.MainActivity
  * о котором напоминание (если оно известно, открывается именно оно).
  */
 data class DeepLink(val profileId: String, val target: Target, val typeId: String? = null, val scheduleId: String? = null, val atMillis: Long? = null) {
-	/** [DOSE_GROUP] — объединённое уведомление о нескольких приёмах: открывает окно подтверждения сразу всех. */
-	enum class Target { DOSE, RECORD, DOSE_GROUP }
+	/**
+	 * [DOSE] — напоминание о приёме: «Дневник» на сегодня и окно приёма (одного или всех текущих сразу).
+	 * [DOSE_GROUP] — объединённое уведомление о нескольких приёмах: то же. [TODAY] — только «Дневник» на сегодня
+	 * (низкий остаток). [RECORD] — ввод значения записи.
+	 */
+	enum class Target { DOSE, RECORD, DOSE_GROUP, TODAY }
 }
 
 /** Намерение перехода из уведомления в [MainActivity] и разбор этого намерения. */
@@ -26,6 +30,8 @@ object DeepLinks {
 
 	fun intent(context: Context, link: DeepLink): Intent = Intent(context, MainActivity::class.java)
 		.setAction(ACTION_OPEN)
+		// В уже открытое окно (onNewIntent), а не второе окно поверх: иначе ссылку перехватило бы старое окно
+		.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 		.putExtra(EXTRA_PROFILE, link.profileId)
 		.putExtra(EXTRA_TARGET, link.target.name)
 		.putExtra(EXTRA_TYPE, link.typeId)

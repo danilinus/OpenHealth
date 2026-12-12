@@ -313,11 +313,12 @@ private fun ProfileScreenContent(
 	LaunchedEffect(deepLink, typesOrNull) {
 		val link = deepLink ?: return@LaunchedEffect
 		when (link.target) {
-			DeepLink.Target.DOSE, DeepLink.Target.DOSE_GROUP -> {
+			DeepLink.Target.DOSE, DeepLink.Target.DOSE_GROUP, DeepLink.Target.TODAY -> {
 				sectionName = if (ProfileSection.TODAY in visible) ProfileSection.TODAY.name else visible.first().name
 				// уведомление — о сегодняшних приёмах: «Дневник» возвращается на сегодня
 				today?.let { vm.selectDay(it) }
-				if (link.target == DeepLink.Target.DOSE_GROUP) openGroupPending = true
+				// Окно приёма: одного текущего или всех текущих сразу
+				if (link.target != DeepLink.Target.TODAY) openGroupPending = true
 			}
 			DeepLink.Target.RECORD -> {
 				if (typesOrNull == null) return@LaunchedEffect

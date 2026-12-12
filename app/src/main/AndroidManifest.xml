@@ -69,6 +69,7 @@
 		<!-- Вход с рабочего стола — через один из activity-alias ниже: значок выбирается в настройках -->
 		<activity
 			android:name=".MainActivity"
+			android:launchMode="singleTop"
 			android:exported="true">
 			<!-- Health Connect открывает это, когда пользователь хочет узнать, зачем приложению данные -->
 			<intent-filter>
