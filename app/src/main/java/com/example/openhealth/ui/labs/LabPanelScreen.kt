@@ -132,7 +132,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onTre
 		if (recognizing) return
 		recognizing = true
 		scope.launch {
-			val result = recognize(context, targets, catalog)
+			val result = recognize(context, targets, catalog, profile?.takeIf { it.kind == ProfileKind.HUMAN }?.sex ?: Sex.UNSPECIFIED)
 			recognizing = false
 			when (result) {
 				is Recognition.Found -> recognition = result

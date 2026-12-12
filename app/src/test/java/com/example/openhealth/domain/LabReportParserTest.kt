@@ -122,4 +122,36 @@ class LabReportParserTest {
 		assertNull(LabReportParser.findDate(listOf("Дата рождения: 01.01.1980", "Распечатано 05.12.2026")))
 		assertEquals(LocalDate.of(2026, 12, 3), LabReportParser.findDate(listOf("Дата регистрации заказа 03.12.2026")))
 	}
+
+	@Test
+	fun patientSexAndAgeFromHeader() {
+		val labeled = LabReportParser.findPatient(listOf(listOf("Пол:", "Жен"), listOf("Возраст:", "41 год")), null)
+		assertEquals(LabPatient(Sex.FEMALE, BigDecimal("41.00")), labeled)
+		val cells = LabReportParser.findPatient(listOf(listOf("Мужской", "02.03.1990", "34 года 5 месяцев")), null)
+		assertEquals(Sex.MALE, cells.sex)
+		assertEquals(BigDecimal("34.41"), cells.ageYears)
+		// Без возраста — по дате рождения рядом с полом на дату бланка
+		val birth = LabReportParser.findPatient(listOf(listOf("Мужской", "02.03.1990")), LocalDate.of(2025, 3, 1))
+		assertEquals(BigDecimal(34), birth.ageYears)
+	}
+
+	@Test
+	fun cultureWithoutGrowthIsTextResult() {
+		val v = LabReportParser.parseLine(listOf("1 Посев мочи роста не дал"))!!
+		assertEquals("Посев мочи", v.name)
+		assertEquals("роста не дал", v.text)
+		assertEquals(LabSpecimen.URINE, v.specimen)
+	}
+
+	@Test
+	fun laboratoryFromQuotedNameWhenNotKnownChain() {
+		assertEquals("Лаборатория Пример", LabReportParser.findLaboratory(listOf("ООО «Лаборатория Пример»", "г. Город")))
+	}
+
+	@Test
+	fun catalogLinkNeedsCompatibleUnit() {
+		val percent = ReferenceCatalog(labs = listOf(CatalogLab("lymph_pct", mapOf("ru" to "Лимфоциты, %"), aliases = listOf("LYMPH"), unit = "%")))
+		assertEquals("lymph_pct", LabReportParser.parseLine(listOf("Лимфоциты (LYMPH)", "35", "%", "20 - 40"), percent)!!.catalogCode)
+		assertNull(LabReportParser.parseLine(listOf("Лимфоциты (LYMPH)", "2,1", "10^9/л", "1,2 - 3"), percent)!!.catalogCode)
+	}
 }

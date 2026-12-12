@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.data.labs.PdfTextReader
@@ -35,6 +36,7 @@ import com.example.openhealth.domain.LabReport
 import com.example.openhealth.domain.LabReportParser
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.RecognizedValue
+import com.example.openhealth.domain.Sex
 import com.example.openhealth.domain.ReferenceCatalog
 import com.example.openhealth.domain.LabStats
 import com.example.openhealth.ui.common.FormScreen
@@ -56,7 +58,7 @@ internal sealed interface Recognition {
  * Распознаёт значения в PDF набора на устройстве — по текстовому слою, без отправки куда-либо. Несколько файлов
  * сводятся в один список; дата и лаборатория — из первого файла, где нашлись. Картинки пока не распознаются.
  */
-internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?): Recognition {
+internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?, sex: Sex = Sex.UNSPECIFIED): Recognition {
 	val pdfs = files.filter { LabFiles.isPdf(it.mime) && it.path?.let { p -> File(p).isFile } == true }
 	if (pdfs.isEmpty()) return Recognition.Nothing(R.string.lab_recognize_only_pdf)
 	val reports = ArrayList<LabReport>()
@@ -65,7 +67,7 @@ internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: 
 	for (file in pdfs) {
 		when (val text = PdfTextReader.read(context, File(file.path!!))) {
 			is PdfTextReader.Result.Text -> {
-				val report = LabReportParser.parse(text.lines, catalog)
+				val report = LabReportParser.parse(text.lines, catalog, text.fragments, sex)
 				if (report.values.isNotEmpty()) {
 					reports += report
 					used += file.name
@@ -81,7 +83,7 @@ internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: 
 	}
 	if (reports.isEmpty()) return Recognition.Nothing(problem ?: R.string.lab_recognize_nothing)
 	val values = LinkedHashMap<String, RecognizedValue>()
-	reports.forEach { r -> r.values.forEach { v -> values.putIfAbsent(v.catalogCode ?: ReferenceCatalog.normalize(v.name), v) } }
+	reports.forEach { r -> r.values.forEach { v -> values.putIfAbsent((v.catalogCode ?: ReferenceCatalog.normalize(v.name)) + "|" + v.specimen.code, v) } }
 	return Recognition.Found(
 		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList()),
 		used,
@@ -119,7 +121,10 @@ internal fun RecognitionForm(
 		onSave = {
 			val now = System.currentTimeMillis()
 			val values = report.values.filterIndexed { i, _ -> checked[i] }.map { v ->
-				LabValue(UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now, comparator = v.comparator, text = v.text)
+				LabValue(
+					UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now,
+					comparator = v.comparator, text = v.text, specimen = v.specimen.code,
+				)
 			}
 			val updated = panel.takeIf { (useDate && dateDiffers) || (useLab && labMissing) }?.copy(
 				date = if (useDate && dateDiffers) report.date!! else panel.date,
@@ -166,8 +171,20 @@ private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Bool
 						style = MaterialTheme.typography.titleMediumEmphasized,
 					)
 				}
-				referenceText(value.refMin, value.refMax)?.let {
-					Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+				val reference = referenceText(value.refMin, value.refMax)
+				val specimen = specimenLabel(value.specimen)
+				listOfNotNull(specimen, reference).takeIf { it.isNotEmpty() }?.let {
+					Text(it.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+				}
+				// Норма бланка целиком, если их несколько (по возрасту, полу) или она словами
+				if (value.refText.isNotBlank()) {
+					Text(
+						stringResource(R.string.lab_recognize_ref_text, value.refText.replace('\n', ' ')),
+						style = MaterialTheme.typography.bodySmall,
+						color = colors.onSurfaceVariant,
+						maxLines = 3,
+						overflow = TextOverflow.Ellipsis,
+					)
 				}
 				// Исходная строка бланка: по ней видно, правильно ли разобрано
 				Text(value.source, style = MaterialTheme.typography.labelSmall, color = colors.outline, maxLines = 2)

@@ -7,6 +7,7 @@ import java.time.LocalDate
  * Строка бланка, распознанная как значение анализа. [name] — как в справочнике, если параметр найден ([catalogCode]),
  * иначе как в бланке; [source] — исходная строка бланка для проверки. [comparator] — в бланке «< 0,5» или «> 90»:
  * число — граница, а не точный результат. [text] — результат не числом («отрицательно»), тогда [value] — `null`.
+ * [specimen] — материал (моча, сыворотка) по разделу бланка или названию.
  */
 data class RecognizedValue(
 	val name: String,
@@ -18,6 +19,9 @@ data class RecognizedValue(
 	val catalogCode: String? = null,
 	val comparator: LabComparator = LabComparator.EXACT,
 	val text: String = "",
+	val specimen: LabSpecimen = LabSpecimen.UNKNOWN,
+	/** Норма как в бланке, если она не одна или словами («не обнаружено»): показывается при проверке. */
+	val refText: String = "",
 ) {
 	/** В бланке граница («< 0,5»), а не точное число. */
 	val approximate: Boolean get() = comparator != LabComparator.EXACT
@@ -44,13 +48,13 @@ object LabReportParser {
 	private val RANGE_BOTH = Regex("""(?<![\d.,^*])($NUM)\s*(?:-|–|—|\.\.\.?|…)\s*($NUM)(?![\d^*])""")
 	private val RANGE_MAX = Regex("""(?:<=|<|≤|до|менее|ниже)\s*($NUM)""", RegexOption.IGNORE_CASE)
 	private val RANGE_MIN = Regex("""(?:>=|>|≥|от|более|выше)\s*($NUM)""", RegexOption.IGNORE_CASE)
-	private val FLAGS = Regex("""(?i)(выше нормы|ниже нормы|в норме|повышен[оа]?|понижен[оа]?|[↑↓!])""")
+	private val FLAGS = Regex("""(?iu)(выше нормы|ниже нормы|в норме|повышен[оа]?|понижен[оа]?|[↑↓!])""")
 	private val UNIT_TOKEN = Regex("""^[%‰]$|^(?=.*[\p{L}/%])[\p{L}µμ×*^/%‰\d⁰-⁹¹²³.,]{1,16}$""")
 	private val DATE = Regex("""(\d{2})[./](\d{2})[./](\d{4})""")
 	private val NUMBERING = Regex("""^\s*\d{1,3}[.)]\s+""")
 	/** Результаты словом: отрицательно / положительно / (не) обнаружено / следы / 1+…4+ / норма? нет — норма не результат. */
 	private val QUALITATIVE = Regex(
-		"""(?i)(отрицательн(?:о|ый|ая)|положительн(?:о|ый|ая)|не\s+обнаружен[оыа]?|обнаружен[оыа]?|следы|сомнительн(?:о|ый)|[1-4]\s?\+{1,4}|\+{1,4}|negative|positive|not\s+detected|detected)""",
+		"""(?iu)(отрицательн(?:о|ый|ая)|положительн(?:о|ый|ая)|не\s+обнаружен[оыа]?|обнаружен[оыа]?|следы|сомнительн(?:о|ый)|[1-4]\s?\+{1,4}|\+{1,4}|negative|positive|not\s+detected|detected)""",
 	)
 
 	/**
@@ -79,15 +83,121 @@ object LabReportParser {
 		"ЛабКвест" to listOf("лабквест", "labquest"),
 	)
 
-	fun parse(lines: List<List<String>>, catalog: ReferenceCatalog? = null): LabReport {
-		val values = LinkedHashMap<String, RecognizedValue>()
-		for (cells in lines) {
-			val value = parseLine(cells, catalog) ?: continue
-			// Один параметр дважды (повтор на второй странице) — берётся первый
-			values.putIfAbsent(value.catalogCode ?: ReferenceCatalog.normalize(value.name), value)
-		}
+	/**
+	 * Бланк по строкам [lines]; если есть положение текста [fragments] и в нём нашлась таблица с шапкой, значения
+	 * берутся из таблицы (ячейки в несколько строк, разделы, нормы по возрасту). [sex] — пол из профиля, если в
+	 * бланке не указан.
+	 */
+	fun parse(
+		lines: List<List<String>>,
+		catalog: ReferenceCatalog? = null,
+		fragments: List<PdfFragment> = emptyList(),
+		sex: Sex = Sex.UNSPECIFIED,
+	): LabReport {
 		val texts = lines.map { it.joinToString(" ") }
-		return LabReport(findDate(texts), findLaboratory(texts), values.values.toList())
+		val date = findDate(texts)
+		val patient = findPatient(lines, date).let { if (it.sex == Sex.UNSPECIFIED) it.copy(sex = sex) else it }
+		val values = LinkedHashMap<String, RecognizedValue>()
+		fun add(value: RecognizedValue) {
+			// Один параметр дважды (повтор на второй странице) — берётся первый; в разных материалах — разные параметры
+			values.putIfAbsent((value.catalogCode ?: ReferenceCatalog.normalize(value.name)) + "|" + value.specimen.code, value)
+		}
+		val table = fragments.takeIf { it.isNotEmpty() }?.let { LabTableReader.read(it) }
+		table?.forEach { row -> fromRow(row, catalog, patient)?.let(::add) }
+		if (values.isEmpty()) {
+			for (cells in lines) parseLine(cells, catalog)?.let(::add)
+		}
+		return LabReport(date, findLaboratory(texts), values.values.toList())
+	}
+
+	/** Значение из строки таблицы бланка или `null`, если это не значение анализа. */
+	fun fromRow(row: LabTableRow, catalog: ReferenceCatalog?, patient: LabPatient = LabPatient()): RecognizedValue? {
+		val name = cleanName(row.name, maxLength = 120) ?: return null
+		val result = row.result.trim()
+		if (result.isEmpty()) return null
+		val specimen = LabSpecimen.detect(name, row.section)
+		val unit = unitOf(row.unit)
+		val lab = catalog?.let { findInCatalog(name, it, specimen, unit) }
+		val shownName = lab?.name("ru") ?: withSpecimen(name, specimen)
+		val reference = row.reference.filter { it.isNotBlank() }
+		val range = LabReferenceText.choose(reference, patient)
+		val refText = reference.joinToString("\n").takeIf { range == null || reference.size > 1 }.orEmpty()
+		val source = listOf(row.name, row.result, row.unit, reference.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" ")
+		val number = VALUE_CELL.matchEntire(result)
+		if (number != null) {
+			return RecognizedValue(
+				name = shownName,
+				value = number(number.groupValues[2]) ?: return null,
+				unit = unit,
+				refMin = range?.min,
+				refMax = range?.max,
+				source = source,
+				catalogCode = lab?.code,
+				comparator = LabComparator.of(number.groupValues[1]),
+				specimen = specimen,
+				refText = refText,
+			)
+		}
+		// Результат не числом: «соломенный», «не обнаружены», «10/+-»
+		if (result.length > 40 || result.none { it.isLetterOrDigit() || it == '+' }) return null
+		return RecognizedValue(
+			shownName, null, "", null, null, source, lab?.code,
+			text = result, specimen = specimen, refText = reference.joinToString("\n"),
+		)
+	}
+
+	/** Единица бланка: известная — в принятом написании, иначе как есть (если похожа на единицу). */
+	private fun unitOf(text: String): String {
+		val t = text.trim().replace(Regex("\\s+"), " ")
+		if (t.isEmpty()) return ""
+		LabUnits.find(t)?.let { return it.symbol }
+		return t.takeIf { it.length <= 20 && it.any { c -> c.isLetter() || c == '%' } }.orEmpty()
+	}
+
+	/** Материал в названии, если его там нет и это не кровь: «Эритроциты» из анализа мочи — «Эритроциты (моча)». */
+	private fun withSpecimen(name: String, specimen: LabSpecimen): String =
+		if (specimen == LabSpecimen.UNKNOWN || specimen.isBlood || LabSpecimen.detect(name) == specimen) name else "$name (${specimen.ru})"
+
+	private val SEX_AFTER_LABEL = Regex("(?iu)(?<!\\p{L})пол(?!\\p{L})\\s*:?\\s*(муж[а-яё]*|жен[а-яё]*|male|female|m|f|м|ж)(?!\\p{L})")
+	private val SEX_CELL = Regex("(?iu)^(мужской|женский|male|female)$")
+	private val AGE_LABEL = Regex("(?iu)возраст\\S*\\s*:?\\s*(\\d{1,3})\\s*(?:лет|года?|г\\.)(?:\\s*(\\d{1,2})\\s*мес)?")
+	private val AGE_CELL = Regex("(?iu)^(\\d{1,3})\\s*(?:лет|года?)(?:\\s+(\\d{1,2})\\s*мес[а-яё]*\\.?)?$")
+
+	/**
+	 * Пол и возраст пациента из шапки: «Пол: Муж», ячейка «Мужской», «Возраст: 23 года», ячейка «19 лет 8 месяцев»;
+	 * если возраста нет — по дате рождения (строка с «рожд» или дата рядом с полом) на дату [date].
+	 */
+	fun findPatient(lines: List<List<String>>, date: LocalDate?): LabPatient {
+		var sex = Sex.UNSPECIFIED
+		var age: BigDecimal? = null
+		var birth: LocalDate? = null
+		for (cells in lines) {
+			val line = cells.joinToString(" ")
+			var sexHere = false
+			if (sex == Sex.UNSPECIFIED) {
+				val word = SEX_AFTER_LABEL.find(line)?.groupValues?.get(1) ?: cells.firstOrNull { SEX_CELL.matches(it.trim()) }?.trim()
+				if (word != null) {
+					sex = if (word.lowercase().let { it.startsWith("м") || it == "male" || it == "m" }) Sex.MALE else Sex.FEMALE
+					sexHere = true
+				}
+			}
+			if (age == null) {
+				val m = AGE_LABEL.find(line) ?: cells.firstNotNullOfOrNull { AGE_CELL.matchEntire(it.trim()) }
+				if (m != null) {
+					val months = m.groupValues[2].toIntOrNull() ?: 0
+					age = BigDecimal(m.groupValues[1]).add(BigDecimal(months).divide(BigDecimal(12), 2, java.math.RoundingMode.DOWN))
+				}
+			}
+			if (birth == null && (line.contains("рожд", ignoreCase = true) || sexHere)) {
+				birth = DATE.find(line)?.let { m ->
+					runCatching { LocalDate.of(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull()
+				}
+			}
+		}
+		if (age == null && birth != null && date != null && birth!! < date) {
+			age = BigDecimal(java.time.Period.between(birth, date).years)
+		}
+		return LabPatient(sex, age)
 	}
 
 	/** Значение из одной строки бланка или `null`, если это не значение анализа. */
@@ -96,12 +206,14 @@ object LabReportParser {
 		if (parts.isEmpty()) return null
 		val source = parts.joinToString(" ")
 		qualitative(parts, catalog)?.let { return it }
+		growth(source, catalog)?.let { return it }
 		if (!source.any { it.isDigit() }) return null
 		val split = byCells(parts) ?: byWords(source) ?: return null
 		val name = cleanName(split.name) ?: return null
 		val rest = parseRest(split.rest, strict = split.strict) ?: return null
 		val value = number(split.number) ?: return null
-		val lab = catalog?.let { findInCatalog(name, it) }
+		val specimen = LabSpecimen.detect(name)
+		val lab = catalog?.let { findInCatalog(name, it, specimen, rest.unit) }
 		return RecognizedValue(
 			name = lab?.name("ru") ?: name,
 			value = value,
@@ -111,6 +223,7 @@ object LabReportParser {
 			source = source,
 			catalogCode = lab?.code,
 			comparator = LabComparator.of(split.sign),
+			specimen = specimen,
 		)
 	}
 
@@ -123,8 +236,20 @@ object LabReportParser {
 		if (parts.size < 2) return null
 		val word = QUALITATIVE.matchEntire(parts[1].trim()) ?: return null
 		val name = cleanName(parts[0]) ?: return null
-		val lab = catalog?.let { findInCatalog(name, it) }
-		return RecognizedValue(lab?.name("ru") ?: name, null, "", null, null, parts.joinToString(" "), lab?.code, text = word.value.lowercase())
+		val specimen = LabSpecimen.detect(name)
+		val lab = catalog?.let { findInCatalog(name, it, specimen) }
+		return RecognizedValue(lab?.name("ru") ?: name, null, "", null, null, parts.joinToString(" "), lab?.code, text = word.value.lowercase(), specimen = specimen)
+	}
+
+	private val GROWTH = Regex("(?iu)^(.{3,60}?)\\s+(роста не дал[оаи]?|рост[а]? не (?:обнаружен[оа]?|выявлен[оа]?)|роста нет)\\.?$")
+
+	/** Посев без роста: «Посев мочи роста не дал» — результат словами в одной строке. */
+	private fun growth(line: String, catalog: ReferenceCatalog?): RecognizedValue? {
+		val m = GROWTH.matchEntire(line.trim()) ?: return null
+		val name = cleanName(m.groupValues[1].replace(Regex("^\\d{1,3}\\s+"), "")) ?: return null
+		val specimen = LabSpecimen.detect(name)
+		val lab = catalog?.let { findInCatalog(name, it, specimen) }
+		return RecognizedValue(lab?.name("ru") ?: name, null, "", null, null, line, lab?.code, text = m.groupValues[2].lowercase(), specimen = specimen)
 	}
 
 	private class Split(val name: String, val sign: String, val number: String, val rest: String, val strict: Boolean)
@@ -184,21 +309,35 @@ object LabReportParser {
 	}
 
 	/** Название без нумерации, точек-заполнителей и двоеточия; `null` — это не название параметра. */
-	private fun cleanName(raw: String): String? {
+	private fun cleanName(raw: String, maxLength: Int = 80): String? {
 		val name = NUMBERING.replace(raw, "").replace(Regex("\\.{2,}"), " ").trim().trimEnd(':', '-', '–', ' ').replace(Regex("\\s+"), " ")
-		if (name.count { it.isLetter() } < 2 || name.length > 80) return null
+		if (name.count { it.isLetter() } < 2 || name.length > maxLength) return null
 		val lower = name.lowercase()
 		if (STOP_MARKS.any { lower.contains(it) } || STOP_WORDS.containsMatchIn(name)) return null
 		if (DATE.containsMatchIn(name)) return null
 		return name
 	}
 
-	/** Параметр справочника по названию, по сокращению в скобках («Гемоглобин (HGB)») или по названию без скобок. */
-	private fun findInCatalog(name: String, catalog: ReferenceCatalog): CatalogLab? {
+	/**
+	 * Параметр справочника по названию, по сокращению в скобках («Гемоглобин (HGB)»), по названию без скобок или до
+	 * запятой («СОЭ (метод …), венозная кровь»). Справочник пока о крови: значение из мочи или кала с ним не
+	 * связывается, если в названии параметра справочника нет того же материала. Единица [unit] бланка, которая не
+	 * переводится в единицу справочника, — другой параметр: «Лимфоциты (LYMPH)» в ×10⁹/л — не «Лимфоциты, %».
+	 */
+	private fun findInCatalog(name: String, catalog: ReferenceCatalog, specimen: LabSpecimen = LabSpecimen.UNKNOWN, unit: String = ""): CatalogLab? {
+		val lab = findByName(name, catalog) ?: return null
+		if (LabUnits.find(unit) != null && LabUnits.find(lab.unit) != null && !LabUnits.convertible(unit, lab.unit, lab)) return null
+		if (specimen == LabSpecimen.UNKNOWN || specimen.isBlood) return lab
+		return lab.takeIf { LabSpecimen.detect(it.name("ru")) == specimen }
+	}
+
+	private fun findByName(name: String, catalog: ReferenceCatalog): CatalogLab? {
 		catalog.find(name)?.let { return it }
 		val bare = name.replace(Regex("\\(.*?\\)|\\[.*?]"), " ").trim().replace(Regex("\\s+"), " ")
 		if (bare.isNotEmpty()) catalog.find(bare)?.let { return it }
 		Regex("\\((.*?)\\)").findAll(name).forEach { m -> catalog.find(m.groupValues[1])?.let { return it } }
+		val head = name.split('(', ',').first().trim()
+		if (head.isNotEmpty() && head != name) catalog.find(head)?.let { return it }
 		return null
 	}
 
@@ -216,10 +355,18 @@ object LabReportParser {
 		return search(preferred) ?: search(fallback)
 	}
 
+	/** Лаборатория: известная сеть по названию, иначе название в кавычках из строки со словом «лаборатория». */
 	fun findLaboratory(lines: List<String>): String? {
 		val text = lines.joinToString(" ").lowercase()
-		return LABORATORIES.firstOrNull { (_, keys) -> keys.any { key -> Regex("(?<![\\p{L}\\d])${Regex.escape(key)}(?![\\p{L}\\d])").containsMatchIn(text) } }?.first
+		LABORATORIES.firstOrNull { (_, keys) -> keys.any { key -> Regex("(?<![\\p{L}\\d])${Regex.escape(key)}(?![\\p{L}\\d])").containsMatchIn(text) } }
+			?.let { return it.first }
+		return lines.firstNotNullOfOrNull { line ->
+			if (!line.contains("лаборатор", ignoreCase = true)) return@firstNotNullOfOrNull null
+			QUOTED.find(line)?.groupValues?.get(1)?.trim()?.takeIf { it.length in 3..60 }
+		}
 	}
+
+	private val QUOTED = Regex("[«\"„]([^«»\"“”]+)[»\"“]")
 
 	private fun number(text: String): BigDecimal? = text.replace(',', '.').toBigDecimalOrNull()
 }

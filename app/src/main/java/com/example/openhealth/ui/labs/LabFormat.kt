@@ -72,3 +72,18 @@ internal fun resultText(value: java.math.BigDecimal?, comparator: com.example.op
 }
 
 internal fun resultText(v: com.example.openhealth.domain.LabValue): String = resultText(v.value, v.comparator, v.text, v.unit)
+
+/** Материал анализа словом; `null` — не указан. */
+@Composable
+internal fun specimenLabel(specimen: com.example.openhealth.domain.LabSpecimen): String? = when (specimen) {
+	com.example.openhealth.domain.LabSpecimen.UNKNOWN -> null
+	com.example.openhealth.domain.LabSpecimen.SERUM -> stringResource(R.string.lab_specimen_serum)
+	com.example.openhealth.domain.LabSpecimen.PLASMA -> stringResource(R.string.lab_specimen_plasma)
+	com.example.openhealth.domain.LabSpecimen.BLOOD -> stringResource(R.string.lab_specimen_blood)
+	com.example.openhealth.domain.LabSpecimen.URINE -> stringResource(R.string.lab_specimen_urine)
+	com.example.openhealth.domain.LabSpecimen.STOOL -> stringResource(R.string.lab_specimen_stool)
+	com.example.openhealth.domain.LabSpecimen.SALIVA -> stringResource(R.string.lab_specimen_saliva)
+	com.example.openhealth.domain.LabSpecimen.CSF -> stringResource(R.string.lab_specimen_csf)
+	com.example.openhealth.domain.LabSpecimen.SWAB -> stringResource(R.string.lab_specimen_swab)
+	com.example.openhealth.domain.LabSpecimen.SEMEN -> stringResource(R.string.lab_specimen_semen)
+}
