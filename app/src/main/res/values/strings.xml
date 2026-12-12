@@ -614,6 +614,13 @@
 	<string name="lab_file_share">Поделиться</string>
 	<string name="lab_file_delete">Удалить файл</string>
 	<string name="lab_file_remove">Убрать файл</string>
+	<string name="labs_result_exact">Точное число</string>
+	<string name="labs_result_less">Меньше</string>
+	<string name="labs_result_less_eq">Не больше</string>
+	<string name="labs_result_greater">Больше</string>
+	<string name="labs_result_greater_eq">Не меньше</string>
+	<string name="labs_result_text">Текстом (отрицательно, 1+, не обнаружено)</string>
+	<string name="labs_result_text_short">Аа</string>
 	<string name="lab_new_files">Бланк</string>
 	<string name="lab_new_files_hint">PDF из лаборатории распознаётся на устройстве: дата и лаборатория подставятся сразу, значения можно будет проверить после сохранения.</string>
 	<plurals name="lab_new_recognized">
@@ -656,7 +663,7 @@
 	</plurals>
 	<string name="lab_recognize_exists">уже есть в наборе</string>
 	<string name="lab_recognize_not_in_catalog">нет в справочнике — проверьте название</string>
-	<string name="lab_recognize_bound">в бланке граница («&lt;» или «&gt;»), а не точное число</string>
+	<string name="lab_recognize_bound">в бланке граница: сохранится со знаком «&lt;» или «&gt;»</string>
 	<string name="lab_recognize_only_pdf">Распознаются пока только PDF с текстом. Фото и сканы — позже.</string>
 	<string name="lab_recognize_nothing">В файле не нашлось значений анализов в виде таблицы.</string>
 	<string name="lab_recognize_scan">В PDF нет текста — это скан или фото. Такие файлы распознаются позже.</string>

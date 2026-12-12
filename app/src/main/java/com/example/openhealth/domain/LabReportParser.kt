@@ -5,19 +5,23 @@ import java.time.LocalDate
 
 /**
  * Строка бланка, распознанная как значение анализа. [name] — как в справочнике, если параметр найден ([catalogCode]),
- * иначе как в бланке; [source] — исходная строка бланка для проверки. [approximate] — в бланке «< 0,5» или «> 90»:
- * число — граница, а не точный результат.
+ * иначе как в бланке; [source] — исходная строка бланка для проверки. [comparator] — в бланке «< 0,5» или «> 90»:
+ * число — граница, а не точный результат. [text] — результат не числом («отрицательно»), тогда [value] — `null`.
  */
 data class RecognizedValue(
 	val name: String,
-	val value: BigDecimal,
+	val value: BigDecimal?,
 	val unit: String,
 	val refMin: BigDecimal?,
 	val refMax: BigDecimal?,
 	val source: String,
 	val catalogCode: String? = null,
-	val approximate: Boolean = false,
-)
+	val comparator: LabComparator = LabComparator.EXACT,
+	val text: String = "",
+) {
+	/** В бланке граница («< 0,5»), а не точное число. */
+	val approximate: Boolean get() = comparator != LabComparator.EXACT
+}
 
 /** Бланк целиком: дата взятия биоматериала и лаборатория, если нашлись, значения по порядку бланка. */
 data class LabReport(
@@ -44,6 +48,10 @@ object LabReportParser {
 	private val UNIT_TOKEN = Regex("""^[%‰]$|^(?=.*[\p{L}/%])[\p{L}µμ×*^/%‰\d⁰-⁹¹²³.,]{1,16}$""")
 	private val DATE = Regex("""(\d{2})[./](\d{2})[./](\d{4})""")
 	private val NUMBERING = Regex("""^\s*\d{1,3}[.)]\s+""")
+	/** Результаты словом: отрицательно / положительно / (не) обнаружено / следы / 1+…4+ / норма? нет — норма не результат. */
+	private val QUALITATIVE = Regex(
+		"""(?i)(отрицательн(?:о|ый|ая)|положительн(?:о|ый|ая)|не\s+обнаружен[оыа]?|обнаружен[оыа]?|следы|сомнительн(?:о|ый)|[1-4]\s?\+{1,4}|\+{1,4}|negative|positive|not\s+detected|detected)""",
+	)
 
 	/**
 	 * Слова шапки, подвала и пояснений: строка с ними не значение анализа. Слово сравнивается с началом слова строки
@@ -87,6 +95,7 @@ object LabReportParser {
 		val parts = cells.map { it.trim() }.filter { it.isNotEmpty() }
 		if (parts.isEmpty()) return null
 		val source = parts.joinToString(" ")
+		qualitative(parts, catalog)?.let { return it }
 		if (!source.any { it.isDigit() }) return null
 		val split = byCells(parts) ?: byWords(source) ?: return null
 		val name = cleanName(split.name) ?: return null
@@ -101,8 +110,21 @@ object LabReportParser {
 			refMax = rest.max,
 			source = source,
 			catalogCode = lab?.code,
-			approximate = split.sign.isNotEmpty(),
+			comparator = LabComparator.of(split.sign),
 		)
+	}
+
+	/**
+	 * Результат словом: «HBsAg — отрицательно», «Белок в моче — не обнаружено», «Кетоны — 1+». Берётся, только если
+	 * слово из известного списка и название похоже на параметр: случайный текст бланка так не попадёт.
+	 */
+	private fun qualitative(parts: List<String>, catalog: ReferenceCatalog?): RecognizedValue? {
+		// Только ячейка сразу за названием: слово дальше — это норма («Глюкоза | 5,4 | ммоль/л | отрицательно»)
+		if (parts.size < 2) return null
+		val word = QUALITATIVE.matchEntire(parts[1].trim()) ?: return null
+		val name = cleanName(parts[0]) ?: return null
+		val lab = catalog?.let { findInCatalog(name, it) }
+		return RecognizedValue(lab?.name("ru") ?: name, null, "", null, null, parts.joinToString(" "), lab?.code, text = word.value.lowercase())
 	}
 
 	private class Split(val name: String, val sign: String, val number: String, val rest: String, val strict: Boolean)

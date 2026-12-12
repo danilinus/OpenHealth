@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.LabComparator
 import com.example.openhealth.domain.LabFile
 import com.example.openhealth.app
 import androidx.compose.runtime.collectAsState
@@ -259,6 +260,45 @@ internal fun PanelEditSheet(
 	}
 }
 
+/**
+ * Значок в начале поля результата: «=» (точное число), «<», «≤», «>», «≥» или «Аа» (результат текстом). Касание —
+ * меню выбора.
+ */
+@Composable
+private fun ResultKindButton(comparator: LabComparator, textMode: Boolean, onComparator: (LabComparator) -> Unit, onText: () -> Unit) {
+	var open by remember { mutableStateOf(false) }
+	Box {
+		androidx.compose.material3.TextButton(onClick = { open = true }, shapes = ButtonDefaults.shapes(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp)) {
+			Text(
+				if (textMode) stringResource(R.string.labs_result_text_short) else comparator.symbol.ifEmpty { "=" },
+				style = MaterialTheme.typography.titleMedium,
+			)
+		}
+		DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+			LabComparator.entries.forEach { c ->
+				DropdownMenuItem(
+					text = { Text(stringResource(comparatorLabel(c))) },
+					leadingIcon = { Text(c.symbol.ifEmpty { "=" }, style = MaterialTheme.typography.titleMedium) },
+					onClick = { onComparator(c); open = false },
+				)
+			}
+			DropdownMenuItem(
+				text = { Text(stringResource(R.string.labs_result_text)) },
+				leadingIcon = { Text(stringResource(R.string.labs_result_text_short), style = MaterialTheme.typography.titleMedium) },
+				onClick = { onText(); open = false },
+			)
+		}
+	}
+}
+
+private fun comparatorLabel(c: LabComparator): Int = when (c) {
+	LabComparator.EXACT -> R.string.labs_result_exact
+	LabComparator.LESS -> R.string.labs_result_less
+	LabComparator.LESS_OR_EQUAL -> R.string.labs_result_less_eq
+	LabComparator.GREATER -> R.string.labs_result_greater
+	LabComparator.GREATER_OR_EQUAL -> R.string.labs_result_greater_eq
+}
+
 /** Вариант в списке под полем параметра: название, пояснение и откуда взяты единица и норма. */
 private data class ParamSuggestion(val name: String, val detail: String, val lab: CatalogLab?, val reference: LabReference?, val last: LabValue?)
 
@@ -293,7 +333,10 @@ internal fun ValueEditSheet(
 	val nameFocus = remember { FocusRequester() }
 	val valueFocus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { if (initial == null) nameFocus.requestFocus() }
-	var value by remember { mutableStateOf(initial?.value?.let { formatAmount(it) }.orEmpty()) }
+	var value by remember { mutableStateOf(initial?.value?.let { formatAmount(it) } ?: initial?.text.orEmpty()) }
+	// Знак результата («< 0,5») и результат текстом («отрицательно») — выбираются значком в начале поля
+	var comparator by remember { mutableStateOf(initial?.comparator ?: LabComparator.EXACT) }
+	var textMode by remember { mutableStateOf(initial != null && initial.value == null) }
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
@@ -302,7 +345,11 @@ internal fun ValueEditSheet(
 	val reference = remember(name, references, catalog) { CatalogRules.findLab(references, name, catalog) }
 	val lab = catalogLab ?: reference?.code?.let { catalog?.lab(it) }
 
-	val parsedValue = value.toLabAmount()
+	// Знак можно и вписать: «<0,5» из буфера обмена
+	val typedSign = Regex("^\\s*(<=|>=|[<>≤≥])").find(value)
+	val parsedValue = if (textMode) null else (typedSign?.let { value.substring(it.range.last + 1) } ?: value).toLabAmount()
+	val effectiveComparator = typedSign?.let { LabComparator.of(it.groupValues[1]) } ?: comparator
+	val resultOk = if (textMode) value.isNotBlank() else parsedValue != null
 	val parsedMin = refMin.toLabAmount()
 	val parsedMax = refMax.toLabAmount()
 	val minOk = refMin.isBlank() || parsedMin != null
@@ -326,13 +373,16 @@ internal fun ValueEditSheet(
 	}
 
 	fun build(): LabValue? {
-		val result = parsedValue ?: return null
+		if (!resultOk) return null
 		val now = System.currentTimeMillis()
 		return LabValue(
 			id = initial?.id ?: UUID.randomUUID().toString(),
 			panelId = panelId,
 			parameterName = name.trim(),
-			value = result,
+			value = parsedValue,
+			comparator = if (textMode) LabComparator.EXACT else effectiveComparator,
+			text = if (textMode) value.trim() else "",
+			specimen = initial?.specimen.orEmpty(),
 			unit = unit.trim(),
 			refMin = parsedMin,
 			refMax = parsedMax,
@@ -370,7 +420,7 @@ internal fun ValueEditSheet(
 
 	// Ошибки показываются после попытки сохранить, а не пока поле ещё заполняется
 	var attempted by remember { mutableStateOf(false) }
-	val valid = name.isNotBlank() && parsedValue != null && minOk && maxOk && orderOk
+	val valid = name.isNotBlank() && resultOk && minOk && maxOk && orderOk
 	fun save(more: Boolean) {
 		if (!valid) {
 			attempted = true
@@ -422,10 +472,18 @@ internal fun ValueEditSheet(
 				value = value,
 				onValueChange = { value = it },
 				singleLine = true,
-				isError = (value.isNotBlank() || attempted) && parsedValue == null,
-				supportingText = if ((value.isNotBlank() || attempted) && parsedValue == null) ({ Text(stringResource(R.string.error_number)) }) else null,
-				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+				isError = (value.isNotBlank() || attempted) && !resultOk,
+				supportingText = if ((value.isNotBlank() || attempted) && !resultOk) ({ Text(stringResource(if (textMode) R.string.error_name_empty else R.string.error_number)) }) else null,
+				keyboardOptions = if (textMode) KeyboardOptions(capitalization = KeyboardCapitalization.None) else KeyboardOptions(keyboardType = KeyboardType.Decimal),
 				label = { Text(stringResource(R.string.labs_value)) },
+				leadingIcon = {
+					ResultKindButton(
+						comparator = effectiveComparator,
+						textMode = textMode,
+						onComparator = { comparator = it; textMode = false },
+						onText = { textMode = true },
+					)
+				},
 				modifier = Modifier.weight(1f).focusRequester(valueFocus),
 			)
 			UnitField(unit, LabUnits.choices(lab), onType = { unit = it }, onChoose = ::chooseUnit, modifier = Modifier.weight(1f))

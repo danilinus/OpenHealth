@@ -1,5 +1,6 @@
 package com.example.openhealth.data.sync
 
+import com.example.openhealth.domain.LabComparator
 import com.example.openhealth.domain.LabFile
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.DoseEvent
@@ -131,8 +132,9 @@ object SyncCodec {
 
 	@Serializable
 	data class LabValueDoc(
-		val id: String, val panelId: String, val parameterName: String, val value: String, val unit: String,
+		val id: String, val panelId: String, val parameterName: String, val value: String?, val unit: String,
 		val refMin: String?, val refMax: String?, val createdAt: Long, val updatedAt: Long,
+		val comparator: String = "EXACT", val text: String = "", val specimen: String = "",
 	)
 
 	/** Файл набора анализов: подпись и тип; сами байты лежат на сервере отдельно под именем [file] (см. [ImageSync]). */
@@ -214,7 +216,7 @@ object SyncCodec {
 			add(
 				SyncDoc(
 					LAB_VALUES, it.id,
-					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt)),
+					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value?.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt, it.comparator.name, it.text, it.specimen)),
 				),
 			)
 		}
@@ -342,7 +344,11 @@ object SyncCodec {
 
 	fun labValue(doc: SyncDoc): LabValue? = decode(doc) {
 		val d = json.decodeFromString(LabValueDoc.serializer(), it)
-		LabValue(d.id, d.panelId, d.parameterName, BigDecimal(d.value), d.unit, d.refMin?.let(::BigDecimal), d.refMax?.let(::BigDecimal), d.createdAt, d.updatedAt)
+		LabValue(
+			d.id, d.panelId, d.parameterName, d.value?.let(::BigDecimal), d.unit, d.refMin?.let(::BigDecimal), d.refMax?.let(::BigDecimal), d.createdAt, d.updatedAt,
+			comparator = runCatching { LabComparator.valueOf(d.comparator) }.getOrDefault(LabComparator.EXACT),
+			text = if (d.value == null && d.text.isBlank()) "?" else d.text, specimen = d.specimen,
+		)
 	}
 
 	/** Имя файла набора на сервере из его документа; `null` — байтов нет (файл слишком большой или не загружен). */

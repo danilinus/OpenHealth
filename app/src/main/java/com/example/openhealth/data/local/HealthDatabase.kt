@@ -219,7 +219,7 @@ interface HealthDao {
 		LabPanelEntity::class, LabValueEntity::class, MeasurementScheduleEntity::class, SymptomEntryEntity::class,
 		LabFileEntity::class,
 	],
-	version = 14,
+	version = 15,
 	exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -431,7 +431,30 @@ abstract class HealthDatabase : RoomDatabase() {
 			}
 		}
 
+		/**
+		 * Значение анализа без числа (качественный результат), знак «<»/«>» и материал. Снять NOT NULL со столбца в
+		 * SQLite нельзя — таблица пересоздаётся с переносом строк.
+		 */
+		val MIGRATION_14_15 = object : Migration(14, 15) {
+			override fun migrate(connection: SQLiteConnection) {
+				connection.execSQL(
+					"CREATE TABLE IF NOT EXISTS `lab_values_new` (`id` TEXT NOT NULL, `panelId` TEXT NOT NULL, `parameterName` TEXT NOT NULL, " +
+						"`value` TEXT, `unit` TEXT NOT NULL, `refMin` TEXT, `refMax` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+						"`deleted` INTEGER NOT NULL, `comparator` TEXT NOT NULL DEFAULT 'EXACT', `text` TEXT NOT NULL DEFAULT '', " +
+						"`specimen` TEXT NOT NULL DEFAULT '', PRIMARY KEY(`id`))",
+				)
+				connection.execSQL(
+					"INSERT INTO `lab_values_new` (`id`, `panelId`, `parameterName`, `value`, `unit`, `refMin`, `refMax`, `createdAt`, `updatedAt`, `deleted`) " +
+						"SELECT `id`, `panelId`, `parameterName`, `value`, `unit`, `refMin`, `refMax`, `createdAt`, `updatedAt`, `deleted` FROM `lab_values`",
+				)
+				connection.execSQL("DROP TABLE `lab_values`")
+				connection.execSQL("ALTER TABLE `lab_values_new` RENAME TO `lab_values`")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_values_panelId` ON `lab_values` (`panelId`)")
+				connection.execSQL("CREATE INDEX IF NOT EXISTS `index_lab_values_deleted` ON `lab_values` (`deleted`)")
+			}
+		}
+
 		/** Все миграции базы профиля по порядку. Новая версия — сюда же, иначе открытие падает. */
-		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+		val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
 	}
 }

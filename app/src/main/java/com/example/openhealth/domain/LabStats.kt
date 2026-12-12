@@ -42,22 +42,28 @@ object LabStats {
 		return values
 			.filter { !it.deleted && it.parameterName.isNotBlank() && byId.containsKey(it.panelId) }
 			.groupBy { key(it.parameterName, catalog) }
-			.map { (key, group) ->
+			.mapNotNull { (key, group) ->
 				val sorted = group.sortedWith(compareBy({ byId.getValue(it.panelId).date }, { it.panelId }, { it.updatedAt }))
-				val last = sorted.last()
+				val last = sorted.lastOrNull { it.value != null } ?: sorted.last()
 				val name = last.parameterName.trim()
 				val lab = catalog?.lab(key) ?: reference(name)?.code?.let { catalog?.lab(it) }
 				val ref = reference(name)
-				val points = sorted.mapNotNull { v ->
+				// В тренд идут числа; результат текстом («отрицательно») — только в списке значений набора
+				val numeric = sorted.filter { it.value != null }
+				val points = numeric.mapNotNull { v ->
 					val converted = inUnit(v, last.unit, lab) ?: return@mapNotNull null
+					val number = converted.value ?: return@mapNotNull null
 					val zones = LabZones.of(converted, ref, lab)
 					LabPoint(
-						date = byId.getValue(v.panelId).date, panelId = v.panelId, value = converted.value, unit = converted.unit,
+						date = byId.getValue(v.panelId).date, panelId = v.panelId, value = number, unit = converted.unit,
 						refMin = zones?.green?.min, refMax = zones?.green?.max,
-						flag = LabTrends.flag(converted.value, zones?.green?.min, zones?.green?.max), zones = zones,
+						flag = LabTrends.flag(number, zones?.green?.min, zones?.green?.max), zones = zones,
+						comparator = v.comparator,
 					)
 				}
-				LabParameter(key, name, lab, last.unit, points, skipped = sorted.size - points.size)
+				// Единица тренда — у последнего числового значения
+				if (points.isEmpty()) return@mapNotNull null
+				LabParameter(key, name, lab, numeric.last().unit, points, skipped = numeric.size - points.size)
 			}
 			.sortedBy { it.name.lowercase() }
 	}
@@ -69,7 +75,7 @@ object LabStats {
 	/** Значение [v] в единице [unit] (вместе с нормой из бланка); `null` — перевода нет. */
 	private fun inUnit(v: LabValue, unit: String, lab: CatalogLab?): LabValue? {
 		if (LabZones.sameUnit(v.unit, unit)) return v
-		val value = LabUnits.convert(v.value, v.unit, unit, lab) ?: return null
+		val value = LabUnits.convert(v.value ?: return null, v.unit, unit, lab) ?: return null
 		return v.copy(
 			value = value,
 			unit = unit,

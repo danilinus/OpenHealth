@@ -1,5 +1,7 @@
 package com.example.openhealth.data.local
 
+import com.example.openhealth.domain.LabComparator
+import androidx.room.ColumnInfo
 import com.example.openhealth.domain.LabFile
 import androidx.room.Entity
 import androidx.room.Index
@@ -47,13 +49,19 @@ data class LabValueEntity(
 	@PrimaryKey val id: String,
 	val panelId: String,
 	val parameterName: String,
-	val value: BigDecimal,
+	val value: BigDecimal?,
 	val unit: String,
 	val refMin: BigDecimal?,
 	val refMax: BigDecimal?,
 	val createdAt: Long,
 	val updatedAt: Long,
 	val deleted: Boolean,
+	/** Знак результата (`LabComparator.name`); Room 15. */
+	@ColumnInfo(defaultValue = "EXACT") val comparator: String = "EXACT",
+	/** Результат не числом; Room 15. */
+	@ColumnInfo(defaultValue = "") val text: String = "",
+	/** Материал анализа; Room 15. */
+	@ColumnInfo(defaultValue = "") val specimen: String = "",
 )
 
 fun LabPanelEntity.toDomain() = LabPanel(
@@ -67,11 +75,16 @@ fun LabPanel.toEntity() = LabPanelEntity(
 )
 
 fun LabValueEntity.toDomain() = LabValue(
-	id = id, panelId = panelId, parameterName = parameterName, value = value, unit = unit, refMin = refMin, refMax = refMax,
+	id = id, panelId = panelId, parameterName = parameterName,
+	// Повреждённая строка без числа и текста не роняет экран: показывается как «?»
+	value = value, unit = unit, refMin = refMin, refMax = refMax,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	comparator = runCatching { LabComparator.valueOf(comparator) }.getOrDefault(LabComparator.EXACT),
+	text = if (value == null && text.isBlank()) "?" else text, specimen = specimen,
 )
 
 fun LabValue.toEntity() = LabValueEntity(
 	id = id, panelId = panelId, parameterName = parameterName, value = value, unit = unit, refMin = refMin, refMax = refMax,
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
+	comparator = comparator.name, text = text, specimen = specimen,
 )

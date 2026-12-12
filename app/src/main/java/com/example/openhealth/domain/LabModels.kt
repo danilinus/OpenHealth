@@ -17,22 +17,53 @@ data class LabPanel(
 )
 
 /**
+ * Знак результата: «< 0,5» — значение меньше границы 0,5 (так пишут, когда результат ниже предела измерения), «> 90» —
+ * больше. [EXACT] — точное число.
+ */
+enum class LabComparator(val symbol: String) {
+	EXACT(""),
+	LESS("<"),
+	LESS_OR_EQUAL("≤"),
+	GREATER(">"),
+	GREATER_OR_EQUAL("≥"),
+	;
+
+	companion object {
+		/** Знак по написанию: «<», «<=», «≤», «>», «>=», «≥»; всё прочее — точное число. */
+		fun of(text: String): LabComparator = when (text.trim()) {
+			"<" -> LESS
+			"<=", "≤" -> LESS_OR_EQUAL
+			">" -> GREATER
+			">=", "≥" -> GREATER_OR_EQUAL
+			else -> EXACT
+		}
+	}
+}
+
+/**
  * Значение параметра в наборе. [value] и границы — [BigDecimal]. [refMin]/[refMax] — `null`, если граница не задана.
+ * [comparator] — знак при числе («< 0,5»: [value] — граница). [text] — результат не числом («отрицательно», «1+»,
+ * «не обнаружено»): тогда [value] — `null`. [specimen] — материал (код `LabSpecimen`, «» — не указан): нормы одного
+ * анализа в сыворотке и в моче разные.
  */
 data class LabValue(
 	val id: String,
 	val panelId: String,
 	val parameterName: String,
-	val value: BigDecimal,
+	val value: BigDecimal?,
 	val unit: String = "",
 	val refMin: BigDecimal? = null,
 	val refMax: BigDecimal? = null,
 	val createdAt: Long = 0,
 	val updatedAt: Long = 0,
 	val deleted: Boolean = false,
+	val comparator: LabComparator = LabComparator.EXACT,
+	val text: String = "",
+	val specimen: String = "",
 ) {
 	init {
 		require(refMin == null || refMax == null || refMin <= refMax) { "Нижняя граница референса больше верхней" }
+		require(value != null || text.isNotBlank()) { "Нет ни числа, ни текста результата" }
 	}
 }
 
@@ -50,6 +81,8 @@ data class LabPoint(
 	val flag: LabFlag,
 	/** Зоны референса значения ([LabZones.of]); `null` — нормы нет. */
 	val zones: ReferenceZones? = null,
+	/** Знак результата: у «< 0,5» [value] — граница. */
+	val comparator: LabComparator = LabComparator.EXACT,
 ) {
 	/** Зона значения; `null` — нормы нет. */
 	val zone: Zone? get() = zones?.zone(value)

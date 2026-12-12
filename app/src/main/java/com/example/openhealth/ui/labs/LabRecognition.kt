@@ -119,7 +119,7 @@ internal fun RecognitionForm(
 		onSave = {
 			val now = System.currentTimeMillis()
 			val values = report.values.filterIndexed { i, _ -> checked[i] }.map { v ->
-				LabValue(UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now)
+				LabValue(UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now, comparator = v.comparator, text = v.text)
 			}
 			val updated = panel.takeIf { (useDate && dateDiffers) || (useLab && labMissing) }?.copy(
 				date = if (useDate && dateDiffers) report.date!! else panel.date,
@@ -162,7 +162,7 @@ private fun RecognizedRow(value: RecognizedValue, checked: Boolean, exists: Bool
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
 					Text(
-						(if (value.approximate) "≈ " else "") + listOf(formatAmount(value.value), value.unit).filter { it.isNotBlank() }.joinToString(" "),
+						resultText(value.value, value.comparator, value.text, value.unit),
 						style = MaterialTheme.typography.titleMediumEmphasized,
 					)
 				}

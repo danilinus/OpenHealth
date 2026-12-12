@@ -209,7 +209,7 @@ internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?)
 internal fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
 
 /** Значение вне нормы (в жёлтой, оранжевой или красной зоне). */
-internal fun LabValue.outside(norms: LabNorms): Boolean = zones(norms)?.zone(value).let { it != null && it != Zone.GREEN }
+internal fun LabValue.outside(norms: LabNorms): Boolean = value?.let { zones(norms)?.zone(it) }.let { it != null && it != Zone.GREEN }
 
 /**
  * Раздел «Анализы» (вкладка профиля): «Наборы» (дата, лаборатория, значения) и «Показатели» (параметры за все наборы).
@@ -522,8 +522,9 @@ internal fun ValueRow(
 ) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
-	val flag = LabTrends.flag(value.value, zones?.green?.min, zones?.green?.max)
-	val zone = zones?.zone(value.value)
+	// Результат текстом («отрицательно») — без зоны и стрелки
+	val flag = value.value?.let { LabTrends.flag(it, zones?.green?.min, zones?.green?.max) } ?: LabFlag.NO_REFERENCE
+	val zone = value.value?.let { zones?.zone(it) }
 	val colors = MaterialTheme.colorScheme
 	Box(modifier) {
 		Surface(
@@ -547,7 +548,7 @@ internal fun ValueRow(
 				}
 				Column(horizontalAlignment = Alignment.End) {
 					Text(
-						listOf(formatAmount(value.value), value.unit).filter { it.isNotBlank() }.joinToString(" "),
+						resultText(value),
 						style = MaterialTheme.typography.titleMediumEmphasized,
 						color = zoneColor(zone),
 					)

@@ -103,6 +103,18 @@ class SyncCodecTest {
 	}
 
 	@Test
+	fun labValueTravelsWithSignTextAndSpecimen() {
+		val bound = com.example.openhealth.domain.LabValue("v1", "p1", "Тест-показатель", java.math.BigDecimal("0.6"), "мг/л", null, java.math.BigDecimal("5"), 1, 2, comparator = com.example.openhealth.domain.LabComparator.LESS, specimen = "serum")
+		val word = com.example.openhealth.domain.LabValue("v2", "p1", "Тест-качественный", null, text = "отрицательно", createdAt = 1, updatedAt = 2)
+		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, labValues = listOf(bound, word))).filter { it.type == SyncCodec.LAB_VALUES }
+		assertEquals(listOf(bound, word), docs.map { SyncCodec.labValue(it) })
+		// Документ прежнего формата (только число) читается как точное число
+		val old = SyncDoc(SyncCodec.LAB_VALUES, "v3", "{\"id\":\"v3\",\"panelId\":\"p1\",\"parameterName\":\"Тест\",\"value\":\"1.5\",\"unit\":\"\",\"refMin\":null,\"refMax\":null,\"createdAt\":1,\"updatedAt\":1}")
+		assertEquals(com.example.openhealth.domain.LabComparator.EXACT, SyncCodec.labValue(old)?.comparator)
+		assertEquals(java.math.BigDecimal("1.5"), SyncCodec.labValue(old)?.value)
+	}
+
+	@Test
 	fun labFileTravelsWithNameTypeAndServerFileWithoutPath() {
 		val file = com.example.openhealth.domain.LabFile("f1", "p1", "бланк.pdf", "application/pdf", "/data/user/0/app/files/labfiles/local.pdf", 607, 1, 2)
 		val docs = SyncCodec.toDocs(SyncCodec.Snapshot("Тест", Sex.FEMALE, settings, labFiles = listOf(file), labFileNames = mapOf("f1" to "dd.pdf")))

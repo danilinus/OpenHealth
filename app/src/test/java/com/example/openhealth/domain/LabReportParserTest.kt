@@ -54,6 +54,7 @@ class LabReportParserTest {
 		val crp = line("С-реактивный белок", "<0,5", "мг/л", "до 5")!!
 		assertEquals(BigDecimal("0.5"), crp.value)
 		assertTrue(crp.approximate)
+		assertEquals(LabComparator.LESS, crp.comparator)
 		assertEquals(BigDecimal("5"), crp.refMax)
 		// Норма с пояснением в той же ячейке
 		val creat = line("Креатинин", "88", "мкмоль/л", "Мужчины: 62 - 106")!!
@@ -84,7 +85,13 @@ class LabReportParserTest {
 		assertNull(line("Стр. 1 из 2"))
 		assertNull(line("Женщины:", "120 - 150"))
 		assertNull(line("Тел. 8 800 000 00 00"))
-		assertNull(line("HBsAg", "отрицательно"))
+		// Результат словом — значение с текстом, а не число
+		val hbs = line("HBsAg", "отрицательно")!!
+		assertNull(hbs.value)
+		assertEquals("отрицательно", hbs.text)
+		assertEquals("1+", line("Кетоны", "1+")!!.text)
+		// Слово дальше в строке — норма, не результат
+		assertEquals(BigDecimal("5.4"), line("Глюкоза", "5,4", "ммоль/л", "отрицательно")?.value)
 		assertNull(line("Пол", "1"))
 		assertNull(line("Исследование", "Результат", "Единицы", "Референсные значения"))
 		// «пол» внутри слова — не шапка

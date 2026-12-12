@@ -63,3 +63,12 @@ internal fun LabPanelIcon(imagePath: String?, modifier: Modifier = Modifier, siz
 		}
 	}
 }
+
+/** Результат как в бланке: «< 0.6 мг/л», «141 г/л» или текст («отрицательно»). */
+internal fun resultText(value: java.math.BigDecimal?, comparator: com.example.openhealth.domain.LabComparator, text: String, unit: String): String {
+	if (value == null) return text
+	val number = listOf(comparator.symbol, formatAmount(value)).filter { it.isNotEmpty() }.joinToString(" ")
+	return listOf(number, unit).filter { it.isNotBlank() }.joinToString(" ")
+}
+
+internal fun resultText(v: com.example.openhealth.domain.LabValue): String = resultText(v.value, v.comparator, v.text, v.unit)
