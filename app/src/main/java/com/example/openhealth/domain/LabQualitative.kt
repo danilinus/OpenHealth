@@ -48,13 +48,15 @@ object LabQualitative {
 	}
 
 	/**
-	 * Норма словами из бланка: перечень через запятую, «;», «/» или «или» («соломенно-жёлтый, жёлтый»). `null` — это не
+	 * Норма словами из бланка: перечень через запятую, «;», «/», «|» или «или» («соломенно-жёлтый, жёлтый»); прочерк
+ * среди слов («прозрачная/-») — пустое место бланка, не вариант. `null` — это не
 	 * перечень слов (есть числа) или норма «не обнаружено», которая записывается как «до 0».
 	 */
 	fun words(text: String): List<String>? {
 		val t = text.trim().trimEnd('.')
 		if (t.isEmpty() || t.any { it.isDigit() } || negativeNorm(t)) return null
-		val items = t.split(Regex("""(?iu)\s*(?:[,;/\n]|\sили\s)\s*""")).map { it.trim().trimEnd('.') }.filter { it.isNotEmpty() }
+		val items = t.split(Regex("""(?iu)\s*(?:[,;/|\n]|\sили\s)\s*""")).map { it.trim().trimEnd('.') }
+			.filter { item -> item.isNotEmpty() && !item.all { it == '-' || it == '–' || it == '—' } }
 		if (items.isEmpty() || items.any { item -> item.none { it.isLetter() } || item.length > 40 }) return null
 		return items
 	}

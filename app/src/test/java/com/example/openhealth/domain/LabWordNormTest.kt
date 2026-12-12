@@ -12,6 +12,9 @@ class LabWordNormTest {
 	fun wordsFromBlankNorm() {
 		assertEquals(listOf("соломенно-жёлтый", "жёлтый"), LabQualitative.words("соломенно-жёлтый, жёлтый"))
 		assertEquals(listOf("прозрачная", "слабо мутная"), LabQualitative.words("прозрачная или слабо мутная"))
+		assertEquals(listOf("светло-желтый", "соломенный", "желтый"), LabQualitative.words("светло-желтый|соломенный|желтый"))
+		assertEquals(listOf("прозрачная"), LabQualitative.words("прозрачная/-"))
+		assertEquals(com.example.openhealth.domain.Zone.GREEN, LabZones.verdict(null, "соломенный", null, LabQualitative.words("светло-желтый|соломенный|желтый")!!).zone)
 		assertNull(LabQualitative.words("4.11-5.89"))
 		// «не обнаружено» — это норма «до 0», а не перечень
 		assertNull(LabQualitative.words("не обнаружено"))
