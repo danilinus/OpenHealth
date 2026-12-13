@@ -42,4 +42,19 @@ class OcrLayoutTest {
 		val words = listOf(w("Лейкоциты", 10f, 130f, 100f), w("10,4", 400f, 440f, 100f), w("1", 446f, 452f, 100f))
 		assertEquals(listOf(listOf("Лейкоциты", "10,4")), OcrLayout.cells(words).first)
 	}
+
+	@Test
+	fun twoLineCellBetweenRowsIsNotGluedToRowAbove() {
+		// Строка с нормой в две строки, выровненной по центру: первая строка нормы на 10 точек выше названия
+		val words = listOf(
+			w("Холестерин", 10f, 130f, 100f), w("5,9", 400f, 430f, 100f),
+			w("ЛПНП", 10f, 70f, 150f), w("3,22", 400f, 440f, 150f),
+			w("<2,59", 600f, 660f, 138f), w("оптимальный", 666f, 800f, 138f),
+			w("4,89", 600f, 640f, 162f), w("высокий", 646f, 730f, 162f),
+		)
+		assertEquals(
+			listOf(listOf("Холестерин", "5,9"), listOf("<2,59 оптимальный"), listOf("ЛПНП", "3,22"), listOf("4,89 высокий")),
+			OcrLayout.cells(words).first,
+		)
+	}
 }

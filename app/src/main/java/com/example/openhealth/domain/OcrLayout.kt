@@ -35,16 +35,20 @@ object OcrLayout {
 
 	fun cells(words: List<OcrWord>, page: Int = 1): Pair<List<List<String>>, List<PdfFragment>> {
 		if (words.isEmpty()) return emptyList<List<String>>() to emptyList()
+		// Строка — слова, которые перекрываются по высоте больше чем на 60% меньшей рамки. Слабее нельзя: норма в две
+		// строки, выровненная по центру ячейки, сидит между строками таблицы и прилипла бы к соседней
 		val lines = ArrayList<MutableList<OcrWord>>()
+		fun overlap(line: List<OcrWord>, w: OcrWord): Float {
+			val top = line.map { it.top }.sorted()[line.size / 2]
+			val bottom = line.map { it.bottom }.sorted()[line.size / 2]
+			val common = minOf(bottom, w.bottom) - maxOf(top, w.top)
+			return common / minOf(bottom - top, w.height).coerceAtLeast(1f)
+		}
 		for (w in words.sortedBy { it.middle }) {
-			// Слово той же строки: середина рядом с серединой строки (буквы с хвостами чуть выше или ниже — не важно)
-			val line = lines.lastOrNull()?.takeIf { l ->
-				val mid = l.map { it.middle }.average().toFloat()
-				val h = l.map { it.height }.sorted()[l.size / 2]
-				kotlin.math.abs(w.middle - mid) < maxOf(h, w.height) * 0.5f
-			}
+			val line = lines.takeLast(3).filter { overlap(it, w) >= 0.6f }.maxByOrNull { overlap(it, w) }
 			if (line != null) line += w else lines += mutableListOf(w)
 		}
+		lines.sortBy { l -> l.map { it.middle }.average() }
 		val texts = ArrayList<List<String>>()
 		val fragments = ArrayList<PdfFragment>()
 		for (line in lines) {

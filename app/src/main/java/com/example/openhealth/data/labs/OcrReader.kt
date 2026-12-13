@@ -73,7 +73,7 @@ object OcrReader {
 			}
 			// Автоматическая раскладка: строки читаются целиком (точнее, чем по кусочкам); ячейки и порядок собираем сами по координатам
 			api.pageSegMode = TessBaseAPI.PageSegMode.PSM_AUTO
-			// Первый проход меряет высоту букв; Tesseract точнее всего при рамке слова около 32 точек — и мелкий
+			// Первый проход меряет высоту букв; Tesseract точнее всего при рамке слова около 44 точек — и мелкий
 			// скриншот, и крупное фото приводятся к ней, затем читаются ещё раз
 			var words = words(api, bitmap)
 			val height = words.map { it.height }.sorted().getOrNull(words.size / 2)
@@ -95,7 +95,7 @@ object OcrReader {
 		}
 	}
 
-	private const val TARGET_HEIGHT = 32f
+	private const val TARGET_HEIGHT = 44f
 
 	/** Слова картинки с рамками; слова с низкой уверенностью отбрасываются. */
 	private fun words(api: TessBaseAPI, bitmap: Bitmap): List<OcrWord> {
