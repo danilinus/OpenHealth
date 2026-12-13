@@ -82,12 +82,47 @@ internal object LabFiles {
 
 	private fun missing(context: Context) = Toast.makeText(context, R.string.lab_file_missing, Toast.LENGTH_SHORT).show()
 
+	/**
+	 * Файлы из [others] с тем же содержимым, что у [file]: тот же бланк уже прикреплён к другому набору. Сначала
+	 * сравнивается размер, совпавшие — по SHA-256.
+	 */
+	suspend fun copiesOf(file: LabFile, others: List<LabFile>): List<LabFile> = withContext(Dispatchers.IO) {
+		val own = file.path?.let(::File)?.takeIf { it.isFile } ?: return@withContext emptyList()
+		val size = own.length()
+		val sameSize = others.filter { o ->
+			o.id != file.id && !o.deleted && o.path != file.path && o.path?.let(::File)?.let { it.isFile && it.length() == size } == true
+		}
+		if (sameSize.isEmpty()) return@withContext emptyList()
+		val hash = sha256(own)
+		sameSize.filter { sha256(File(it.path!!)) == hash }
+	}
+
+	private fun sha256(file: File): String {
+		val digest = java.security.MessageDigest.getInstance("SHA-256")
+		file.inputStream().use { input ->
+			val buffer = ByteArray(64 * 1024)
+			while (true) {
+				val read = input.read(buffer)
+				if (read < 0) break
+				digest.update(buffer, 0, read)
+			}
+		}
+		return digest.digest().joinToString("") { "%02x".format(it) }
+	}
+
+	/** Название набора для сообщений: своё название или дата. */
+	fun panelLabel(panel: com.example.openhealth.domain.LabPanel?, date: (java.time.LocalDate) -> String): String =
+		panel?.let { p -> p.name.takeIf { it.isNotBlank() }?.let { "$it, ${date(p.date)}" } ?: date(p.date) }.orEmpty()
+
 	/** Удаляет копию файла с устройства (запись в базе удаляется отдельно). */
 	suspend fun remove(path: String?) = withContext(Dispatchers.IO) { path?.let { File(it).delete() } }
 
 	fun isImage(mime: String) = mime.startsWith("image/")
 
 	fun isPdf(mime: String) = mime == "application/pdf"
+
+	/** Распознаётся на телефоне: PDF с текстом и картинки (OCR). */
+	fun isReadable(mime: String) = isPdf(mime) || isImage(mime)
 
 	/** Превью файла стороной не меньше [size] px: картинка с учётом поворота из EXIF или первая страница PDF. */
 	suspend fun preview(path: String, mime: String, size: Int): ImageBitmap? = withContext(Dispatchers.IO) {

@@ -89,6 +89,7 @@ dependencies {
 	// Нужен только для XML-темы окна (Theme.Material3.*), весь UI — на Compose.
 	implementation(libs.material)
 	implementation(libs.pdfbox.android)
+	implementation(libs.tesseract)
 
 
 	testImplementation(libs.junit)

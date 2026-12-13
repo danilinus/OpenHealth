@@ -168,6 +168,7 @@ object LabReportParser {
 		val t = text.trim().replace(Regex("\\s+"), " ")
 		if (t.isEmpty()) return ""
 		LabUnits.find(t)?.let { return it.symbol }
+		OcrLayout.cyrillicUnit(t)?.let { fixed -> LabUnits.find(fixed)?.let { return it.symbol } }
 		return t.takeIf { it.length <= 20 && it.any { c -> c.isLetter() || c == '%' } }.orEmpty()
 	}
 

@@ -10,6 +10,8 @@ data/
   CatalogStore       справочник референсов: встроенный (assets, из catalog/references.json) или скачанный с сервера — новее
   local/             Room-база профиля: сущности, DAO, конвертеры, LocalHealthRepository
   labs/              PdfTextReader: текстовый слой PDF на устройстве (pdfbox-android) — строки с ячейками для LabReportParser;
+                     OcrReader: картинки бланков на устройстве (Tesseract4Android, модели rus+eng скачиваются по согласию
+                     пользователя из tessdata_fast) — слова с рамками раскладывает domain/OcrLayout в те же PdfFragment;
                      AiProtocol / AiRecognizer: внешний распознаватель по настройке пользователя (Anthropic, Gemini,
                      OpenAI-совместимый), HttpURLConnection без библиотек; AiSettingsStore — filesDir/ai, вне копий
   registry/          ProfileRegistry (отдельная Room-БД) + открытие баз профилей по id

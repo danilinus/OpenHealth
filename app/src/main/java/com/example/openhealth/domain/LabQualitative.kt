@@ -11,11 +11,11 @@ object LabQualitative {
 	enum class Kind { NEGATIVE, TRACE, POSITIVE }
 
 	private val NEGATIVE = Regex(
-		"""(?iu)^(не\s*(?:обнаружен|выявлен|найден)\p{L}*|отрицательн\p{L}*|отсутству\p{L}*|отсутств\p{L}*|нет|abs\p{L}*|negative|neg|not\s+detected|none|-|—|–)$""",
+		"""(?iu)^(не\s*(?:обнаруж|выявл|найд)\p{L}*|отрицательн\p{L}*|отсутству\p{L}*|отсутств\p{L}*|нет|abs\p{L}*|negative|neg|not\s+detected|none|-|—|–)$""",
 	)
 	private val TRACE = Regex("""(?iu)^(следы|следов\p{L}*|±|\+\s*/?\s*-|сомнительн\p{L}*|слабо\s*положительн\p{L}*|слабоположительн\p{L}*|trace|equivocal)$""")
 	private val POSITIVE = Regex(
-		"""(?iu)^(обнаружен\p{L}*|выявлен\p{L}*|положительн\p{L}*|присутству\p{L}*|есть|positive|pos|detected|\+{1,4}|[1-4]\s*\+)$""",
+		"""(?iu)^(обнаруж\p{L}*|выявл\p{L}*|положительн\p{L}*|присутству\p{L}*|есть|positive|pos|detected|\+{1,4}|[1-4]\s*\+)$""",
 	)
 
 	/** Число со знаком «±», записанное текстом: «0,03/+-», «10 ±» (так вводили до появления знака «±»). */

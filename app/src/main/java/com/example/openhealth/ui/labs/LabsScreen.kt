@@ -144,6 +144,8 @@ fun LabForms(
 	val medicationsFlow = remember(repository) { repository.observeMedications() }
 	val panelList by panelsFlow.collectAsState(initial = emptyList())
 	val medicationList by medicationsFlow.collectAsState(initial = emptyList())
+	val labFilesFlow = remember(repository) { repository.observeLabFiles() }
+	val labFiles by labFilesFlow.collectAsState(initial = emptyList())
 	forms.panel?.let { edit ->
 		key(edit) {
 			// Картинки других наборов и препаратов (у самого набора — своя, её среди них нет, если она не общая)
@@ -155,6 +157,7 @@ fun LabForms(
 				initial = edit.panel,
 				existingImages = existingImages,
 				onDismiss = { forms.panel = null },
+				otherFiles = labFiles.map { f -> f to LabFiles.panelLabel(panelList.firstOrNull { it.id == f.panelId }) { formatFullDate(it) } },
 				onSave = { panel, files, mode ->
 					scope.launch {
 						repository.saveLabPanel(panel)

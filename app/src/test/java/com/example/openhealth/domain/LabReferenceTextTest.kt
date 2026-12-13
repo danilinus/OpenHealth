@@ -20,6 +20,12 @@ class LabReferenceTextTest {
 	)
 
 	@Test
+	fun notDetectedOrSmallNumber() {
+		assertEquals(range(null, "0.1"), LabReferenceText.range("не обнаруж.|0.1"))
+		assertEquals(range(null, "0"), LabReferenceText.range("не обнаружено"))
+	}
+
+	@Test
 	fun ageLinesPickByPatientAge() {
 		assertEquals(range("4.1", "5.9"), LabReferenceText.choose(glucose, LabPatient(ageYears = BigDecimal(30))))
 		assertEquals(range("4.6", "6.4"), LabReferenceText.choose(glucose, LabPatient(ageYears = BigDecimal(70))))

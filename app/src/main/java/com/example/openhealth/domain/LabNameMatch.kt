@@ -52,9 +52,17 @@ object LabNameMatch {
 		val head = name.split(',').first()
 		val queries = listOf(name, bare, head).map(::words).filter { it.isNotEmpty() }.distinct()
 		if (queries.isEmpty()) return emptyList()
-		return catalog.labs.filter { lab ->
-			(lab.terms + lab.code).any { term -> words(term).let { t -> t.isNotEmpty() && queries.any { q -> sameWords(q, t) } } }
-		}
+		return termWords(catalog).filter { (_, terms) -> terms.any { t -> queries.any { q -> sameWords(q, t) } } }.map { it.first }
+	}
+
+	/** Слова написаний каждого параметра: считаются один раз на справочник, а не на каждую строку бланка. */
+	@Volatile private var cache: Pair<ReferenceCatalog, List<Pair<CatalogLab, List<List<Word>>>>>? = null
+
+	private fun termWords(catalog: ReferenceCatalog): List<Pair<CatalogLab, List<List<Word>>>> {
+		cache?.let { (c, words) -> if (c === catalog) return words }
+		val words = catalog.labs.map { lab -> lab to (lab.terms + lab.code).map(::words).filter { it.isNotEmpty() } }
+		cache = catalog to words
+		return words
 	}
 
 	/** Слово названия: [text] без точки и признак сокращения (была точка). */

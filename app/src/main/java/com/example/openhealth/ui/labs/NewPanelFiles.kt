@@ -16,9 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PhotoCamera
@@ -89,6 +86,8 @@ internal fun NewPanelFiles(
 	onMode: (RecognizeMode) -> Unit,
 	onAdd: (List<LabFile>) -> Unit,
 	onRemove: (LabFile) -> Unit,
+	/** Файлы, которые уже прикреплены к другим наборам: id файла → название набора. */
+	copies: Map<String, String> = emptyMap(),
 ) {
 	val context = LocalContext.current
 	val scope = rememberCoroutineScope()
@@ -108,7 +107,13 @@ internal fun NewPanelFiles(
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
 		files.forEach { file ->
-			Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+			// Касание открывает файл в приложении для просмотра
+			Surface(
+				onClick = { LabFiles.open(context, file) },
+				shape = MaterialTheme.shapes.large,
+				color = MaterialTheme.colorScheme.surfaceContainerHigh,
+				modifier = Modifier.fillMaxWidth(),
+			) {
 				Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 					Icon(
 						if (LabFiles.isPdf(file.mime)) Icons.Rounded.PictureAsPdf else Icons.Rounded.Image,
@@ -116,30 +121,32 @@ internal fun NewPanelFiles(
 						tint = MaterialTheme.colorScheme.onSurfaceVariant,
 					)
 					Spacer(Modifier.width(16.dp))
-					Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+					androidx.compose.foundation.layout.Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+						Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+						copies[file.id]?.let {
+							Text(
+								stringResource(R.string.lab_file_copy_short, it),
+								style = MaterialTheme.typography.bodySmall,
+								color = MaterialTheme.colorScheme.error,
+							)
+						}
+					}
 					TooltipIconButton(stringResource(R.string.lab_file_remove), Icons.Rounded.Close, { onRemove(file) })
 				}
 			}
 		}
 		// Способ распознавания: выбор есть, когда подключён внешний распознаватель
 		if (files.isNotEmpty() && aiHost != null) {
-			val options = listOf(RecognizeMode.LOCAL, RecognizeMode.AI)
-			SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-				options.forEachIndexed { index, option ->
-					SegmentedButton(
-						selected = mode == option,
-						onClick = { onMode(option) },
-						shape = SegmentedButtonDefaults.itemShape(index, options.size),
-						icon = {
-							Icon(
-								if (option == RecognizeMode.AI) Icons.Rounded.AutoAwesome else Icons.Rounded.DocumentScanner,
-								contentDescription = null,
-								modifier = Modifier.size(18.dp),
-							)
-						},
-					) { Text(stringResource(if (option == RecognizeMode.AI) R.string.lab_new_recognize_ai else R.string.lab_new_recognize_local), maxLines = 1) }
-				}
-			}
+			com.example.openhealth.ui.common.ConnectedChoice(
+				options = listOf(
+					RecognizeMode.LOCAL to stringResource(R.string.lab_new_recognize_local),
+					RecognizeMode.AI to stringResource(R.string.lab_new_recognize_ai),
+				),
+				selected = mode,
+				onSelect = onMode,
+				modifier = Modifier.fillMaxWidth(),
+				icons = listOf(Icons.Rounded.DocumentScanner, Icons.Rounded.AutoAwesome),
+			)
 		}
 		if (mode == RecognizeMode.AI && aiHost != null) {
 			Text(

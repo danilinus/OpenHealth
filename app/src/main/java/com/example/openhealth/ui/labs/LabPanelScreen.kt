@@ -134,8 +134,14 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 	var recognition by remember { mutableStateOf<Recognition.Found?>(null) }
 	var recognizing by remember { mutableStateOf(false) }
 	var aiConfirm by remember { mutableStateOf<List<LabFile>?>(null) }
+	// Картинки на телефоне читает OCR: его языковые модели скачиваются один раз, после согласия
+	var ocrConfirm by remember { mutableStateOf<List<LabFile>?>(null) }
 	fun runRecognition(targets: List<LabFile>) {
 		if (recognizing) return
+		if (targets.any { LabFiles.isImage(it.mime) } && !com.example.openhealth.data.labs.OcrReader.ready(context)) {
+			ocrConfirm = targets
+			return
+		}
 		recognizing = true
 		scope.launch {
 			val result = recognize(context, targets, catalog, profile?.takeIf { it.kind == ProfileKind.HUMAN }?.sex ?: Sex.UNSPECIFIED)
@@ -180,7 +186,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 				autoRecognized = true
 				aiConfirm = it
 			}
-			else -> files.filter { LabFiles.isPdf(it.mime) }.takeIf { it.isNotEmpty() }?.let {
+			else -> files.filter { LabFiles.isReadable(it.mime) }.takeIf { it.isNotEmpty() }?.let {
 				autoRecognized = true
 				runRecognition(it)
 			}
@@ -191,7 +197,14 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 			val added = uris.mapNotNull { uri ->
 				runCatching { LabFiles.import(context, panelId, uri) }.getOrNull()?.also { repository.saveLabFile(it) }
 			}
-			added.filter { LabFiles.isPdf(it.mime) }.takeIf { it.isNotEmpty() }?.let { runRecognition(it) }
+			// Тот же бланк уже прикреплён — предупреждаем, где он (файл всё равно прикреплён: может, так и задумано)
+			val copy = added.firstNotNullOfOrNull { f -> LabFiles.copiesOf(f, allFiles).firstOrNull()?.let { f to it } }
+			if (copy != null) {
+				val (file, other) = copy
+				val label = LabFiles.panelLabel(panels?.firstOrNull { it.id == other.panelId }) { formatFullDate(it) }
+				android.widget.Toast.makeText(context, context.getString(R.string.lab_file_copy, file.name, label), android.widget.Toast.LENGTH_LONG).show()
+			}
+			added.filter { LabFiles.isReadable(it.mime) }.takeIf { it.isNotEmpty() }?.let { runRecognition(it) }
 		}
 	}
 	var photoPath by rememberSaveable { mutableStateOf<String?>(null) }
@@ -201,7 +214,9 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 		photoPath = null
 		if (file == null) return@rememberLauncherForActivityResult
 		if (taken && file.length() > 0) {
-			scope.launch { repository.saveLabFile(LabFiles.fromPhoto(panelId, file, photoName)) }
+			val photo = LabFiles.fromPhoto(panelId, file, photoName)
+			scope.launch { repository.saveLabFile(photo) }
+			runRecognition(listOf(photo))
 		} else {
 			file.delete()
 		}
@@ -308,12 +323,12 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 						onOpen = { LabFiles.open(context, file) },
 						onShare = { LabFiles.share(context, file) },
 						onDelete = { deleteFile = file },
-						onRecognize = if (LabFiles.isPdf(file.mime)) { { runRecognition(listOf(file)) } } else null,
+						onRecognize = if (LabFiles.isReadable(file.mime)) { { runRecognition(listOf(file)) } } else null,
 						onRecognizeAi = if (aiConfig != null && (LabFiles.isPdf(file.mime) || LabFiles.isImage(file.mime))) { { aiConfirm = listOf(file) } } else null,
 						modifier = Modifier.animateItem(),
 					)
 				}
-				val hasPdf = files.any { LabFiles.isPdf(it.mime) }
+				val hasPdf = files.any { LabFiles.isReadable(it.mime) }
 				val aiTargets = files.filter { LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime) }
 				if (recognizing || hasPdf || (aiConfig != null && aiTargets.isNotEmpty())) {
 					item(key = "files-recognize") {
@@ -394,6 +409,26 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 				deleteValue = null
 			},
 			onDismiss = { deleteValue = null },
+		)
+	}
+	ocrConfirm?.let { targets ->
+		ConfirmDialog(
+			title = stringResource(R.string.lab_ocr_download_title),
+			text = stringResource(R.string.lab_ocr_download_text, com.example.openhealth.data.labs.OcrReader.MODELS_SIZE_MB),
+			confirmLabel = stringResource(R.string.lab_ocr_download),
+			onConfirm = {
+				ocrConfirm = null
+				recognizing = true
+				scope.launch {
+					val ok = com.example.openhealth.data.labs.OcrReader.download(context)
+					recognizing = false
+					if (ok) runRecognition(targets)
+					else android.widget.Toast.makeText(context, R.string.lab_ocr_download_failed, android.widget.Toast.LENGTH_LONG).show()
+				}
+			},
+			onDismiss = { ocrConfirm = null },
+			destructive = false,
+			icon = Icons.Rounded.DocumentScanner,
 		)
 	}
 	aiConfirm?.let { targets ->

@@ -19,6 +19,10 @@ dependencyResolutionManagement {
 	repositories {
 		google()
 		mavenCentral()
+		// Только Tesseract4Android (OCR картинок бланков на устройстве)
+		maven("https://jitpack.io") {
+			content { includeGroup("cz.adaptech.tesseract4android") }
+		}
 	}
 }
 

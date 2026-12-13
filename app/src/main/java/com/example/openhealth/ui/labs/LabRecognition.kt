@@ -69,7 +69,7 @@ import java.util.UUID
 /** Итог распознавания файлов набора: найденные значения или причина, почему их нет (строка для сообщения). */
 internal sealed interface Recognition {
 	/** [service] — хост внешнего распознавателя; `null` — распознано на устройстве. */
-	data class Found(val report: LabReport, val files: List<String>, val service: String? = null) : Recognition
+	data class Found(val report: LabReport, val files: List<String>, val service: String? = null, val ocr: Boolean = false) : Recognition
 
 	/** Ничего не нашлось: [message] — строка интерфейса, [detail] — подробность от внешнего сервиса, если есть. */
 	data class Nothing(val message: Int, val detail: String? = null) : Recognition
@@ -89,7 +89,9 @@ internal suspend fun recognizeWithAi(
 	val targets = files.filter { (LabFiles.isPdf(it.mime) || LabFiles.isImage(it.mime)) && it.path?.let { p -> File(p).isFile } == true }
 	if (targets.isEmpty()) return Recognition.Nothing(R.string.ai_error_no_files)
 	return try {
-		val report = com.example.openhealth.data.labs.AiRecognizer.recognize(context, config, targets, catalog, sex)
+		val report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+			com.example.openhealth.data.labs.AiRecognizer.recognize(context, config, targets, catalog, sex)
+		}
 		if (report.values.isEmpty()) Recognition.Nothing(R.string.lab_recognize_nothing)
 		else Recognition.Found(report, targets.map { it.name }, config.host)
 	} catch (e: com.example.openhealth.data.labs.AiException) {
@@ -102,17 +104,27 @@ internal fun Recognition.Nothing.text(context: Context): String =
 	listOfNotNull(context.getString(message), detail?.takeIf { it.isNotBlank() }).joinToString(": ")
 
 /**
- * Распознаёт значения в PDF набора на устройстве — по текстовому слою, без отправки куда-либо. Несколько файлов
- * сводятся в один список; дата и лаборатория — из первого файла, где нашлись. Картинки пока не распознаются.
+ * Распознаёт значения в файлах набора на устройстве, без отправки куда-либо: PDF — по текстовому слою, картинки —
+ * OCR ([com.example.openhealth.data.labs.OcrReader], если модели скачаны). Несколько файлов сводятся в один список;
+ * дата и лаборатория — из первого файла, где нашлись.
  */
-internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?, sex: Sex = Sex.UNSPECIFIED): Recognition {
-	val pdfs = files.filter { LabFiles.isPdf(it.mime) && it.path?.let { p -> File(p).isFile } == true }
+internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?, sex: Sex = Sex.UNSPECIFIED): Recognition =
+	// Разбор и подбор по справочнику — не в главном потоке: на большом бланке это секунды, интерфейс не должен вставать
+	kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { recognizeHere(context, files, catalog, sex) }
+
+private suspend fun recognizeHere(context: Context, files: List<LabFile>, catalog: ReferenceCatalog?, sex: Sex): Recognition {
+	val pdfs = files.filter { LabFiles.isReadable(it.mime) && it.path?.let { p -> File(p).isFile } == true }
 	if (pdfs.isEmpty()) return Recognition.Nothing(R.string.lab_recognize_only_pdf)
+	if (pdfs.any { LabFiles.isImage(it.mime) } && !com.example.openhealth.data.labs.OcrReader.ready(context)) {
+		return Recognition.Nothing(R.string.lab_ocr_need_models)
+	}
 	val reports = ArrayList<LabReport>()
 	val used = ArrayList<String>()
 	var problem: Int? = null
 	for (file in pdfs) {
-		when (val text = PdfTextReader.read(context, File(file.path!!))) {
+		val read = if (LabFiles.isImage(file.mime)) com.example.openhealth.data.labs.OcrReader.read(context, File(file.path!!))
+		else PdfTextReader.read(context, File(file.path!!))
+		when (val text = read) {
 			is PdfTextReader.Result.Text -> {
 				val report = LabReportParser.parse(text.lines, catalog, text.fragments, sex)
 				if (report.values.isNotEmpty()) {
@@ -134,6 +146,7 @@ internal suspend fun recognize(context: Context, files: List<LabFile>, catalog: 
 	return Recognition.Found(
 		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList()),
 		used,
+		ocr = pdfs.any { LabFiles.isImage(it.mime) && it.name in used },
 	)
 }
 
@@ -196,7 +209,7 @@ internal fun RecognitionForm(
 	) {
 		Text(
 			result.service?.let { stringResource(R.string.lab_recognize_hint_ai, result.files.joinToString(", "), it) }
-				?: stringResource(R.string.lab_recognize_hint, result.files.joinToString(", ")),
+				?: stringResource(if (result.ocr) R.string.lab_recognize_hint_ocr else R.string.lab_recognize_hint, result.files.joinToString(", ")),
 			style = MaterialTheme.typography.bodyMedium,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)

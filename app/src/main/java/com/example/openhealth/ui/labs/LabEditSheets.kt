@@ -111,6 +111,8 @@ internal fun PanelEditSheet(
 	 */
 	existingImages: List<String>,
 	onDismiss: () -> Unit,
+	/** Файлы бланков других наборов с названием набора: прикреплённый повторно бланк отмечается. */
+	otherFiles: List<Pair<LabFile, String>> = emptyList(),
 	/** Набор, файлы бланка, прикреплённые в форме нового набора (у правки — пусто), и как их распознать. */
 	onSave: (LabPanel, List<LabFile>, RecognizeMode) -> Unit,
 ) {
@@ -133,6 +135,8 @@ internal fun PanelEditSheet(
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
 	var note by remember { mutableStateOf(initial?.note.orEmpty()) }
 	// Файлы бланка нового набора: PDF распознаётся сразу, дата и лаборатория из бланка подставляются, если не заданы
+	// Файлы, которые уже есть в других наборах: id файла → название набора
+	val copies = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
 	val pendingFiles = remember { mutableStateListOf<LabFile>() }
 	var dateEdited by remember { mutableStateOf(false) }
 	var recognition by remember { mutableStateOf<NewPanelRecognition?>(null) }
@@ -140,17 +144,27 @@ internal fun PanelEditSheet(
 	val aiConfig by context.app.ai.config.collectAsState()
 	// Способ распознавания: выбирает пользователь; пока не выбрал — на телефоне, а если там не вышло (скан, фото) — ИИ
 	var chosenMode by remember { mutableStateOf<RecognizeMode?>(null) }
-	val localWorks = pendingFiles.any { LabFiles.isPdf(it.mime) } && recognition !is NewPanelRecognition.Nothing
+	val localWorks = pendingFiles.any { LabFiles.isReadable(it.mime) } && recognition !is NewPanelRecognition.Nothing
 	val mode = when {
 		pendingFiles.isEmpty() -> RecognizeMode.NONE
-		aiConfig == null -> if (pendingFiles.any { LabFiles.isPdf(it.mime) }) RecognizeMode.LOCAL else RecognizeMode.NONE
+		aiConfig == null -> if (pendingFiles.any { LabFiles.isReadable(it.mime) }) RecognizeMode.LOCAL else RecognizeMode.NONE
 		else -> chosenMode ?: if (localWorks) RecognizeMode.LOCAL else RecognizeMode.AI
 	}
 	fun addFiles(added: List<LabFile>) {
 		pendingFiles += added
-		val pdfs = pendingFiles.filter { LabFiles.isPdf(it.mime) }
-		if (added.none { LabFiles.isPdf(it.mime) } || pdfs.isEmpty()) return
-		// PDF на телефоне читается сразу, без отправки: дата и лаборатория из бланка подставляются в форму
+		scope.launch {
+			added.forEach { f ->
+				LabFiles.copiesOf(f, otherFiles.map { it.first }).firstOrNull()?.let { other ->
+					copies[f.id] = otherFiles.first { it.first.id == other.id }.second
+				}
+			}
+		}
+		// Картинки — только когда модели OCR уже скачаны: спрашивать о скачивании будет экран набора после сохранения
+		val ocr = com.example.openhealth.data.labs.OcrReader.ready(context)
+		fun readable(f: LabFile) = LabFiles.isPdf(f.mime) || (ocr && LabFiles.isImage(f.mime))
+		val pdfs = pendingFiles.filter(::readable)
+		if (added.none(::readable) || pdfs.isEmpty()) return
+		// Бланк на телефоне читается сразу, без отправки: дата и лаборатория из бланка подставляются в форму
 		recognition = NewPanelRecognition.Running
 		scope.launch {
 			recognition = when (val result = recognize(context, pdfs, catalog)) {
@@ -259,10 +273,11 @@ internal fun PanelEditSheet(
 				aiHost = aiConfig?.host,
 				onMode = { chosenMode = it },
 				onAdd = ::addFiles,
+				copies = copies,
 				onRemove = { file ->
 					pendingFiles.remove(file)
 					scope.launch { LabFiles.remove(file.path) }
-					if (pendingFiles.none { LabFiles.isPdf(it.mime) }) recognition = null
+					if (pendingFiles.none { LabFiles.isReadable(it.mime) }) recognition = null
 				},
 			)
 		}
