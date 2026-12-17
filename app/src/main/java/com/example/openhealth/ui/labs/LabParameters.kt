@@ -126,7 +126,8 @@ internal fun ParametersList(
 	state: LazyListState = rememberLazyListState(),
 	/** Наборы: в истории показателя у каждого значения — его набор (название, лаборатория), его можно открыть. */
 	panels: List<com.example.openhealth.domain.LabPanel> = emptyList(),
-	onOpenPanel: ((String) -> Unit)? = null,
+	/** Открыть набор и в нём значение этого показателя: набор, ключ показателя. */
+	onOpenPanel: ((String, String) -> Unit)? = null,
 	/** Срок из настроек профиля: показатели без значений за столько месяцев — в конце, в разделе «Устаревшие»; 0 — не отделять. */
 	staleMonths: Int = LabStats.DEFAULT_STALE_MONTHS,
 ) {
@@ -246,7 +247,7 @@ internal fun ParametersList(
 		ParameterSheet(
 			p,
 			panels = byId,
-			onOpenPanel = onOpenPanel?.let { open -> { id: String -> tapped = null; onFocus(null); open(id) } },
+			onOpenPanel = onOpenPanel?.let { open -> { id: String -> tapped = null; onFocus(null); open(id, p.key) } },
 			onDismiss = { tapped = null; onFocus(null) },
 		)
 	}
@@ -276,8 +277,8 @@ private fun ParameterRow(p: LabParameter, specimen: com.example.openhealth.domai
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
 		Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
 			Box(Modifier.size(width = 64.dp, height = 40.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
-				if (p.points.size > 1) LabSparkline(p, Modifier.fillMaxSize().padding(vertical = 2.dp), lineWidth = 2.dp, dotRadius = 3.5.dp, guide = false)
-				else ZoneMark(p.zone, p.latest.flag)
+				// Одно значение — тоже график: точка посередине среди полосы нормы
+				LabSparkline(p, Modifier.fillMaxSize().padding(vertical = 2.dp), lineWidth = 2.dp, dotRadius = 3.5.dp, guide = false)
 			}
 			Spacer(Modifier.width(12.dp))
 			// Название — на всю ширину справа от графика; ниже давность слева и значение в правом нижнем углу
@@ -471,43 +472,45 @@ internal fun ParameterSheet(
 					) {
 						// Дата видна всегда: логотип маленький и без широких отступов, значение при нехватке места сокращается.
 						// Открытая строка компактна: под логотипом — лаборатория, рядом — норма и «Открыть набор» в одну строку
-						Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp).animateContentSize()) {
+						Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp).animateContentSize()) {
 							Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
 								LabPanelIcon(panel?.imagePath, size = 28.dp)
 								Spacer(Modifier.width(10.dp))
 								Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
-								Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+								Spacer(Modifier.width(8.dp))
+								// Число крупно, единица мельче; не хватает места — единица переносится под число, ничего не обрезается
+								val unitStyle = MaterialTheme.typography.labelMedium.toSpanStyle()
 								Text(
-									p.valueText(point.value),
+									androidx.compose.ui.text.buildAnnotatedString {
+										append(formatAmount(point.value))
+										if (p.unit.isNotBlank()) {
+											append(" ")
+											pushStyle(unitStyle)
+											append(p.unit)
+											pop()
+										}
+									},
 									style = MaterialTheme.typography.titleMedium,
 									color = zoneColor(point.zone),
-									maxLines = 1,
-									overflow = TextOverflow.Ellipsis,
-									modifier = Modifier.weight(1f, fill = false),
+									textAlign = androidx.compose.ui.text.style.TextAlign.End,
+									modifier = Modifier.weight(1f),
 								)
 								Spacer(Modifier.width(6.dp))
 								Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
 							}
 							if (open) {
-								// Лаборатория, норма этого значения (из бланка или справочника) и переход к набору
-								Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-									panel?.laboratory?.takeIf { it.isNotBlank() }?.let { lab ->
+								// Лаборатория в одну строку, под ней — норма этого значения (из бланка или справочника); справа — переход к набору
+								Row(verticalAlignment = Alignment.CenterVertically) {
+									Column(Modifier.weight(1f).padding(start = 38.dp)) {
+										panel?.laboratory?.takeIf { it.isNotBlank() }?.let { lab ->
+											Text(lab, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+										}
 										Text(
-											lab,
-											style = MaterialTheme.typography.labelSmall,
+											referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
+											style = MaterialTheme.typography.bodyMedium,
 											color = colors.onSurfaceVariant,
-											maxLines = 2,
-											overflow = TextOverflow.Ellipsis,
-											modifier = Modifier.widthIn(max = 96.dp),
 										)
-										Spacer(Modifier.width(12.dp))
 									}
-									Text(
-										referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
-										style = MaterialTheme.typography.bodyMedium,
-										color = colors.onSurfaceVariant,
-										modifier = Modifier.weight(1f),
-									)
 									if (onOpenPanel != null && panel != null) {
 										TextButton(
 											onClick = { onOpenPanel(panel.id) },

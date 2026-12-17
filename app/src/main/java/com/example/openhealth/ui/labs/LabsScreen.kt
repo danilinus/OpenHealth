@@ -258,6 +258,8 @@ fun LabsScreen(
 	tabsColor: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Transparent,
 	/** Открыть набор на отдельном экране (значения, файлы). */
 	onOpenPanel: (String) -> Unit = {},
+	/** Открыть набор и показать в нём значение показателя (ключ [LabStats.key]) — из истории показателя. */
+	onOpenPanelAt: (panel: String, key: String) -> Unit = { panel, _ -> onOpenPanel(panel) },
 ) {
 	// Потоки запоминаются: иначе каждая перерисовка заново подписывалась бы на базу
 	val panelsFlow = remember(repository) { repository.observeLabPanels() }
@@ -305,7 +307,7 @@ fun LabsScreen(
 				LoadingPane(inner)
 			} else if (page == 1) {
 				val parameters = remember(panels, values, references) { labParameters(panels, values, references) }
-				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState, panels = panels, onOpenPanel = onOpenPanel, staleMonths = staleMonths)
+				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState, panels = panels, onOpenPanel = onOpenPanelAt, staleMonths = staleMonths)
 			} else {
 				LabsList(
 					panels = panels,
@@ -551,6 +553,8 @@ internal fun ValueRow(
 	onDelete: () -> Unit,
 	onTrend: (() -> Unit)?,
 	modifier: Modifier = Modifier,
+	/** Подсветка: значение, к которому перешли из истории показателя. */
+	highlighted: Boolean = false,
 ) {
 	var menu by remember { mutableStateOf(false) }
 	val haptics = rememberHaptics()
@@ -566,8 +570,12 @@ internal fun ValueRow(
 				onLongClickLabel = stringResource(R.string.actions),
 			),
 			shape = MaterialTheme.shapes.large,
-			// Обычного цвета: зона — кружком и цветом числа
-			color = colors.surfaceContainerHigh,
+			// Обычного цвета: зона — кружком и цветом числа; подсвеченное — ненадолго цветом выделения
+			color = androidx.compose.animation.animateColorAsState(
+				if (highlighted) colors.secondaryContainer else colors.surfaceContainerHigh,
+				animationSpec = androidx.compose.animation.core.tween(400),
+				label = "valueHighlight",
+			).value,
 		) {
 			Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 				ZoneDot(zone)

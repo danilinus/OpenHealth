@@ -179,6 +179,8 @@ fun ProfileScreen(
 	onDeepLinkHandled: () -> Unit = {},
 	/** Открыть набор анализов на отдельном экране. */
 	onOpenLabPanel: (String, String) -> Unit = { _, _ -> },
+	/** Открыть набор и показать в нём значение показателя (набор, ключ показателя). */
+	onOpenLabValue: (String, String) -> Unit = { panel, _ -> onOpenLabPanel(panel, "") },
 	/** Показатель, который надо открыть на «Показателях» (пришёл с экрана набора); `null` — ничего. */
 	labsFocusRequest: String? = null,
 	onLabsFocusHandled: () -> Unit = {},
@@ -190,7 +192,7 @@ fun ProfileScreen(
 	com.example.openhealth.ui.theme.OpenHealthTheme(settings, colors?.let { com.example.openhealth.ui.theme.ProfileColors(it.colorMode, it.colorSeed) }) {
 		ProfileScreenContent(
 			profileId, onBack, onEditProfile, onSchedulesChanged, onMedicationChanged, deepLink, onDeepLinkHandled,
-			onOpenLabPanel, labsFocusRequest, onLabsFocusHandled,
+			onOpenLabPanel, labsFocusRequest, onLabsFocusHandled, onOpenLabValue,
 		)
 	}
 }
@@ -207,6 +209,7 @@ private fun ProfileScreenContent(
 	onOpenLabPanel: (String, String) -> Unit,
 	labsFocusRequest: String?,
 	onLabsFocusHandled: () -> Unit,
+	onOpenLabValue: (String, String) -> Unit,
 ) {
 	val registry = LocalContext.current.app.registry
 	val appContext = LocalContext.current.app
@@ -540,6 +543,7 @@ private fun ProfileScreenContent(
 							onFocus = { labsFocus = it },
 							tabsColor = tabsColor,
 							onOpenPanel = { onOpenLabPanel(it, "") },
+							onOpenPanelAt = onOpenLabValue,
 						)
 						ProfileSection.SUMMARY -> SummaryScreen(
 							repository = repository,

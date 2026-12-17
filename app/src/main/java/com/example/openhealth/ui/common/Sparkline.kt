@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+/** Полоса настораживающей зоны на мини-графике: значения от [from] до [to], цвет зоны [color]. */
+data class ZoneStrip(val from: Float, val to: Float, val color: Color)
+
 /** Точка мини-графика: [x] — время (дни, миллисекунды — что угодно возрастающее), [y] — значение, [color] — цвет зоны. */
 data class SparkPoint(val x: Float, val y: Float, val color: Color)
 
@@ -33,6 +36,8 @@ data class SparkSeries(
 	val normMax: Float? = null,
 	val normColor: Color? = null,
 	val pointNorms: List<Pair<Float?, Float?>?>? = null,
+	/** Настораживающие зоны вокруг нормы: полосы от/до (`null` — до края) своим цветом, рисуются под нормой. */
+	val zoneBands: List<ZoneStrip> = emptyList(),
 ) {
 	val hasNorm: Boolean get() = normMin != null || normMax != null
 	/** Нормы точек различаются — полоса рисуется по ним. */
@@ -57,9 +62,18 @@ fun Sparkline(series: List<SparkSeries>, modifier: Modifier = Modifier, lineWidt
 		val padTop = dot + ringWidth
 		val padBottom = 4.dp.toPx()
 		val right = size.width - dot - ringWidth - 2.dp.toPx()
-		fun x(v: Float) = if (xs.endInclusive == xs.start) right else (v - xs.start) / (xs.endInclusive - xs.start) * right
+		// Одна точка (или все в один день) — посередине, среди полосы нормы
+		fun x(v: Float) = if (xs.endInclusive == xs.start) size.width / 2 else (v - xs.start) / (xs.endInclusive - xs.start) * right
 		fun y(v: Float) = padTop + (ys.endInclusive - v) / (ys.endInclusive - ys.start) * (size.height - padTop - padBottom)
 
+		// Жёлтая, оранжевая… зоны — штрихованными полосами под нормой
+		series.forEach { s ->
+			s.zoneBands.forEach { band ->
+				val top = y(maxOf(band.from, band.to)).coerceIn(0f, size.height)
+				val bottom = y(minOf(band.from, band.to)).coerceIn(0f, size.height)
+				drawNormBand(Rect(0f, top, size.width, bottom), band.color)
+			}
+		}
 		series.filter { it.variableNorm }.forEach { s ->
 			val norms = s.pointNorms!!
 			val normed = norms.indices.filter { norms[it] != null && (norms[it]!!.first != null || norms[it]!!.second != null) }
@@ -97,6 +111,14 @@ internal fun sparkRange(series: List<SparkSeries>): Pair<ClosedFloatingPointRang
 	}
 	var lo = values.min()
 	var hi = values.max()
+	// Зоны вокруг нормы видны хотя бы краем: ось раздвигается к ним не больше чем на половину размаха
+	val span = (hi - lo).coerceAtLeast(1e-3f)
+	val floor = lo - span / 2
+	val ceiling = hi + span / 2
+	series.flatMap { it.zoneBands }.flatMap { listOf(it.from, it.to) }.forEach { v ->
+		lo = minOf(lo, maxOf(v, floor))
+		hi = maxOf(hi, minOf(v, ceiling))
+	}
 	if (hi - lo < 1e-3f) { lo -= 1f; hi += 1f }
 	val pad = (hi - lo) * 0.12f
 	return points.minOf { it.x }..points.maxOf { it.x } to (lo - pad)..(hi + pad)

@@ -94,7 +94,16 @@ import kotlinx.coroutines.launch
  * Кнопка графика у значения открывает окно показателя поверх набора; [onOpenPanel] — перейти из его истории в другой набор.
  */
 @Composable
-fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpenPanel: (String) -> Unit, recognizeOnOpen: String = "") {
+fun LabPanelScreen(
+	profileId: String,
+	panelId: String,
+	onBack: () -> Unit,
+	/** Другой набор из истории показателя: набор и ключ показателя (к его значению экран прокрутится). */
+	onOpenPanel: (String, String) -> Unit,
+	recognizeOnOpen: String = "",
+	/** Ключ показателя ([LabStats.key]): список прокручивается к его значению, оно ненадолго подсвечивается. */
+	focusKey: String = "",
+) {
 	val context = LocalContext.current
 	val app = context.app
 	val scope = rememberCoroutineScope()
@@ -116,6 +125,9 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 	val norms = remember(book, catalog) { LabNorms(book, catalog) }
 
 	val panel = panels?.firstOrNull { it.id == panelId }
+	val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+	var focusHandled by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+	var highlightedId by remember { mutableStateOf<String?>(null) }
 	val values = remember(allValues, panelId) { allValues.filter { it.panelId == panelId }.sortedBy { it.parameterName.lowercase() } }
 	val files = remember(allFiles, panelId) { allFiles.filter { it.panelId == panelId } }
 	// Показатели профиля — для окна с графиком по кнопке у значения
@@ -265,9 +277,27 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 			return@Scaffold
 		}
 		val outside = values.count { it.outside(norms) }
+		// Переход из истории показателя: прокрутка к его значению и подсветка на пару секунд, один раз
+		LaunchedEffect(focusKey, values.isNotEmpty(), catalog != null) {
+			if (focusKey.isEmpty() || focusHandled || values.isEmpty()) return@LaunchedEffect
+			val at = values.indexOfFirst { LabStats.key(it.parameterName, catalog) == focusKey }
+			if (at < 0) {
+				// Справочник ещё грузится — ключ мог не совпасть; дождёмся его
+				if (catalog == null) return@LaunchedEffect
+				focusHandled = true
+				return@LaunchedEffect
+			}
+			focusHandled = true
+			// Перед значениями — шапка и заголовок раздела; значение ставим не к самому краю, а чуть ниже
+			listState.animateScrollToItem(2 + at, scrollOffset = -listState.layoutInfo.viewportSize.height / 4)
+			highlightedId = values[at].id
+			kotlinx.coroutines.delay(1800)
+			highlightedId = null
+		}
 		ContentWidth {
 			LazyColumn(
 				Modifier.fillMaxSize(),
+				state = listState,
 				contentPadding = listPadding(padding, bottomExtra = 24.dp),
 				verticalArrangement = Arrangement.spacedBy(6.dp),
 			) {
@@ -296,6 +326,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 							parameters.any { it.key == LabStats.key(value.parameterName, catalog) }
 						},
 						modifier = Modifier.animateItem(),
+						highlighted = value.id == highlightedId,
 					)
 				}
 				item(key = "values-add") {
@@ -396,7 +427,7 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 		ParameterSheet(
 			p,
 			panels = panelsById,
-			onOpenPanel = { id -> trendKey = null; if (id != panelId) onOpenPanel(id) },
+			onOpenPanel = { id -> trendKey = null; if (id != panelId) onOpenPanel(id, p.key) },
 			onDismiss = { trendKey = null },
 		)
 	}

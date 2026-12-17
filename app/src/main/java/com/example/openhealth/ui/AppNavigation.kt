@@ -44,14 +44,16 @@ private object Routes {
 	const val PROFILE_EDIT = "profileedit/{id}"
 	const val PROFILE_REFERENCES = "references/{id}"
 	const val PROFILE_CATALOG = "catalog/{id}"
-	const val LAB_PANEL = "labpanel/{id}/{panel}?recognize={recognize}"
+	const val LAB_PANEL = "labpanel/{id}/{panel}?recognize={recognize}&focus={focus}"
 
 	/** Ключ в состоянии экрана профиля: показатель, который открыть на «Показателях» после возврата с экрана набора. */
 	const val LABS_FOCUS = "labsFocus"
 
 	/** [recognize] — сразу распознать PDF набора (новый набор, созданный с бланком). */
 	/** [recognize] — код `RecognizeMode`: «local», «ai» или пусто. */
-	fun labPanel(id: String, panel: String, recognize: String = "") = "labpanel/$id/$panel?recognize=$recognize"
+	/** [focus] — ключ показателя: экран набора прокручивается к его значению и подсвечивает его. */
+	fun labPanel(id: String, panel: String, recognize: String = "", focus: String = "") =
+		"labpanel/$id/$panel?recognize=$recognize&focus=${android.net.Uri.encode(focus)}"
 
 	fun profileReferences(id: String) = "references/$id"
 	fun profileCatalog(id: String) = "catalog/$id"
@@ -152,6 +154,7 @@ fun AppNavigation(
 					ProfileScreen(
 						profileId = id,
 						onOpenLabPanel = { panel, recognize -> nav.navigateFrom(entry, Routes.labPanel(id, panel, recognize)) },
+						onOpenLabValue = { panel, key -> nav.navigateFrom(entry, Routes.labPanel(id, panel, focus = key)) },
 						labsFocusRequest = labsFocus,
 						onLabsFocusHandled = { entry.savedStateHandle[Routes.LABS_FOCUS] = null },
 						deepLink = deepLink?.takeIf { it.profileId == id && top?.id == entry.id },
@@ -193,19 +196,22 @@ fun AppNavigation(
 					navArgument("id") { type = NavType.StringType },
 					navArgument("panel") { type = NavType.StringType },
 					navArgument("recognize") { type = NavType.StringType; defaultValue = "" },
+					navArgument("focus") { type = NavType.StringType; defaultValue = "" },
 				),
 			) { entry ->
 				val id = entry.arguments?.getString("id").orEmpty()
 				val panel = entry.arguments?.getString("panel").orEmpty()
 				val recognize = entry.arguments?.getString("recognize").orEmpty()
+				val focus = entry.arguments?.getString("focus").orEmpty()
 				NavScreen(motion) {
 					ProfileTheme(id) {
 						com.example.openhealth.ui.labs.LabPanelScreen(
 							profileId = id,
 							panelId = panel,
 							recognizeOnOpen = recognize,
+							focusKey = focus,
 							onBack = { nav.popFrom(entry) },
-							onOpenPanel = { other -> nav.navigateFrom(entry, Routes.labPanel(id, other)) },
+							onOpenPanel = { other, key -> nav.navigateFrom(entry, Routes.labPanel(id, other, focus = key)) },
 						)
 					}
 				}

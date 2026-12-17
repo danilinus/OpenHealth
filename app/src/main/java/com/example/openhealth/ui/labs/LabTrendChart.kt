@@ -50,9 +50,26 @@ internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWi
 			green?.min?.toFloat(),
 			green?.max?.toFloat(),
 			pointNorms = p.points.map { pt -> pt.zones?.green?.takeUnless { it.isEmpty }?.let { it.min?.toFloat() to it.max?.toFloat() } },
+			zoneBands = zoneStrips(p.points.lastOrNull { it.zones != null }?.zones, palette),
 		)
 	}
 	Sparkline(listOf(series), modifier, lineWidth, dotRadius, guide)
+}
+
+/** Полосы настораживающих зон над и под нормой [zones] (красная, внешняя, не закрашивается). */
+private fun zoneStrips(zones: com.example.openhealth.domain.ReferenceZones?, palette: ZonePalette): List<com.example.openhealth.ui.common.ZoneStrip> {
+	if (zones == null || zones.isEmpty) return emptyList()
+	val ranges = listOf(zones.green) + zones.effective
+	val n = zones.outer.size
+	return (0 until n).flatMap { level ->
+		val color = palette.of(com.example.openhealth.domain.Zone(level + 1, n))
+		val inner = ranges[level]
+		val outer = ranges[level + 1]
+		listOfNotNull(
+			if (inner.max != null && outer.max != null && outer.max!!.compareTo(inner.max!!) != 0) com.example.openhealth.ui.common.ZoneStrip(inner.max!!.toFloat(), outer.max!!.toFloat(), color) else null,
+			if (inner.min != null && outer.min != null && outer.min!!.compareTo(inner.min!!) != 0) com.example.openhealth.ui.common.ZoneStrip(outer.min!!.toFloat(), inner.min!!.toFloat(), color) else null,
+		)
+	}
 }
 
 /**
