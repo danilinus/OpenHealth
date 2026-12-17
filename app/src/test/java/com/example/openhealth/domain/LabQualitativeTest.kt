@@ -59,6 +59,16 @@ class LabQualitativeTest {
 	}
 
 	@Test
+	fun traceSignInParentheses() {
+		val v = row("Эритроциты", "20(+-)", "Ед/мкл", "не обнаружены", chemistry)
+		assertEquals(BigDecimal("20"), v.value)
+		assertEquals(LabComparator.TRACE, v.comparator)
+		// Сохранённое раньше текстом — тоже число со знаком «±»
+		assertEquals(BigDecimal("20"), LabQualitative.traceNumber("20 (±)"))
+		assertEquals(BigDecimal("20"), LabQualitative.traceNumber("20(+-)"))
+	}
+
+	@Test
 	fun wordResultGetsNormUpToZero() {
 		val v = row("Белок мочи", "не обнаружен", "мг/дл", "не обнаружен", chemistry)
 		assertNull(v.value)

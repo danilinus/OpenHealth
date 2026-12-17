@@ -118,6 +118,22 @@ class LabReportParserTest {
 	}
 
 	@Test
+	fun unparsedValueLikeLinesAreKept() {
+		val report = LabReportParser.parse(
+			listOf(
+				listOf("Дата взятия биоматериала: 04.12.2026"),
+				listOf("Гемоглобин", "128", "г/л", "130 - 160"),
+				listOf("Фиктивный показатель 12 штук на поле зрения много"),
+				listOf("Без чисел вовсе"),
+			),
+			catalog,
+		)
+		assertEquals(listOf("Гемоглобин"), report.values.map { it.name })
+		assertEquals(listOf("Фиктивный показатель 12 штук на поле зрения много"), report.skipped.map { it.text })
+		assertEquals("Фиктивный показатель", report.skipped.single().name)
+	}
+
+	@Test
 	fun noDateWithoutSamplingKeyword() {
 		assertNull(LabReportParser.findDate(listOf("Дата рождения: 01.01.1980", "Распечатано 05.12.2026")))
 		assertEquals(LocalDate.of(2026, 12, 3), LabReportParser.findDate(listOf("Дата регистрации заказа 03.12.2026")))

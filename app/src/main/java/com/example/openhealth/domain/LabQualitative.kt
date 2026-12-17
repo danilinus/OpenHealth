@@ -19,7 +19,7 @@ object LabQualitative {
 	)
 
 	/** Число со знаком «±», записанное текстом: «0,03/+-», «10 ±» (так вводили до появления знака «±»). */
-	private val TRACE_NUMBER = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*/?\s*(?:\+\s*/?\s*-|±)\s*$""")
+	private val TRACE_NUMBER = Regex("""^\s*(\d+(?:[.,]\d+)?)\s*/?\s*\(?\s*(?:\+\s*/?\s*-|±)\s*\)?\s*$""")
 
 	/** Число из текста вида «0,03/+-»; `null` — текст не такой. */
 	fun traceNumber(text: String): BigDecimal? = TRACE_NUMBER.matchEntire(text)?.groupValues?.get(1)?.replace(',', '.')?.toBigDecimalOrNull()

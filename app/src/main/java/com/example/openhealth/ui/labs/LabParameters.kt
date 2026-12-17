@@ -438,6 +438,9 @@ internal fun ParameterSheet(
 					) {
 						Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
 							Row(verticalAlignment = Alignment.CenterVertically) {
+								// Логотип набора: сразу видно, из какого набора значение
+								LabPanelIcon(panel?.imagePath, size = 32.dp)
+								Spacer(Modifier.width(12.dp))
 								Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
 								Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone))
 								Spacer(Modifier.width(8.dp))

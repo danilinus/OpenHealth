@@ -562,6 +562,8 @@
 	<string name="labs_tab_parameters">Показатели</string>
 	<string name="labs_group_other">Другие</string>
 	<string name="labs_outside_title">Вне нормы сейчас</string>
+	<string name="lab_recognize_skipped">Не распознано: %d</string>
+	<string name="lab_recognize_skipped_hint">Строки бланка, похожие на значения. Нужную строку можно поправить и добавить</string>
 	<string name="labs_stale_title">Устаревшие</string>
 	<string name="lab_stale_months">Устаревшие анализы</string>
 	<string name="lab_stale_months_hint">Показатели без новых значений за %d мес. уходят в конец «Показателей»</string>

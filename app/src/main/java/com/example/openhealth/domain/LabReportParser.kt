@@ -36,7 +36,12 @@ data class LabReport(
 	val date: LocalDate?,
 	val laboratory: String?,
 	val values: List<RecognizedValue>,
+	/** Строки, похожие на значения, которые разобрать не удалось: показываются без галочки, человек решит сам. */
+	val skipped: List<SkippedLine> = emptyList(),
 )
+
+/** Нераспознанная строка бланка: [text] — как в бланке, [name] — догадка о названии параметра (может быть пустой). */
+data class SkippedLine(val text: String, val name: String)
 
 /**
  * Разбор текста бланка анализов (PDF с текстовым слоем) в значения набора. Строка — ячейки таблицы слева направо
@@ -47,8 +52,8 @@ data class LabReport(
  */
 object LabReportParser {
 	private const val NUM = """\d+(?:[.,]\d+)?"""
-	/** Ячейка результата: «128», «< 0,5», «18 ↑ H», «0,03/+-» и «10 ±» (число со знаком «±» — сомнительный результат). */
-	private val VALUE_CELL = Regex("""^([<>≤≥±]?)\s*($NUM)\s*(/?\s*(?:\+\s*/?\s*-|±))?\s*[↑↓*!]{0,2}\s*(?:[HLhl]|[НВнв])?$""")
+	/** Ячейка результата: «128», «< 0,5», «18 ↑ H», «0,03/+-», «10 ±» и «20(+-)» (число со знаком «±» — сомнительный результат). */
+	private val VALUE_CELL = Regex("""^([<>≤≥±]?)\s*($NUM)\s*(/?\s*\(?\s*(?:\+\s*/?\s*-|±)\s*\)?)?\s*[↑↓*!]{0,2}\s*(?:[HLhl]|[НВнв])?$""")
 	/** Норма, записанная в ячейке единицы: «Ед/мкл <500», «мг/л 0 - 5». */
 	private val UNIT_WITH_RANGE = Regex("""^(.*?\p{L}.*?)\s+((?:<=|>=|[<>≤≥]|до\s|от\s)\s*$NUM.*|$NUM\s*(?:-|–|—)\s*$NUM.*)$""", RegexOption.IGNORE_CASE)
 	private val VALUE_TOKEN = Regex("""^([<>≤≥]?)($NUM)[↑↓*!]{0,2}$""")
@@ -110,11 +115,45 @@ object LabReportParser {
 			values.putIfAbsent((value.catalogCode ?: ReferenceCatalog.normalize(value.name)) + "|" + value.specimen.code, value)
 		}
 		val table = fragments.takeIf { it.isNotEmpty() }?.let { LabTableReader.read(it) }
-		table?.forEach { row -> fromRow(row, catalog, patient)?.let(::add) }
-		if (values.isEmpty()) {
-			for (cells in lines) parseLine(cells, catalog)?.let(::add)
+		val tableSkipped = ArrayList<SkippedLine>()
+		table?.forEach { row ->
+			val value = fromRow(row, catalog, patient)
+			if (value != null) add(value) else skippedRow(row)?.let(tableSkipped::add)
 		}
-		return LabReport(date, findLaboratory(texts), values.values.toList())
+		val skipped = if (values.isEmpty()) {
+			val lineSkipped = ArrayList<SkippedLine>()
+			for (cells in lines) {
+				val value = parseLine(cells, catalog)
+				if (value != null) add(value) else skippedLine(cells)?.let(lineSkipped::add)
+			}
+			lineSkipped
+		} else {
+			tableSkipped
+		}
+		return LabReport(date, findLaboratory(texts), values.values.toList(), skipped.distinctBy { it.text }.take(MAX_SKIPPED))
+	}
+
+	private const val MAX_SKIPPED = 40
+
+	/** Строка таблицы с названием и результатом, которая не разобралась: её стоит показать человеку. */
+	private fun skippedRow(row: LabTableRow): SkippedLine? {
+		val name = cleanName(row.name, maxLength = 120) ?: return null
+		if (row.result.isBlank()) return null
+		val text = listOf(row.name, row.result, row.unit, row.reference.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" ")
+		return SkippedLine(text.replace(Regex("\\s+"), " ").trim(), name)
+	}
+
+	/**
+	 * Строка без таблицы: похожа на значение, если в ней есть слово и число и нет слов шапки и подвала (даты, ФИО,
+	 * адреса). Название — текст до первого числа.
+	 */
+	private fun skippedLine(cells: List<String>): SkippedLine? {
+		val text = cells.joinToString(" ").replace(Regex("\\s+"), " ").trim()
+		if (text.length !in 4..160 || text.none { it.isDigit() } || text.count { it.isLetter() } < 2) return null
+		val lower = text.lowercase()
+		if (STOP_MARKS.any { lower.contains(it) } || STOP_WORDS.containsMatchIn(text) || DATE.containsMatchIn(text)) return null
+		val head = text.takeWhile { !it.isDigit() }
+		return SkippedLine(text, cleanName(head).orEmpty())
 	}
 
 	/** Значение из строки таблицы бланка или `null`, если это не значение анализа. */

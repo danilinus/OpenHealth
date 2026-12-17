@@ -141,10 +141,11 @@ private suspend fun recognizeHere(context: Context, files: List<LabFile>, catalo
 		}
 	}
 	if (reports.isEmpty()) return Recognition.Nothing(problem ?: R.string.lab_recognize_nothing)
+	val skipped = reports.flatMap { it.skipped }.distinctBy { it.text }
 	val values = LinkedHashMap<String, RecognizedValue>()
 	reports.forEach { r -> r.values.forEach { v -> values.putIfAbsent((v.catalogCode ?: ReferenceCatalog.normalize(v.name)) + "|" + v.specimen.code, v) } }
 	return Recognition.Found(
-		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList()),
+		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList(), skipped),
 		used,
 		ocr = pdfs.any { LabFiles.isImage(it.mime) && it.name in used },
 	)
@@ -178,6 +179,9 @@ internal fun RecognitionForm(
 		mutableStateListOf(*report.values.map { LabStats.key(it.name, catalog) !in present }.toTypedArray())
 	}
 	var editing by remember(report) { mutableStateOf<Int?>(null) }
+	// Нераспознанные строки бланка: без галочки; правка превращает строку в значение и переносит её в список выше
+	val skipped = remember(report) { mutableStateListOf(*report.skipped.toTypedArray()) }
+	var editingSkipped by remember(report) { mutableStateOf<Int?>(null) }
 	val dateDiffers = report.date != null && report.date != panel.date
 	val labMissing = report.laboratory != null && panel.laboratory.isBlank()
 	var useDate by remember { mutableStateOf(dateDiffers) }
@@ -230,6 +234,41 @@ internal fun RecognitionForm(
 				RecognizedRow(v, verdict, checked[i], LabStats.key(v.name, catalog) in present, catalog, onEdit = { editing = i }) { checked[i] = it }
 			}
 		}
+		if (skipped.isNotEmpty()) {
+			FormSection(stringResource(R.string.lab_recognize_skipped, skipped.size)) {
+				Text(
+					stringResource(R.string.lab_recognize_skipped_hint),
+					style = MaterialTheme.typography.bodyMedium,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				skipped.forEachIndexed { i, line -> SkippedRow(line) { editingSkipped = i } }
+			}
+		}
+	}
+	editingSkipped?.let { index ->
+		val line = skipped[index]
+		ValueEditSheet(
+			panelId = panel.id,
+			initial = LabValue(id = "recognized", panelId = panel.id, parameterName = line.name, value = null, unit = "", refMin = null, refMax = null),
+			knownValues = existing,
+			references = references,
+			catalog = catalog,
+			norms = norms,
+			onDismiss = { editingSkipped = null },
+			blankLine = line.text,
+			onSave = { edited, _ ->
+				rows.add(
+					RecognizedValue(
+						name = edited.parameterName, value = edited.value, unit = edited.unit, refMin = edited.refMin, refMax = edited.refMax,
+						source = line.text, catalogCode = catalog?.find(edited.parameterName)?.code, comparator = edited.comparator,
+						text = edited.text, refWords = edited.refWords,
+					),
+				)
+				checked.add(true)
+				skipped.removeAt(index)
+				editingSkipped = null
+			},
+		)
 	}
 	editing?.let { index ->
 		val source = rows[index]
@@ -251,6 +290,24 @@ internal fun RecognitionForm(
 				editing = null
 			},
 		)
+	}
+}
+
+/** Нераспознанная строка: пустая галочка и текст бланка; касание (и галочки) открывает правку. */
+@Composable
+private fun SkippedRow(line: com.example.openhealth.domain.SkippedLine, onEdit: () -> Unit) {
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = onEdit, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+		Row(Modifier.padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+			Checkbox(checked = false, onCheckedChange = { onEdit() })
+			Text(
+				line.text,
+				style = MaterialTheme.typography.bodyMedium,
+				color = colors.onSurfaceVariant,
+				modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+			)
+			Icon(Icons.Rounded.Edit, stringResource(R.string.edit), tint = colors.onSurfaceVariant)
+		}
 	}
 }
 

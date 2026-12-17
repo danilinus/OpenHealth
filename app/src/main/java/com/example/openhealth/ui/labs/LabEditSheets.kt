@@ -375,7 +375,7 @@ internal fun ValueEditSheet(
 	val usedNames = remember(knownValues) { knownValues.sortedByDescending { it.updatedAt }.map { it.parameterName.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() } }
 
 	var name by remember { mutableStateOf(initial?.parameterName.orEmpty()) }
-	var picked by remember { mutableStateOf(initial != null) }
+	var picked by remember { mutableStateOf(initial != null && initial.parameterName.isNotBlank()) }
 	val nameFocus = remember { FocusRequester() }
 	val valueFocus = remember { FocusRequester() }
 	LaunchedEffect(Unit) { if (initial == null) nameFocus.requestFocus() }
@@ -383,7 +383,7 @@ internal fun ValueEditSheet(
 	// Знак результата («< 0,5») и результат текстом («отрицательно») — выбираются значком в начале поля
 	var comparator by remember { mutableStateOf(initial?.comparator ?: LabComparator.EXACT) }
 	// «0,03/+-», введённое раньше текстом, открывается числом со знаком «±»
-	var textMode by remember { mutableStateOf(initial != null && initial.value == null && LabQualitative.traceNumber(initial.text) == null) }
+	var textMode by remember { mutableStateOf(initial != null && initial.value == null && initial.text.isNotBlank() && LabQualitative.traceNumber(initial.text) == null) }
 	var unit by remember { mutableStateOf(initial?.unit.orEmpty()) }
 	var refMin by remember { mutableStateOf(formatAmount(initial?.refMin)) }
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
@@ -405,7 +405,7 @@ internal fun ValueEditSheet(
 
 	// Знак можно и вписать: «<0,5» из буфера обмена, «0,03/+-» и «10 ±» — сомнительный результат
 	val typedSign = Regex("^\\s*(<=|>=|[<>≤≥±])").find(value)
-	val typedTrace = Regex("\\s*/?\\s*(\\+\\s*/?\\s*-|±)\\s*$").find(value)?.takeIf { typedSign == null }
+	val typedTrace = Regex("\\s*/?\\s*\\(?\\s*(\\+\\s*/?\\s*-|±)\\s*\\)?\\s*$").find(value)?.takeIf { typedSign == null }
 	val parsedValue = if (textMode) null else (typedSign?.let { value.substring(it.range.last + 1) } ?: typedTrace?.let { value.substring(0, it.range.first) } ?: value).toLabAmount()
 	val effectiveComparator = typedSign?.let { LabComparator.of(it.groupValues[1]) } ?: typedTrace?.let { LabComparator.TRACE } ?: comparator
 	val resultOk = if (textMode) value.isNotBlank() else parsedValue != null

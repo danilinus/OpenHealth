@@ -24,6 +24,7 @@ import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -85,6 +86,8 @@ fun AppNavigation(
 	// Переход из уведомления: ссылка приходит из MainActivity. Текущую храним здесь, пока экран профиля её не обработает.
 	val pending by app.pendingDeepLink.collectAsState()
 	var deepLink by remember { mutableStateOf<DeepLink?>(null) }
+	// Ссылку обрабатывает только верхний экран: уходящий с анимацией экран того же профиля открыл бы второй лист поверх
+	val top by nav.currentBackStackEntryAsState()
 	// Стартовый экран: профиль из уведомления, иначе последний открытый (если это включено в настройках).
 	// Пока не решено, ничего не рисуем.
 	val startRoute by produceState<String?>(initialValue = null) {
@@ -151,7 +154,7 @@ fun AppNavigation(
 						onOpenLabPanel = { panel, recognize -> nav.navigateFrom(entry, Routes.labPanel(id, panel, recognize)) },
 						labsFocusRequest = labsFocus,
 						onLabsFocusHandled = { entry.savedStateHandle[Routes.LABS_FOCUS] = null },
-						deepLink = deepLink?.takeIf { it.profileId == id },
+						deepLink = deepLink?.takeIf { it.profileId == id && top?.id == entry.id },
 						onDeepLinkHandled = { deepLink = null },
 						onBack = { nav.popFrom(entry) },
 						onEditProfile = { nav.navigateFrom(entry, Routes.profileEdit(id)) },

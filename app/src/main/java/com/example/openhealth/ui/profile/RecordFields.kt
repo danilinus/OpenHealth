@@ -188,9 +188,10 @@ private fun wheelText(field: RecordField, value: BigDecimal): String =
 
 /**
  * Числа вида записи колёсами: подписи сверху, под ними общая полоса выбора с колесом у каждого числа. У необязательного
- * числа «—» (не указано) стоит и в начале, и в конце колеса; новая запись начинается с него. Пока выбран прочерк, колесо
- * короткое: «—» и под ним значение, с которого начинать ([previous] — прошлое, иначе обычное для показателя); стоит
- * сдвинуть колесо — значение появляется, и колесо становится полным. Колесо дробного числа — два: целая часть и десятые.
+ * числа «—» (не указано) стоит и в начале, и в конце колеса; новая запись начинается с прочерка посередине колеса: над
+ * ним значения меньше стартового, под ним — стартовое ([previous] — прошлое, иначе обычное для показателя) и больше.
+ * Стоит выбрать число — средний прочерк исчезает, колесо становится обычным. Колесо дробного числа — два: целая часть и
+ * десятые.
  */
 @Composable
 private fun NumberWheels(fields: List<RecordField>, values: Map<String, String>, onChange: (Map<String, String>) -> Unit, previous: Map<String, String>?) {
@@ -223,24 +224,39 @@ private fun NumberWheel(field: RecordField, raw: String, onValue: (String) -> Un
 	// Значение, с которого начинается выбор после прочерка: прошлое из записи или обычное для показателя
 	val start = (previous?.let { normalizeAmount(it).toBigDecimalOrNull() } ?: defaultWheelValue(field)).coerceIn(field.min, field.max)
 	val startInt = start.setScale(0, RoundingMode.FLOOR).toInt()
-	// Пока числа не было и колесо не трогали: короткое колесо «—» и стартовое значение. Тронули — колесо полное, с
-	// прочерком в начале и в конце; обратно в короткое оно не сжимается (не прыгает под пальцем)
+	// Пока числа не было и колесо не трогали: прочерк посередине, вокруг все значения. Выбрали число — средний прочерк
+	// убирается (остаются прочерки в начале и в конце); обратно он не возвращается
 	var expanded by remember { mutableStateOf(shown != null) }
 	var dashIndex by remember { mutableIntStateOf(0) }
 	val dashOnly = optional && shown == null && !expanded
 	val ints = remember(low, high, optional, dashOnly, startInt) {
 		when {
-			dashOnly -> listOf("—", startInt.toString())
+			dashOnly -> listOf("—") + (low until startInt).map { it.toString() } + listOf("—") + (startInt..high).map { it.toString() } + listOf("—")
 			optional -> listOf("—") + (low..high).map { it.toString() } + listOf("—")
 			else -> (low..high).map { it.toString() }
 		}
 	}
+	/** Средний прочерк колеса, которое ещё не трогали. */
+	val middle = 1 + (startInt - low)
 	val tenths = remember { (0..9).map { it.toString() } }
 	val offset = if (optional && !dashOnly) 1 else 0
 	val whole = shown?.setScale(0, RoundingMode.FLOOR)?.toInt()
-	val intIndex = if (whole == null) (if (dashOnly) 0 else dashIndex.coerceIn(0, ints.lastIndex)) else (whole - low).coerceIn(0, high - low) + offset
+	val intIndex = if (whole == null) (if (dashOnly) middle else dashIndex.coerceIn(0, ints.lastIndex)) else (whole - low).coerceIn(0, high - low) + offset
 	/** Строка колеса — прочерк (в начале или в конце полного колеса) или стартовая строка короткого. */
 	fun isDash(index: Int) = optional && !dashOnly && (index == 0 || index == ints.lastIndex)
+	/** Выбор на колесе с прочерком посередине: число — колесо становится обычным; крайний прочерк — тоже. */
+	fun pickFromMiddle(index: Int) {
+		if (index == middle) return
+		expanded = true
+		if (index == 0 || index == ints.lastIndex) {
+			dashIndex = if (index == 0) 0 else high - low + 2
+			onValue("")
+			return
+		}
+		val intPart = low + index - if (index < middle) 1 else 2
+		// Стартовое значение — целиком (с десятыми), остальные — ровным числом
+		onValue(wheelText(field, if (intPart == startInt) start else BigDecimal(intPart).coerceIn(field.min, field.max)))
+	}
 	val tenthIndex = if (shown == null || whole == null) 0 else shown.subtract(BigDecimal(whole)).movePointRight(1).setScale(0, RoundingMode.HALF_UP).toInt().coerceIn(0, 9)
 
 	fun emit(intPart: Int, tenth: Int) {
@@ -253,13 +269,13 @@ private fun NumberWheel(field: RecordField, raw: String, onValue: (String) -> Un
 			ints, intIndex,
 			{ index ->
 				when {
-					dashOnly -> if (index == 1) { expanded = true; onValue(wheelText(field, start)) }
+					dashOnly -> pickFromMiddle(index)
 					isDash(index) -> { dashIndex = index; onValue("") }
 					else -> onValue((low + index - offset).toString())
 				}
 			},
 			modifier,
-			// Короткое колесо меняется только когда остановилось: иначе список поменялся бы под пальцем
+			// Колесо с прочерком посередине меняется только когда остановилось: иначе список поменялся бы под пальцем
 			liveUpdates = !dashOnly,
 		)
 	} else {
@@ -268,7 +284,7 @@ private fun NumberWheel(field: RecordField, raw: String, onValue: (String) -> Un
 				ints, intIndex,
 				{ index ->
 					when {
-						dashOnly -> if (index == 1) { expanded = true; onValue(wheelText(field, start)) }
+						dashOnly -> pickFromMiddle(index)
 						isDash(index) -> { dashIndex = index; onValue("") }
 						else -> emit(low + index - offset, tenthIndex)
 					}

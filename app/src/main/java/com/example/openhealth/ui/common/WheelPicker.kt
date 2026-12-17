@@ -84,9 +84,9 @@ fun WheelPicker(
 	}
 	LaunchedEffect(state) {
 		snapshotFlow { centered }.distinctUntilChanged().collect { index ->
-			if (index in 0 until itemsSize && state.isScrollInProgress && liveNow) {
+			if (index in 0 until itemsSize && state.isScrollInProgress) {
 				haptics.tick()
-				onSelectedNow(index)
+				if (liveNow) onSelectedNow(index)
 			}
 		}
 	}
