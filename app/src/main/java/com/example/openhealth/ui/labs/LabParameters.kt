@@ -17,6 +17,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -468,46 +469,50 @@ internal fun ParameterSheet(
 						contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
 						modifier = Modifier.fillMaxWidth(),
 					) {
-						// Открытая строка компактна: под логотипом — лаборатория, справа от неё — норма и «Открыть набор» в одну строку
-						Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp).animateContentSize()) {
-							Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-								LabPanelIcon(panel?.imagePath, size = 32.dp)
-								val lab = panel?.laboratory?.takeIf { it.isNotBlank() }
-								if (open && lab != null) {
-									Text(
-										lab,
-										style = MaterialTheme.typography.labelSmall,
-										color = colors.onSurfaceVariant,
-										textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-										maxLines = 2,
-										overflow = TextOverflow.Ellipsis,
-										modifier = Modifier.padding(top = 4.dp),
-									)
-								}
+						// Дата видна всегда: логотип маленький и без широких отступов, значение при нехватке места сокращается.
+						// Открытая строка компактна: под логотипом — лаборатория, рядом — норма и «Открыть набор» в одну строку
+						Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp).animateContentSize()) {
+							Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+								LabPanelIcon(panel?.imagePath, size = 28.dp)
+								Spacer(Modifier.width(10.dp))
+								Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, maxLines = 1, softWrap = false)
+								Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+								Text(
+									p.valueText(point.value),
+									style = MaterialTheme.typography.titleMedium,
+									color = zoneColor(point.zone),
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis,
+									modifier = Modifier.weight(1f, fill = false),
+								)
+								Spacer(Modifier.width(6.dp))
+								Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
 							}
-							Spacer(Modifier.width(8.dp))
-							Column(Modifier.weight(1f)) {
-								Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
-									Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
-									Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone), maxLines = 1)
-									Spacer(Modifier.width(8.dp))
-									Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
-								}
-								if (open) {
-									// Норма, которая была у этого значения (из бланка или справочника), и переход к набору
-									Row(verticalAlignment = Alignment.CenterVertically) {
+							if (open) {
+								// Лаборатория, норма этого значения (из бланка или справочника) и переход к набору
+								Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+									panel?.laboratory?.takeIf { it.isNotBlank() }?.let { lab ->
 										Text(
-											referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
-											style = MaterialTheme.typography.bodyMedium,
+											lab,
+											style = MaterialTheme.typography.labelSmall,
 											color = colors.onSurfaceVariant,
-											modifier = Modifier.weight(1f),
+											maxLines = 2,
+											overflow = TextOverflow.Ellipsis,
+											modifier = Modifier.widthIn(max = 96.dp),
 										)
-										if (onOpenPanel != null && panel != null) {
-											TextButton(
-												onClick = { onOpenPanel(panel.id) },
-												contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-											) { Text(stringResource(R.string.labs_open_panel)) }
-										}
+										Spacer(Modifier.width(12.dp))
+									}
+									Text(
+										referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
+										style = MaterialTheme.typography.bodyMedium,
+										color = colors.onSurfaceVariant,
+										modifier = Modifier.weight(1f),
+									)
+									if (onOpenPanel != null && panel != null) {
+										TextButton(
+											onClick = { onOpenPanel(panel.id) },
+											contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+										) { Text(stringResource(R.string.labs_open_panel)) }
 									}
 								}
 							}
