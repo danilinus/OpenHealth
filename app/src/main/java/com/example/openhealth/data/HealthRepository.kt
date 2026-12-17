@@ -80,6 +80,10 @@ interface HealthRepository {
 	fun observeNightThreshold(): Flow<LocalTime>
 	suspend fun saveNightThreshold(time: LocalTime)
 
+	/** Через сколько месяцев без новых значений показатель анализов уходит в «Устаревшие»; 0 — не отделять. По умолчанию 6. */
+	fun observeLabStaleMonths(): Flow<Int>
+	suspend fun saveLabStaleMonths(months: Int)
+
 	/** Виды записей; при [activeOnly] — только активные. */
 	fun observeRecordTypes(activeOnly: Boolean = false): Flow<List<RecordType>>
 	suspend fun saveRecordType(type: RecordType)

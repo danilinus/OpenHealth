@@ -562,6 +562,12 @@
 	<string name="labs_tab_parameters">Показатели</string>
 	<string name="labs_group_other">Другие</string>
 	<string name="labs_outside_title">Вне нормы сейчас</string>
+	<string name="labs_stale_title">Устаревшие</string>
+	<string name="lab_stale_months">Устаревшие анализы</string>
+	<string name="lab_stale_months_hint">Показатели без новых значений за %d мес. уходят в конец «Показателей»</string>
+	<string name="lab_stale_months_off">Не отделять устаревшие показатели</string>
+	<string name="lab_stale_months_choice">%d мес.</string>
+	<string name="lab_stale_months_choice_off">Не отделять</string>
 	<string name="labs_params_empty_title">Показателей пока нет</string>
 	<string name="labs_params_empty_text">Добавьте значения в наборы — здесь появятся все показатели с трендом и подсветкой зон.</string>
 	<string name="labs_previous">было %1$s</string>

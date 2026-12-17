@@ -268,6 +268,8 @@ fun LabsScreen(
 	val catalog by app.catalog.catalog.collectAsState()
 	androidx.compose.runtime.LaunchedEffect(Unit) { app.catalog.load() }
 	val references = remember(book, catalog) { LabNorms(book, catalog) }
+	val staleFlow = remember(repository) { repository.observeLabStaleMonths() }
+	val staleMonths by staleFlow.collectAsState(initial = com.example.openhealth.domain.LabStats.DEFAULT_STALE_MONTHS)
 	val scope = rememberCoroutineScope()
 
 	var deletePanel by remember { mutableStateOf<LabPanel?>(null) }
@@ -298,7 +300,7 @@ fun LabsScreen(
 				LoadingPane(inner)
 			} else if (page == 1) {
 				val parameters = remember(panels, values, references) { labParameters(panels, values, references) }
-				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState, panels = panels, onOpenPanel = onOpenPanel)
+				ParametersList(parameters, catalog, inner, focus, onFocus, parametersState, panels = panels, onOpenPanel = onOpenPanel, staleMonths = staleMonths)
 			} else {
 				LabsList(
 					panels = panels,

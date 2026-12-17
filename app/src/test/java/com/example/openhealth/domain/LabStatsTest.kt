@@ -65,4 +65,20 @@ class LabStatsTest {
 		assertEquals(listOf(Zone.RED, Zone(1, 1)), outside.map { it.zone })
 		assertTrue(params.first { it.name == "Глюкоза" }.points.first().zone!!.isRed)
 	}
+
+	@Test
+	fun staleSplitsByLatestDate() {
+		val values = listOf(
+			LabValue("a", "p1", "Ферритин", d("50"), "мкг/л"),
+			LabValue("b", "p1", "Глюкоза", d("5"), "ммоль/л"),
+			LabValue("c", "p2", "Глюкоза", d("5.1"), "ммоль/л"),
+		)
+		val params = LabStats.parameters(panels, values, catalog) { null }
+		// Июньский набор — свежий, январский — ровно 6 месяцев назад и уже устарел
+		val (fresh, stale) = LabStats.splitStale(params, LocalDate.of(2026, 7, 10), 6)
+		assertEquals(listOf("Глюкоза"), fresh.map { it.name })
+		assertEquals(listOf("Ферритин"), stale.map { it.name })
+		assertEquals(params, LabStats.splitStale(params, LocalDate.of(2026, 7, 9), 6).first)
+		assertEquals(params, LabStats.splitStale(params, LocalDate.of(2030, 1, 1), 0).first)
+	}
 }

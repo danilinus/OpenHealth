@@ -1,5 +1,6 @@
 package com.example.openhealth.data.local
 
+import com.example.openhealth.domain.LabStats
 import com.example.openhealth.domain.LabFile
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
@@ -163,6 +164,12 @@ class LocalHealthRepository(
 
 	override suspend fun saveNightThreshold(time: LocalTime) = dao.upsertSetting(SettingEntity(NIGHT_THRESHOLD_KEY, time.toString()))
 
+	override fun observeLabStaleMonths(): Flow<Int> = dao.observeSetting(LAB_STALE_MONTHS_KEY).map { setting ->
+		setting?.value?.toIntOrNull()?.coerceAtLeast(0) ?: LabStats.DEFAULT_STALE_MONTHS
+	}
+
+	override suspend fun saveLabStaleMonths(months: Int) = dao.upsertSetting(SettingEntity(LAB_STALE_MONTHS_KEY, months.coerceAtLeast(0).toString()))
+
 	override fun observeRecordTypes(activeOnly: Boolean): Flow<List<RecordType>> =
 		dao.observeRecordTypes(activeOnly).map { list -> list.map { it.toDomain() } }
 
@@ -284,6 +291,7 @@ class LocalHealthRepository(
 	companion object {
 		const val VISIBLE_TABS_KEY = "visible_tabs"
 		const val NIGHT_THRESHOLD_KEY = "night_threshold"
+		const val LAB_STALE_MONTHS_KEY = "lab_stale_months"
 		const val SUMMARY_PERIODS_KEY = "summary_periods"
 		const val REFERENCES_KEY = "references"
 		const val FAVORITE_SYMPTOMS_KEY = "favorite_symptoms"

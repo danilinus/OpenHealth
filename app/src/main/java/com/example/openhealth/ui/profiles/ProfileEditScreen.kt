@@ -15,6 +15,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.filled.History
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -111,12 +113,16 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 	var colorSeed by rememberSaveable(current?.id) { mutableStateOf(current?.colorSeed) }
 	var thresholdDraft by rememberSaveable(current?.id) { mutableStateOf<LocalTime?>(null) }
 	val threshold = thresholdDraft ?: nightThreshold
+	val staleMonths by repository.observeLabStaleMonths().collectAsState(initial = null)
+	var staleDraft by rememberSaveable(current?.id) { mutableStateOf<Int?>(null) }
+	var choosingStale by remember { mutableStateOf(false) }
 	var picking by remember { mutableStateOf(false) }
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirty = current != null && (
 		name.trim() != current.name || avatar != current.avatarPath || sex != current.sex || kind != current.kind ||
 			birthDate != current.birthDate || pregnancyDue != current.pregnancyDue ||
-			colorMode != current.colorMode || colorSeed != current.colorSeed || (thresholdDraft != null && thresholdDraft != nightThreshold)
+			colorMode != current.colorMode || colorSeed != current.colorSeed || (thresholdDraft != null && thresholdDraft != nightThreshold) ||
+			(staleDraft != null && staleDraft != staleMonths)
 		)
 	/** Выход без сохранения: фото, выбранное в этой сессии и не назначенное профилю, больше не нужно. */
 	fun leave() {
@@ -151,6 +157,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 								if (birthDate != saved.birthDate || due != saved.pregnancyDue) registry.setBody(profileId, birthDate, due)
 								if (colorMode != saved.colorMode || colorSeed != saved.colorSeed) registry.setColors(profileId, colorMode, colorSeed)
 								thresholdDraft?.takeIf { it != nightThreshold }?.let { repository.saveNightThreshold(it) }
+								staleDraft?.takeIf { it != staleMonths }?.let { repository.saveLabStaleMonths(it) }
 								onBack()
 							}
 						},
@@ -308,7 +315,8 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 				}
 
 				SectionHeader(stringResource(R.string.profile_more))
-				val rows = if (threshold != null) 3 else 2
+				val stale = staleDraft ?: staleMonths
+				val rows = (if (threshold != null) 3 else 2) + (if (stale != null) 1 else 0)
 				threshold?.let { threshold ->
 					SegmentedListItem(
 						onClick = { picking = true },
@@ -328,7 +336,43 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 					supportingContent = { Text(stringResource(if (on) R.string.hc_link_on else R.string.hc_link_off)) },
 					trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.hc_open_manage)) },
 				) { Text(stringResource(R.string.hc_title), style = MaterialTheme.typography.titleMedium) }
-				com.example.openhealth.ui.references.ReferencesRow(rows - 1, rows, onOpenReferences)
+				com.example.openhealth.ui.references.ReferencesRow(if (stale != null) rows - 2 else rows - 1, rows, onOpenReferences)
+				stale?.let { months ->
+					SegmentedListItem(
+						onClick = { choosingStale = true },
+						shapes = ListItemDefaults.segmentedShapes(rows - 1, rows),
+						colors = rowColors(),
+						leadingContent = { IconBadge(Icons.Default.History) },
+						supportingContent = {
+							Text(if (months > 0) stringResource(R.string.lab_stale_months_hint, months) else stringResource(R.string.lab_stale_months_off))
+						},
+					) { Text(stringResource(R.string.lab_stale_months), style = MaterialTheme.typography.titleMedium) }
+				}
+			}
+		}
+	}
+	if (choosingStale) {
+		val selectedMonths = staleDraft ?: staleMonths
+		androidx.compose.material3.ModalBottomSheet(
+			onDismissRequest = { choosingStale = false },
+			sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+		) {
+			Text(
+				stringResource(R.string.lab_stale_months),
+				style = MaterialTheme.typography.titleMedium,
+				modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+			)
+			Column(Modifier.padding(bottom = 16.dp)) {
+				com.example.openhealth.domain.LabStats.STALE_MONTHS_CHOICES.forEach { months ->
+					val selected = months == selectedMonths
+					androidx.compose.material3.ListItem(
+						trailingContent = { androidx.compose.material3.RadioButton(selected = selected, onClick = null) },
+						modifier = Modifier.selectable(selected = selected, role = androidx.compose.ui.semantics.Role.RadioButton) {
+							staleDraft = months
+							choosingStale = false
+						},
+					) { Text(if (months > 0) stringResource(R.string.lab_stale_months_choice, months) else stringResource(R.string.lab_stale_months_choice_off)) }
+				}
 			}
 		}
 	}

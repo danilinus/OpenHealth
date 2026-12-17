@@ -123,17 +123,23 @@ internal fun ParametersList(
 	/** Наборы: в истории показателя у каждого значения — его набор (название, лаборатория), его можно открыть. */
 	panels: List<com.example.openhealth.domain.LabPanel> = emptyList(),
 	onOpenPanel: ((String) -> Unit)? = null,
+	/** Срок из настроек профиля: показатели без значений за столько месяцев — в конце, в разделе «Устаревшие»; 0 — не отделять. */
+	staleMonths: Int = LabStats.DEFAULT_STALE_MONTHS,
 ) {
 	val language = stringResource(R.string.catalog_language)
 	val other = stringResource(R.string.labs_group_other)
-	val outside = remember(parameters) { LabStats.outside(parameters) }
+	val today = remember { java.time.LocalDate.now() }
+	val (fresh, stale) = remember(parameters, staleMonths, today) {
+		LabStats.splitStale(parameters, today, staleMonths).let { (fresh, stale) -> fresh to stale.sortedByDescending { it.latest.date } }
+	}
+	val outside = remember(fresh) { LabStats.outside(fresh) }
 	// Вид: плитки или список строк — настройка приложения, переключается над списком
 	val settingsRepo = LocalContext.current.app.settings
 	val asList by remember(settingsRepo) { settingsRepo.settings.map { it.labParametersAsList } }.collectAsState(initial = false)
 	val viewScope = rememberCoroutineScope()
-	val groups = remember(parameters, catalog, language) {
+	val groups = remember(fresh, catalog, language) {
 		val order = catalog?.groups?.keys?.toList().orEmpty()
-		parameters.groupBy { it.lab?.group?.takeIf { g -> g in order } }
+		fresh.groupBy { it.lab?.group?.takeIf { g -> g in order } }
 			.toList()
 			.sortedBy { (group, _) -> group?.let(order::indexOf) ?: Int.MAX_VALUE }
 			.map { (group, items) -> (catalog?.groupName(group, language) ?: other) to items }
@@ -154,12 +160,15 @@ internal fun ParametersList(
 			if (at >= 0) { state.animateScrollToItem(index + at / columns); break }
 			index += (items.size + columns - 1) / columns
 		}
+		val at = stale.indexOfFirst { it.key == key }
+		if (at >= 0) state.animateScrollToItem(index + 1 + at / columns)
 	}
 	fun open(key: String) {
 		tapped = key
 		onFocus(key)
 	}
 	val outsideTitle = stringResource(R.string.labs_outside_title)
+	val staleTitle = stringResource(R.string.labs_stale_title)
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
@@ -201,6 +210,7 @@ internal fun ParametersList(
 			}
 			if (outside.isNotEmpty()) section(outsideTitle, "out-", outside)
 			groups.forEach { (title, items) -> section(title, "", items) }
+			if (stale.isNotEmpty()) section(staleTitle, "old-", stale)
 		}
 	}
 	parameters.firstOrNull { it.key == focus }?.let { p ->

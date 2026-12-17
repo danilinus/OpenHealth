@@ -68,6 +68,22 @@ object LabStats {
 			.sortedBy { it.name.lowercase() }
 	}
 
+	/** Срок «устаревших» показателей по умолчанию, месяцев. */
+	const val DEFAULT_STALE_MONTHS = 6
+
+	/** Варианты срока в настройках профиля; 0 — не отделять устаревшие. */
+	val STALE_MONTHS_CHOICES = listOf(3, 6, 12, 24, 0)
+
+	/**
+	 * Делит параметры на актуальные и устаревшие: последнее значение сдано [months] месяцев назад или раньше (на
+	 * [today]). При [months] ≤ 0 устаревших нет. Порядок внутри частей сохраняется.
+	 */
+	fun splitStale(parameters: List<LabParameter>, today: java.time.LocalDate, months: Int): Pair<List<LabParameter>, List<LabParameter>> {
+		if (months <= 0) return parameters to emptyList()
+		val border = today.minusMonths(months.toLong())
+		return parameters.partition { it.latest.date.isAfter(border) }
+	}
+
 	/** Параметры, у которых последнее значение вне нормы: сначала красная зона, затем оранжевая и жёлтая. */
 	fun outside(parameters: List<LabParameter>): List<LabParameter> =
 		parameters.filter { it.zone != null && !it.zone!!.isGreen }.sortedWith(compareByDescending<LabParameter> { it.zone }.thenBy { it.name.lowercase() })

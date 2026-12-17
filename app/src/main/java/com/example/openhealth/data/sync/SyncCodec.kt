@@ -78,6 +78,8 @@ object SyncCodec {
 		val skippedMeasurements: List<String> = emptyList(),
 		/** Свои референсы профиля ([com.example.openhealth.data.ReferenceCodec]); `null` — документ старой версии, свои не трогаем. */
 		val references: String? = null,
+		/** Срок «устаревших» показателей анализов в месяцах; `null` — документ старой версии, срок не трогаем. */
+		val labStaleMonths: Int? = null,
 	)
 
 	@Serializable
@@ -191,6 +193,7 @@ object SyncCodec {
 		val favoriteSymptoms: List<String>,
 		val skippedMeasurements: List<String> = emptyList(),
 		val references: String? = null,
+		val labStaleMonths: Int? = null,
 	)
 
 	/** Отметка за день как документ: id составной (день и ключ), чтобы один и тот же симптом не дублировался. */
@@ -204,7 +207,7 @@ object SyncCodec {
 				SETTINGS, "profile",
 				json.encodeToString(
 					SettingsDoc.serializer(),
-					SettingsDoc(s.nightThreshold.toString(), s.visibleTabs.map { it.name }, s.summaryPeriods.toSortedMap(), s.favoriteSymptoms, s.skippedMeasurements.sorted(), s.references),
+					SettingsDoc(s.nightThreshold.toString(), s.visibleTabs.map { it.name }, s.summaryPeriods.toSortedMap(), s.favoriteSymptoms, s.skippedMeasurements.sorted(), s.references, s.labStaleMonths),
 				),
 			),
 		)
@@ -278,6 +281,7 @@ object SyncCodec {
 			favoriteSymptoms = d.favoriteSymptoms,
 			skippedMeasurements = d.skippedMeasurements,
 			references = d.references,
+			labStaleMonths = d.labStaleMonths,
 		)
 	}
 
