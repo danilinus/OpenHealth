@@ -134,6 +134,35 @@ fun LabTrendChart(
 		points.forEachIndexed { i, p -> if (i < xs.size) xs[i] = x(p.date.toEpochDay()) }
 
 		drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
+		// Настораживающие зоны (жёлтая, оранжевая…) — полосами своего цвета над и под нормой; красная — всё, что за ними,
+		// не закрашивается. Границы — по зонам каждой точки, как у полосы нормы
+		val outerCount = points.maxOf { it.zones?.outer?.size ?: 0 }
+		for (level in 0 until outerCount) {
+			val color = palette.of(com.example.openhealth.domain.Zone(level + 1, outerCount))
+			for (upper in listOf(true, false)) {
+				// Края полосы у точки: внешняя граница зоны и граница зоны внутри неё; нет полосы — null
+				fun strip(p: LabPoint): Pair<Float, Float>? {
+					val z = p.zones ?: return null
+					if (z.isEmpty || level >= z.outer.size) return null
+					val ranges = listOf(z.green) + z.effective
+					val outerBound = (if (upper) ranges[level + 1].max else ranges[level + 1].min) ?: return null
+					val innerBound = (if (upper) ranges[level].max else ranges[level].min) ?: return null
+					if (outerBound.compareTo(innerBound) == 0) return null
+					return y(outerBound.toFloat()).coerceIn(0f, bottom) to y(innerBound.toFloat()).coerceIn(0f, bottom)
+				}
+				val withStrip = points.indices.mapNotNull { i -> strip(points[i])?.let { i to it } }
+				if (withStrip.isEmpty()) continue
+				val edges = listOf(0f to withStrip.first().second) +
+					withStrip.map { (i, s) -> x(points[i].date.toEpochDay()) to s } +
+					((size.width - rightPad) to withStrip.last().second)
+				val area = androidx.compose.ui.graphics.Path().apply {
+					edges.forEachIndexed { k, (ex, s) -> val yy = minOf(s.first, s.second); if (k == 0) moveTo(ex, yy) else lineTo(ex, yy) }
+					edges.asReversed().forEach { (ex, s) -> lineTo(ex, maxOf(s.first, s.second)) }
+					close()
+				}
+				drawPath(area, color.copy(alpha = 0.16f))
+			}
+		}
 		// Полоса нормы по нормам точек; без верхней границы — до верха, без нижней — до базовой линии
 		val normed = points.indices.filter { points[it].zones?.green?.isEmpty == false }
 		if (normed.isNotEmpty()) {
@@ -228,6 +257,15 @@ internal fun trendYRange(points: List<LabPoint>): Pair<Float, Float> {
 	if (all.isEmpty()) return 0f to 1f
 	var lo = all.min()
 	var hi = all.max()
+	// Настораживающие зоны последней нормы видны хотя бы краем: ось раздвигается к ним, но не больше чем на половину
+	// размаха значений и нормы с каждой стороны, чтобы сами значения не сжались
+	val span = (hi - lo).coerceAtLeast(1e-3f)
+	val floor = lo - span / 2
+	val ceiling = hi + span / 2
+	points.lastOrNull { it.zones != null }?.zones?.effective?.forEach { r ->
+		r.min?.toFloat()?.let { lo = minOf(lo, maxOf(it, floor)) }
+		r.max?.toFloat()?.let { hi = maxOf(hi, minOf(it, ceiling)) }
+	}
 	if (hi - lo < 1e-3f) {
 		lo -= 1f
 		hi += 1f

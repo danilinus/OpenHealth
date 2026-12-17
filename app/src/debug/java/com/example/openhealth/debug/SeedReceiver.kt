@@ -68,6 +68,16 @@ class SeedReceiver : BroadcastReceiver() {
 			val at = LocalDateTime.parse(r.at).atZone(zone).toInstant().toEpochMilli()
 			repo.saveRecord(RecordEntry(UUID.randomUUID().toString(), typeId, at, r.values, r.note, now, now))
 		}
+		// Нормы профиля с настораживающими зонами — чтобы проверить зоны на графиках
+		if (seed.references.isNotEmpty()) {
+			var book = repo.observeReferences().first()
+			for (r in seed.references) {
+				fun range(pair: List<String?>) = com.example.openhealth.domain.ReferenceRange(pair.getOrNull(0)?.let(::BigDecimal), pair.getOrNull(1)?.let(::BigDecimal))
+				val zones = com.example.openhealth.domain.ReferenceZones(range(listOf(r.min, r.max)), r.outer.map(::range))
+				book = com.example.openhealth.domain.ReferenceRules.withLab(book, r.name, com.example.openhealth.domain.LabReference(r.name, r.unit, zones, custom = true))
+			}
+			repo.saveReferences(book)
+		}
 		var values = 0
 		var files = 0
 		for (p in seed.labs) {
@@ -103,7 +113,12 @@ class SeedReceiver : BroadcastReceiver() {
 		val sex: String? = null,
 		val records: List<SeedRecord> = emptyList(),
 		val labs: List<SeedPanel> = emptyList(),
+		val references: List<SeedReference> = emptyList(),
 	)
+
+	/** Норма профиля: [min]–[max] и настораживающие зоны изнутри наружу, каждая — пара границ (null — как у зоны внутри). */
+	@Serializable
+	private data class SeedReference(val name: String, val unit: String = "", val min: String? = null, val max: String? = null, val outer: List<List<String?>> = emptyList())
 
 	/** Запись: [type] — [BuiltinRecordType], [at] — локальное время `2026-12-01T08:30`, [values] — ключ поля → значение. */
 	@Serializable

@@ -16,6 +16,7 @@ import java.time.temporal.ChronoUnit
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -167,7 +168,6 @@ internal fun ParametersList(
 			if (at >= 0) { state.animateScrollToItem(index + at / columns); break }
 			index += (items.size + columns - 1) / columns
 		}
-		if (staleGroups.isNotEmpty()) index += 1
 		for ((_, items) in staleGroups) {
 			index += 1
 			val at = items.indexOfFirst { it.key == key }
@@ -180,7 +180,6 @@ internal fun ParametersList(
 		onFocus(key)
 	}
 	val outsideTitle = stringResource(R.string.labs_outside_title)
-	val staleTitle = stringResource(R.string.labs_stale_title)
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
@@ -203,16 +202,19 @@ internal fun ParametersList(
 			}
 			/** Раздел показателей; [muted] — устаревшие: подзаголовок группы и приглушённые цвета. */
 			fun section(title: String, keyPrefix: String, items: List<LabParameter>, muted: Boolean = false) {
-				item(key = "h-$keyPrefix$title") {
-					if (muted) {
-						Text(
-							title,
-							style = MaterialTheme.typography.titleSmall,
-							color = MaterialTheme.colorScheme.onSurfaceVariant,
-							modifier = Modifier.padding(start = 16.dp, top = 8.dp),
-						)
-					} else {
-						SectionHeader(title)
+				// Заголовок группы прилипает к верху, пока листается её список: видно, какую группу смотришь
+				stickyHeader(key = "h-$keyPrefix$title") {
+					Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+						if (muted) {
+							Text(
+								stringResource(R.string.labs_stale_group, title),
+								style = MaterialTheme.typography.titleMediumEmphasized,
+								color = MaterialTheme.colorScheme.onSurfaceVariant,
+								modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+							)
+						} else {
+							SectionHeader(title)
+						}
 					}
 				}
 				val look = if (muted) Modifier.muted() else Modifier
@@ -235,10 +237,7 @@ internal fun ParametersList(
 			}
 			if (outside.isNotEmpty()) section(outsideTitle, "out-", outside)
 			groups.forEach { (title, items) -> section(title, "", items) }
-			if (staleGroups.isNotEmpty()) {
-				item(key = "h-stale") { SectionHeader(staleTitle) }
-				staleGroups.forEach { (title, items) -> section(title, "old-", items, muted = true) }
-			}
+			staleGroups.forEach { (title, items) -> section(title, "old-", items, muted = true) }
 		}
 	}
 	parameters.firstOrNull { it.key == focus }?.let { p ->
@@ -283,7 +282,7 @@ private fun ParameterRow(p: LabParameter, specimen: com.example.openhealth.domai
 			// Название — на всю ширину справа от графика; ниже давность слева и значение в правом нижнем углу
 			Column(Modifier.weight(1f)) {
 				Text(p.name, style = MaterialTheme.typography.bodyLarge)
-				specimen?.let { specimenLabel(it) }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
+				specimen?.let { specimenLabel(it) }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant) }
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
 					Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(p.zone))
@@ -327,7 +326,7 @@ private fun ParameterTile(p: LabParameter, specimen: com.example.openhealth.doma
 			)
 			// Материал, если без него показатель легко спутать: «моча», «кровь»
 			specimen?.let { specimenLabel(it) }?.let {
-				Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+				Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
 			}
 			// Мини-график от края до края, под ним в правом нижнем углу — значение и давность
 			LabSparkline(p, Modifier.fillMaxWidth().height(44.dp).padding(top = 6.dp))
@@ -469,32 +468,46 @@ internal fun ParameterSheet(
 						contentColor = if (highlighted) colors.onSecondaryContainer else colors.onSurface,
 						modifier = Modifier.fillMaxWidth(),
 					) {
-						Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).animateContentSize()) {
-							Row(verticalAlignment = Alignment.CenterVertically) {
-								// Логотип набора: сразу видно, из какого набора значение
+						// Открытая строка компактна: под логотипом — лаборатория, справа от неё — норма и «Открыть набор» в одну строку
+						Row(Modifier.padding(start = 12.dp, end = 16.dp, top = 10.dp, bottom = 10.dp).animateContentSize()) {
+							Column(Modifier.width(56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 								LabPanelIcon(panel?.imagePath, size = 32.dp)
-								Spacer(Modifier.width(12.dp))
-								Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-								Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone))
-								Spacer(Modifier.width(8.dp))
-								Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
+								val lab = panel?.laboratory?.takeIf { it.isNotBlank() }
+								if (open && lab != null) {
+									Text(
+										lab,
+										style = MaterialTheme.typography.labelSmall,
+										color = colors.onSurfaceVariant,
+										textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+										maxLines = 2,
+										overflow = TextOverflow.Ellipsis,
+										modifier = Modifier.padding(top = 4.dp),
+									)
+								}
 							}
-							if (open) {
-								// Норма, которая была у этого значения (из бланка или справочника), и откуда оно
-								Text(
-									referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
-									style = MaterialTheme.typography.bodyMedium,
-									color = colors.onSurfaceVariant,
-									modifier = Modifier.padding(top = 6.dp),
-								)
-								val source = listOfNotNull(
-									panel?.name?.takeIf { it.isNotBlank() },
-									panel?.laboratory?.takeIf { it.isNotBlank() },
-								).joinToString(" · ")
-								if (source.isNotEmpty()) Text(source, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-								if (onOpenPanel != null && panel != null) {
-									TextButton(onClick = { onOpenPanel(panel.id) }, modifier = Modifier.align(Alignment.End)) {
-										Text(stringResource(R.string.labs_open_panel))
+							Spacer(Modifier.width(8.dp))
+							Column(Modifier.weight(1f)) {
+								Row(Modifier.heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+									Text(formatDate(point.date), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
+									Text(p.valueText(point.value), style = MaterialTheme.typography.titleMedium, color = zoneColor(point.zone), maxLines = 1)
+									Spacer(Modifier.width(8.dp))
+									Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
+								}
+								if (open) {
+									// Норма, которая была у этого значения (из бланка или справочника), и переход к набору
+									Row(verticalAlignment = Alignment.CenterVertically) {
+										Text(
+											referenceText(point.refMin, point.refMax) ?: stringResource(R.string.labs_flag_none),
+											style = MaterialTheme.typography.bodyMedium,
+											color = colors.onSurfaceVariant,
+											modifier = Modifier.weight(1f),
+										)
+										if (onOpenPanel != null && panel != null) {
+											TextButton(
+												onClick = { onOpenPanel(panel.id) },
+												contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
+											) { Text(stringResource(R.string.labs_open_panel)) }
+										}
 									}
 								}
 							}

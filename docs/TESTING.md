@@ -32,6 +32,9 @@ adb shell am broadcast -a com.danilinus.openhealth.SEED -n com.danilinus.openhea
     {"date": "2026-12-04", "name": "Общий анализ крови", "laboratory": "Тест-лаб", "note": "",
      "values": [{"name": "Гемоглобин", "value": "128", "unit": "г/л", "min": "130", "max": "160"}],
      "files": ["test-report.pdf"]}
+  ],
+  "references": [
+    {"name": "Глюкоза", "unit": "ммоль/л", "min": "3.9", "max": "5.5", "outer": [[null, "6.0"], ["3.0", "6.9"]]}
   ]
 }
 ```
@@ -39,6 +42,7 @@ adb shell am broadcast -a com.danilinus.openhealth.SEED -n com.danilinus.openhea
 - `replace` — удалить профиль с таким именем и создать заново (по умолчанию); `false` — добавить в существующий.
 - `type` — `BuiltinRecordType` (вид включается сам), `values` — ключи полей из `BuiltinRecordTypes`, числа строками.
 - `files` — файлы рядом с JSON во внешней папке приложения; копируются в набор, как прикреплённые пользователем.
+- `references` — нормы профиля с настораживающими зонами (жёлтая, оранжевая…) изнутри наружу; `null` — граница как у зоны внутри. Для проверки зон на графиках значения лучше вносить без нормы бланка.
 
 ## Бланк для распознавания
 
