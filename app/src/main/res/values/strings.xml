@@ -564,6 +564,10 @@
 	<string name="labs_outside_title">Вне нормы сейчас</string>
 	<string name="lab_recognize_skipped">Не распознано: %d</string>
 	<string name="lab_recognize_skipped_hint">Строки бланка, похожие на значения. Нужную строку можно поправить и добавить</string>
+	<string name="image_labs_add">+ лаборатория</string>
+	<string name="image_labs_title">Лаборатории картинки</string>
+	<string name="image_labs_text">Новому набору с такой лабораторией картинка подставится сама</string>
+	<string name="image_labs_field">Названия через запятую</string>
 	<string name="labs_stale_title">Устаревшие</string>
 	<string name="lab_stale_months">Устаревшие анализы</string>
 	<string name="lab_stale_months_hint">Показатели без новых значений за %d мес. уходят в конец «Показателей»</string>

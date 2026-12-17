@@ -84,6 +84,10 @@ interface HealthRepository {
 	fun observeLabStaleMonths(): Flow<Int>
 	suspend fun saveLabStaleMonths(months: Int)
 
+	/** Картинки наборов и названия лабораторий, к которым они относятся (путь картинки → названия). */
+	fun observeLabImageNames(): Flow<Map<String, List<String>>>
+	suspend fun saveLabImageNames(names: Map<String, List<String>>)
+
 	/** Виды записей; при [activeOnly] — только активные. */
 	fun observeRecordTypes(activeOnly: Boolean = false): Flow<List<RecordType>>
 	suspend fun saveRecordType(type: RecordType)

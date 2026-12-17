@@ -15,6 +15,8 @@ data class LabParameter(
 	/** По дате набора, от старых к новым; не пусто. */
 	val points: List<LabPoint>,
 	val skipped: Int = 0,
+	/** Материал: у последнего значения, иначе из справочника; [LabSpecimen.UNKNOWN] — не известен. */
+	val specimen: LabSpecimen = LabSpecimen.UNKNOWN,
 ) {
 	val latest: LabPoint get() = points.last()
 	val previous: LabPoint? get() = points.getOrNull(points.size - 2)
@@ -63,9 +65,31 @@ object LabStats {
 				}
 				// Единица тренда — у последнего числового значения
 				if (points.isEmpty()) return@mapNotNull null
-				LabParameter(key, name, lab, numeric.last().unit, points, skipped = numeric.size - points.size)
+				val specimen = LabSpecimen.of(last.specimen).takeIf { it != LabSpecimen.UNKNOWN } ?: lab?.specimen ?: LabSpecimen.UNKNOWN
+				LabParameter(key, name, lab, numeric.last().unit, points, skipped = numeric.size - points.size, specimen = specimen)
 			}
 			.sortedBy { it.name.lowercase() }
+	}
+
+	/**
+	 * Какой материал подписать у показателя, чтобы «Эритроциты» крови не путались с мочой: материал не из крови — если
+	 * его нет в названии; кровь — только если рядом есть показатель с тем же первым словом из другого материала.
+	 * Параметр справочника без материала считается кровью. Ключ — [LabParameter.key].
+	 */
+	fun specimenLabels(parameters: List<LabParameter>): Map<String, LabSpecimen> {
+		fun specimenOf(p: LabParameter) = p.specimen.takeIf { it != LabSpecimen.UNKNOWN } ?: if (p.lab != null) LabSpecimen.BLOOD else LabSpecimen.UNKNOWN
+		fun firstWord(p: LabParameter) = p.name.lowercase().split(Regex("[^\\p{L}\\d]+")).firstOrNull { it.isNotEmpty() }.orEmpty()
+		val otherWords = parameters.filter { specimenOf(it).let { s -> s != LabSpecimen.UNKNOWN && !s.isBlood } }.map(::firstWord).toSet()
+		return parameters.mapNotNull { p ->
+			val specimen = specimenOf(p)
+			val show = when {
+				specimen == LabSpecimen.UNKNOWN -> false
+				LabSpecimen.detect(p.name).let { it == specimen || (it.isBlood && specimen.isBlood) } -> false
+				specimen.isBlood -> firstWord(p) in otherWords
+				else -> true
+			}
+			if (show) p.key to (if (specimen.isBlood && p.specimen == LabSpecimen.UNKNOWN) LabSpecimen.BLOOD else specimen) else null
+		}.toMap()
 	}
 
 	/** Срок «устаревших» показателей по умолчанию, месяцев. */

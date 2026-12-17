@@ -179,7 +179,13 @@ private fun SummaryOverview(
 	onOpenLabs: ((String?) -> Unit)?,
 ) {
 	// Показатели анализов: карточка с тем, что вне нормы по последним результатам
-	val labParameters = com.example.openhealth.ui.labs.rememberLabParameters(repository).orEmpty()
+	val allLabParameters = com.example.openhealth.ui.labs.rememberLabParameters(repository).orEmpty()
+	// Вне нормы — только актуальные: устаревшие (срок из настроек профиля) в сводку не попадают
+	val labStaleFlow = remember(repository) { repository.observeLabStaleMonths() }
+	val labStaleMonths by labStaleFlow.collectAsState(initial = com.example.openhealth.domain.LabStats.DEFAULT_STALE_MONTHS)
+	val labParameters = remember(allLabParameters, labStaleMonths) {
+		com.example.openhealth.domain.LabStats.splitStale(allLabParameters, java.time.LocalDate.now(), labStaleMonths).first
+	}
 	val labsOutside = remember(labParameters) { com.example.openhealth.domain.LabStats.outside(labParameters).isNotEmpty() }
 	val scope = rememberCoroutineScope()
 	val today = LocalDate.now()

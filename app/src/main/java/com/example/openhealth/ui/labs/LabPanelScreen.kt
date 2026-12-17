@@ -85,6 +85,7 @@ import com.example.openhealth.ui.common.listPadding
 import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -477,7 +478,13 @@ fun LabPanelScreen(profileId: String, panelId: String, onBack: () -> Unit, onOpe
 				recognition = null
 				scope.launch {
 					added.forEach { repository.saveLabValue(it) }
-					updated?.let { repository.saveLabPanel(it) }
+					// Лаборатория из бланка у набора без картинки — картинка этой лаборатории, если уже есть
+					updated?.let { panel ->
+						val image = panel.imagePath ?: com.example.openhealth.domain.LabImages.forLaboratory(
+							panel.laboratory, panels.orEmpty().filter { it.id != panel.id }, repository.observeLabImageNames().first(),
+						) { java.io.File(it).isFile }
+						repository.saveLabPanel(panel.copy(imagePath = image))
+					}
 					// Шкалы уровней из бланка — в нормы профиля, одной записью
 					if (zones.isNotEmpty()) {
 						repository.saveReferences(zones.fold(book) { b, z -> com.example.openhealth.domain.ReferenceRules.withLab(b, z.name, z) })

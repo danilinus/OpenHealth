@@ -168,6 +168,13 @@ class LocalHealthRepository(
 		setting?.value?.toIntOrNull()?.coerceAtLeast(0) ?: LabStats.DEFAULT_STALE_MONTHS
 	}
 
+	override fun observeLabImageNames(): Flow<Map<String, List<String>>> = dao.observeSetting(LAB_IMAGE_NAMES_KEY).map { setting ->
+		setting?.value?.let { runCatching { imageNamesJson.decodeFromString(imageNamesSerializer, it) }.getOrNull() }.orEmpty()
+	}
+
+	override suspend fun saveLabImageNames(names: Map<String, List<String>>) =
+		dao.upsertSetting(SettingEntity(LAB_IMAGE_NAMES_KEY, imageNamesJson.encodeToString(imageNamesSerializer, names.filterValues { it.isNotEmpty() })))
+
 	override suspend fun saveLabStaleMonths(months: Int) = dao.upsertSetting(SettingEntity(LAB_STALE_MONTHS_KEY, months.coerceAtLeast(0).toString()))
 
 	override fun observeRecordTypes(activeOnly: Boolean): Flow<List<RecordType>> =
@@ -292,6 +299,12 @@ class LocalHealthRepository(
 		const val VISIBLE_TABS_KEY = "visible_tabs"
 		const val NIGHT_THRESHOLD_KEY = "night_threshold"
 		const val LAB_STALE_MONTHS_KEY = "lab_stale_months"
+		const val LAB_IMAGE_NAMES_KEY = "lab_image_names"
+		private val imageNamesJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+		private val imageNamesSerializer = kotlinx.serialization.builtins.MapSerializer(
+			kotlinx.serialization.serializer<String>(),
+			kotlinx.serialization.builtins.ListSerializer(kotlinx.serialization.serializer<String>()),
+		)
 		const val SUMMARY_PERIODS_KEY = "summary_periods"
 		const val REFERENCES_KEY = "references"
 		const val FAVORITE_SYMPTOMS_KEY = "favorite_symptoms"

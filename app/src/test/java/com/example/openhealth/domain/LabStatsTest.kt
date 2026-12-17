@@ -81,4 +81,18 @@ class LabStatsTest {
 		assertEquals(params, LabStats.splitStale(params, LocalDate.of(2026, 7, 9), 6).first)
 		assertEquals(params, LabStats.splitStale(params, LocalDate.of(2030, 1, 1), 0).first)
 	}
+
+	@Test
+	fun specimenShownWhenNamesCanBeConfused() {
+		val values = listOf(
+			LabValue("a", "p2", "Эритроциты", d("4.5"), "×10¹²/л"),
+			LabValue("b", "p2", "Эритроциты в моче", d("2"), "в п/зр", specimen = "urine"),
+			LabValue("c", "p2", "Лейкоциты", d("6"), "×10⁹/л"),
+			LabValue("d", "p2", "Мой показатель", d("3"), "ед", specimen = "urine"),
+		)
+		val params = LabStats.parameters(panels, values, catalog) { null }
+		val labels = LabStats.specimenLabels(params).mapKeys { (key, _) -> params.first { it.key == key }.name }
+		// «Эритроциты» крови рядом с мочой — подписаны; в названии уже есть «моче» — не подписаны; лейкоциты не путаются
+		assertEquals(mapOf("Эритроциты" to LabSpecimen.BLOOD, "Мой показатель" to LabSpecimen.URINE), labels)
+	}
 }

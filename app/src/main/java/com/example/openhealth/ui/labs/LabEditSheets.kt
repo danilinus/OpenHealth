@@ -113,6 +113,11 @@ internal fun PanelEditSheet(
 	onDismiss: () -> Unit,
 	/** Файлы бланков других наборов с названием набора: прикреплённый повторно бланк отмечается. */
 	otherFiles: List<Pair<LabFile, String>> = emptyList(),
+	/** Другие наборы профиля: по их лаборатории подбирается картинка ([LabImages]). */
+	otherPanels: List<LabPanel> = emptyList(),
+	/** Картинки и названия лабораторий, к которым они относятся; правка — [onImageNames]. */
+	imageNames: Map<String, List<String>> = emptyMap(),
+	onImageNames: (Map<String, List<String>>) -> Unit = {},
 	/** Набор, файлы бланка, прикреплённые в форме нового набора (у правки — пусто), и как их распознать. */
 	onSave: (LabPanel, List<LabFile>, RecognizeMode) -> Unit,
 ) {
@@ -120,9 +125,14 @@ internal fun PanelEditSheet(
 	val scope = rememberCoroutineScope()
 	val id = remember { initial?.id ?: UUID.randomUUID().toString() }
 	var imagePath by remember { mutableStateOf(initial?.imagePath) }
+	// Картинка по лаборатории: у набора без картинки подставляется сама и меняется вместе с лабораторией, пока её не
+	// выбрали или не убрали руками
+	var autoImage by remember { mutableStateOf<String?>(null) }
+	var imageTouched by remember { mutableStateOf(false) }
 	var choosingImage by remember { mutableStateOf(false) }
 	// Новый файл становится картинкой набора; прежний удаляется, если он не сохранён в самом наборе
 	fun replaceImage(newPath: String) {
+		imageTouched = true
 		val old = imagePath
 		imagePath = newPath
 		if (old != initial?.imagePath) scope.launch { releaseImage(old, existingImages) }
@@ -133,6 +143,14 @@ internal fun PanelEditSheet(
 	var name by remember { mutableStateOf(initial?.name.orEmpty()) }
 	var date by remember { mutableStateOf(initial?.date ?: LocalDate.now()) }
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
+	LaunchedEffect(laboratory, imageNames, otherPanels) {
+		// У открытого на правку набора — только когда лабораторию поменяли
+		if (initial != null && laboratory == initial.laboratory) return@LaunchedEffect
+		if (imageTouched || (imagePath != null && imagePath != autoImage)) return@LaunchedEffect
+		val found = com.example.openhealth.domain.LabImages.forLaboratory(laboratory, otherPanels.filter { it.id != id }, imageNames) { java.io.File(it).isFile }
+		autoImage = found
+		imagePath = found
+	}
 	var note by remember { mutableStateOf(initial?.note.orEmpty()) }
 	// Файлы бланка нового набора: PDF распознаётся сразу, дата и лаборатория из бланка подставляются, если не заданы
 	// Файлы, которые уже есть в других наборах: id файла → название набора
@@ -218,6 +236,7 @@ internal fun PanelEditSheet(
 					CornerTrash(
 						description = stringResource(R.string.labs_panel_image_remove),
 						onClick = {
+							imageTouched = true
 							val old = imagePath
 							imagePath = null
 							if (old != initial?.imagePath) scope.launch { releaseImage(old, existingImages) }
@@ -292,6 +311,8 @@ internal fun PanelEditSheet(
 				replaceImage(path)
 			},
 			onDismiss = { choosingImage = false },
+			labels = imageNames,
+			onLabels = { path, names -> onImageNames(imageNames + (path to names)) },
 		)
 	}
 }

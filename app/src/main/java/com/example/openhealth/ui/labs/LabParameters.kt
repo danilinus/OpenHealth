@@ -56,6 +56,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -137,13 +139,18 @@ internal fun ParametersList(
 	val settingsRepo = LocalContext.current.app.settings
 	val asList by remember(settingsRepo) { settingsRepo.settings.map { it.labParametersAsList } }.collectAsState(initial = false)
 	val viewScope = rememberCoroutineScope()
-	val groups = remember(fresh, catalog, language) {
+	fun grouped(items: List<LabParameter>): List<Pair<String, List<LabParameter>>> {
 		val order = catalog?.groups?.keys?.toList().orEmpty()
-		fresh.groupBy { it.lab?.group?.takeIf { g -> g in order } }
+		return items.groupBy { it.lab?.group?.takeIf { g -> g in order } }
 			.toList()
 			.sortedBy { (group, _) -> group?.let(order::indexOf) ?: Int.MAX_VALUE }
 			.map { (group, items) -> (catalog?.groupName(group, language) ?: other) to items }
 	}
+	val groups = remember(fresh, catalog, language) { grouped(fresh) }
+	// Устаревшие — тоже по группам справочника, внутри группы свежие сверху
+	val staleGroups = remember(stale, catalog, language) { grouped(stale) }
+	// Материал у показателей, которые без него легко спутать («Эритроциты» крови и мочи)
+	val specimens = remember(parameters) { LabStats.specimenLabels(parameters) }
 	// Плиток в ряд: две на телефоне, больше — на широком экране (но не шире ContentMaxWidth)
 	val width = minOf(LocalConfiguration.current.screenWidthDp, ContentMaxWidth.value.toInt())
 	val columns = if (asList) 1 else (width / 170).coerceIn(2, 4)
@@ -160,8 +167,13 @@ internal fun ParametersList(
 			if (at >= 0) { state.animateScrollToItem(index + at / columns); break }
 			index += (items.size + columns - 1) / columns
 		}
-		val at = stale.indexOfFirst { it.key == key }
-		if (at >= 0) state.animateScrollToItem(index + 1 + at / columns)
+		if (staleGroups.isNotEmpty()) index += 1
+		for ((_, items) in staleGroups) {
+			index += 1
+			val at = items.indexOfFirst { it.key == key }
+			if (at >= 0) { state.animateScrollToItem(index + at / columns); break }
+			index += (items.size + columns - 1) / columns
+		}
 	}
 	fun open(key: String) {
 		tapped = key
@@ -189,20 +201,33 @@ internal fun ParametersList(
 			item(key = "view") {
 				ParametersViewSwitch(asList) { list -> viewScope.launch { settingsRepo.setLabParametersAsList(list) } }
 			}
-			fun section(title: String, keyPrefix: String, items: List<LabParameter>) {
-				item(key = "h-$keyPrefix$title") { SectionHeader(title) }
+			/** Раздел показателей; [muted] — устаревшие: подзаголовок группы и приглушённые цвета. */
+			fun section(title: String, keyPrefix: String, items: List<LabParameter>, muted: Boolean = false) {
+				item(key = "h-$keyPrefix$title") {
+					if (muted) {
+						Text(
+							title,
+							style = MaterialTheme.typography.titleSmall,
+							color = MaterialTheme.colorScheme.onSurfaceVariant,
+							modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+						)
+					} else {
+						SectionHeader(title)
+					}
+				}
+				val look = if (muted) Modifier.muted() else Modifier
 				if (asList) {
 					items.forEach { p ->
 						item(key = keyPrefix + p.key) {
-							ParameterRow(p, onClick = { open(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null))
+							ParameterRow(p, specimens[p.key], onClick = { open(p.key) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null).then(look))
 						}
 					}
 					return
 				}
 				items.chunked(columns).forEach { row ->
 					item(key = keyPrefix + row.first().key) {
-						Row(Modifier.fillMaxWidth().animateItem(fadeInSpec = null, fadeOutSpec = null), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-							row.forEach { p -> ParameterTile(p, onClick = { open(p.key) }, modifier = Modifier.weight(1f)) }
+						Row(Modifier.fillMaxWidth().animateItem(fadeInSpec = null, fadeOutSpec = null).then(look), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							row.forEach { p -> ParameterTile(p, specimens[p.key], onClick = { open(p.key) }, modifier = Modifier.weight(1f)) }
 							repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
 						}
 					}
@@ -210,7 +235,10 @@ internal fun ParametersList(
 			}
 			if (outside.isNotEmpty()) section(outsideTitle, "out-", outside)
 			groups.forEach { (title, items) -> section(title, "", items) }
-			if (stale.isNotEmpty()) section(staleTitle, "old-", stale)
+			if (staleGroups.isNotEmpty()) {
+				item(key = "h-stale") { SectionHeader(staleTitle) }
+				staleGroups.forEach { (title, items) -> section(title, "old-", items, muted = true) }
+			}
 		}
 	}
 	parameters.firstOrNull { it.key == focus }?.let { p ->
@@ -243,7 +271,7 @@ private fun ParametersViewSwitch(asList: Boolean, onChange: (Boolean) -> Unit) {
  * Касание открывает окно показателя, как у плитки.
  */
 @Composable
-private fun ParameterRow(p: LabParameter, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ParameterRow(p: LabParameter, specimen: com.example.openhealth.domain.LabSpecimen?, onClick: () -> Unit, modifier: Modifier = Modifier) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
 		Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -255,6 +283,7 @@ private fun ParameterRow(p: LabParameter, onClick: () -> Unit, modifier: Modifie
 			// Название — на всю ширину справа от графика; ниже давность слева и значение в правом нижнем углу
 			Column(Modifier.weight(1f)) {
 				Text(p.name, style = MaterialTheme.typography.bodyLarge)
+				specimen?.let { specimenLabel(it) }?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary) }
 				Row(verticalAlignment = Alignment.CenterVertically) {
 					Text(agoText(p.latest.date), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
 					Text(p.valueText(), style = MaterialTheme.typography.titleMediumEmphasized, color = zoneColor(p.zone))
@@ -284,7 +313,7 @@ internal fun agoText(date: LocalDate, today: LocalDate = LocalDate.now()): Strin
  * значение с отметкой зоны (кружок — в норме, треугольник вверх или вниз — выше или ниже нормы) и давность.
  */
 @Composable
-private fun ParameterTile(p: LabParameter, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ParameterTile(p: LabParameter, specimen: com.example.openhealth.domain.LabSpecimen?, onClick: () -> Unit, modifier: Modifier = Modifier) {
 	val colors = MaterialTheme.colorScheme
 	Surface(onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
 		Column {
@@ -296,6 +325,10 @@ private fun ParameterTile(p: LabParameter, onClick: () -> Unit, modifier: Modifi
 				overflow = TextOverflow.Ellipsis,
 				modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
 			)
+			// Материал, если без него показатель легко спутать: «моча», «кровь»
+			specimen?.let { specimenLabel(it) }?.let {
+				Text(it, style = MaterialTheme.typography.labelMedium, color = colors.tertiary, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+			}
 			// Мини-график от края до края, под ним в правом нижнем углу — значение и давность
 			LabSparkline(p, Modifier.fillMaxWidth().height(44.dp).padding(top = 6.dp))
 			Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 10.dp), horizontalAlignment = Alignment.End) {
@@ -544,5 +577,19 @@ fun LabOutsideCard(parameters: List<LabParameter>, onOpen: ((String?) -> Unit)?,
 				}
 			}
 		}
+	}
+}
+
+/** Приглушённые цвета (устаревшие показатели): насыщенность снижена, оттенок зон ещё различим. */
+private val MutedPaint = androidx.compose.ui.graphics.Paint().apply {
+	colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.3f) })
+	alpha = 0.85f
+}
+
+private fun Modifier.muted(): Modifier = drawWithContent {
+	drawIntoCanvas { canvas ->
+		canvas.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), MutedPaint)
+		drawContent()
+		canvas.restore()
 	}
 }
