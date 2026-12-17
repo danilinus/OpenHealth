@@ -134,7 +134,7 @@ fun LabTrendChart(
 		points.forEachIndexed { i, p -> if (i < xs.size) xs[i] = x(p.date.toEpochDay()) }
 
 		drawLine(grid, Offset(0f, bottom), Offset(size.width, bottom), strokeWidth = 1.dp.toPx())
-		// Настораживающие зоны (жёлтая, оранжевая…) — полосами своего цвета над и под нормой; красная — всё, что за ними,
+		// Настораживающие зоны (жёлтая, оранжевая…) — штрихованными полосами своего цвета над и под нормой; красная — всё, что за ними,
 		// не закрашивается. Границы — по зонам каждой точки, как у полосы нормы
 		val outerCount = points.maxOf { it.zones?.outer?.size ?: 0 }
 		for (level in 0 until outerCount) {
@@ -155,12 +155,12 @@ fun LabTrendChart(
 				val edges = listOf(0f to withStrip.first().second) +
 					withStrip.map { (i, s) -> x(points[i].date.toEpochDay()) to s } +
 					((size.width - rightPad) to withStrip.last().second)
-				val area = androidx.compose.ui.graphics.Path().apply {
-					edges.forEachIndexed { k, (ex, s) -> val yy = minOf(s.first, s.second); if (k == 0) moveTo(ex, yy) else lineTo(ex, yy) }
-					edges.asReversed().forEach { (ex, s) -> lineTo(ex, maxOf(s.first, s.second)) }
-					close()
-				}
-				drawPath(area, color.copy(alpha = 0.16f))
+				// Та же заливка со штриховкой, что у нормы, — цветом зоны
+				drawNormBand(
+					edges.map { (ex, s) -> Offset(ex, minOf(s.first, s.second)) },
+					edges.map { (ex, s) -> Offset(ex, maxOf(s.first, s.second)) },
+					color,
+				)
 			}
 		}
 		// Полоса нормы по нормам точек; без верхней границы — до верха, без нижней — до базовой линии
