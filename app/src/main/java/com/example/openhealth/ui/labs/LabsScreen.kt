@@ -285,7 +285,8 @@ fun LabsScreen(
 	val panels = panelsOrNull
 	val values = valuesOrNull
 	val panelsState = rememberLazyListState()
-	val parametersState = rememberLazyListState()
+	// «Показатели» открываются со списка: ряд поиска и вида над ним уже прокручен вверх, к нему — потянуть вниз
+	val parametersState = rememberLazyListState(initialFirstVisibleItemIndex = 1)
 	// Повторное нажатие на открытую вкладку возвращает её в начало
 	fun select(index: Int) {
 		if (page == index) scope.launch { (if (index == 0) panelsState else parametersState).animateScrollToItem(0) } else onPageChange(index)

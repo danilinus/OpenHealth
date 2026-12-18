@@ -6,6 +6,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalFocusManager
@@ -144,6 +153,7 @@ internal fun ParametersList(
 	val today = remember { java.time.LocalDate.now() }
 	// Поиск по названию и написаниям справочника: сужает все разделы, включая «Вне нормы» и устаревшие
 	var query by rememberSaveable { mutableStateOf("") }
+	var searchOpen by rememberSaveable { mutableStateOf(false) }
 	val found = remember(parameters, query) { LabStats.search(parameters, query) }
 	val (fresh, stale) = remember(found, staleMonths, today) {
 		LabStats.splitStale(found, today, staleMonths).let { (fresh, stale) -> fresh to stale.sortedByDescending { it.latest.date } }
@@ -173,8 +183,8 @@ internal fun ParametersList(
 	LaunchedEffect(focus, parameters.isEmpty()) {
 		val key = focus ?: return@LaunchedEffect
 		if (key == tapped) return@LaunchedEffect
-		// Первые строки — поиск и переключатель вида
-		var index = 2 + if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
+		// Первая строка — поиск и переключатель вида
+		var index = 1 + if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
 		for ((_, items) in groups) {
 			index += 1
 			val at = items.indexOfFirst { it.key == key }
@@ -211,23 +221,20 @@ internal fun ParametersList(
 				}
 				return@LazyColumn
 			}
-			item(key = "search") {
-				AppTextField(
-					value = query,
-					onValueChange = { query = it },
-					modifier = Modifier.fillMaxWidth(),
-					icon = ActionIcons.search,
-					placeholder = { Text(stringResource(R.string.labs_params_search)) },
-					trailingIcon = if (query.isEmpty()) null else {
-						{ IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.date_clear)) } }
+			// Поиск и вид — один ряд над списком; при открытии вкладки он уже прокручен вверх и не мешает
+			item(key = "controls") {
+				ParametersControls(
+					asList = asList,
+					onViewChange = { list -> viewScope.launch { settingsRepo.setLabParametersAsList(list) } },
+					searchOpen = searchOpen,
+					onSearchOpen = { open ->
+						searchOpen = open
+						if (!open) { query = ""; focusManager.clearFocus() }
 					},
-					singleLine = true,
-					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-					keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+					query = query,
+					onQuery = { query = it },
+					onSearch = { focusManager.clearFocus() },
 				)
-			}
-			item(key = "view") {
-				ParametersViewSwitch(asList) { list -> viewScope.launch { settingsRepo.setLabParametersAsList(list) } }
 			}
 			if (found.isEmpty()) {
 				item(key = "not-found") {
@@ -291,17 +298,70 @@ internal fun ParametersList(
 	}
 }
 
-/** Переключатель вида «Показателей»: плитки или список строк — связанные кнопки, как у других выборов приложения. */
+/**
+ * Ряд над «Показателями»: слева круглая кнопка поиска, справа вид — плитки или список (связанные кнопки, как у других
+ * выборов приложения). Кнопка поиска раскрывает под рядом поле ввода и ставит в него курсор; повторное нажатие или
+ * крестик в пустом поле — закрывает поиск и сбрасывает запрос.
+ */
 @Composable
-private fun ParametersViewSwitch(asList: Boolean, onChange: (Boolean) -> Unit) {
-	Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-		com.example.openhealth.ui.common.ConnectedChoice(
-			options = listOf(false to stringResource(R.string.labs_view_tiles), true to stringResource(R.string.labs_view_list)),
-			selected = asList,
-			onSelect = onChange,
-			fillWidth = false,
-			icons = listOf(Icons.Rounded.GridView, Icons.AutoMirrored.Rounded.ViewList),
-		)
+private fun ParametersControls(
+	asList: Boolean,
+	onViewChange: (Boolean) -> Unit,
+	searchOpen: Boolean,
+	onSearchOpen: (Boolean) -> Unit,
+	query: String,
+	onQuery: (String) -> Unit,
+	onSearch: () -> Unit,
+) {
+	val focus = remember { FocusRequester() }
+	// Курсор — в поле сразу при открытии (не при возврате на экран с уже открытым поиском)
+	var justOpened by remember { mutableStateOf(false) }
+	Column(Modifier.fillMaxWidth()) {
+		Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+			ToggleButton(
+				checked = searchOpen,
+				onCheckedChange = { open -> justOpened = open; onSearchOpen(open) },
+				contentPadding = PaddingValues(horizontal = 14.dp),
+			) {
+				Icon(
+					if (searchOpen) Icons.Rounded.SearchOff else ActionIcons.search,
+					contentDescription = stringResource(R.string.labs_params_search),
+					modifier = Modifier.size(ToggleButtonDefaults.IconSize),
+				)
+			}
+			Spacer(Modifier.weight(1f))
+			com.example.openhealth.ui.common.ConnectedChoice(
+				options = listOf(false to stringResource(R.string.labs_view_tiles), true to stringResource(R.string.labs_view_list)),
+				selected = asList,
+				onSelect = onViewChange,
+				fillWidth = false,
+				icons = listOf(Icons.Rounded.GridView, Icons.AutoMirrored.Rounded.ViewList),
+			)
+		}
+		AnimatedVisibility(
+			visible = searchOpen,
+			enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+			exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+		) {
+			AppTextField(
+				value = query,
+				onValueChange = onQuery,
+				modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(focus),
+				placeholder = { Text(stringResource(R.string.labs_params_search)) },
+				trailingIcon = {
+					// Есть текст — стирает его, пустое поле — закрывает поиск
+					IconButton(onClick = { if (query.isEmpty()) onSearchOpen(false) else onQuery("") }) {
+						Icon(Icons.Rounded.Close, stringResource(if (query.isEmpty()) R.string.close else R.string.date_clear))
+					}
+				},
+				singleLine = true,
+				keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+				keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+			)
+			LaunchedEffect(Unit) {
+				if (justOpened) { focus.requestFocus(); justOpened = false }
+			}
+		}
 	}
 }
 
