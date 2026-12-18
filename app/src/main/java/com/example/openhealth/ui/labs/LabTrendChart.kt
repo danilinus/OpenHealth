@@ -50,7 +50,8 @@ internal fun LabSparkline(p: LabParameter, modifier: Modifier = Modifier, lineWi
 			green?.min?.toFloat(),
 			green?.max?.toFloat(),
 			pointNorms = p.points.map { pt -> pt.zones?.green?.takeUnless { it.isEmpty }?.let { it.min?.toFloat() to it.max?.toFloat() } },
-			zoneBands = zoneStrips(p.points.lastOrNull { it.zones != null }?.zones, palette),
+			// Зоны на мини-графике — одной полосой, поэтому только если зоны у всех значений одни и те же
+			zoneBands = p.points.mapNotNull { it.zones }.distinct().singleOrNull()?.let { zoneStrips(it, palette) }.orEmpty(),
 		)
 	}
 	Sparkline(listOf(series), modifier, lineWidth, dotRadius, guide)
@@ -66,8 +67,8 @@ private fun zoneStrips(zones: com.example.openhealth.domain.ReferenceZones?, pal
 		val inner = ranges[level]
 		val outer = ranges[level + 1]
 		listOfNotNull(
-			if (inner.max != null && outer.max != null && outer.max!!.compareTo(inner.max!!) != 0) com.example.openhealth.ui.common.ZoneStrip(inner.max!!.toFloat(), outer.max!!.toFloat(), color) else null,
-			if (inner.min != null && outer.min != null && outer.min!!.compareTo(inner.min!!) != 0) com.example.openhealth.ui.common.ZoneStrip(outer.min!!.toFloat(), inner.min!!.toFloat(), color) else null,
+			if (inner.max != null && outer.max != null && outer.max!! > inner.max!!) com.example.openhealth.ui.common.ZoneStrip(inner.max!!.toFloat(), outer.max!!.toFloat(), color) else null,
+			if (inner.min != null && outer.min != null && outer.min!! < inner.min!!) com.example.openhealth.ui.common.ZoneStrip(outer.min!!.toFloat(), inner.min!!.toFloat(), color) else null,
 		)
 	}
 }
@@ -164,20 +165,34 @@ fun LabTrendChart(
 					val ranges = listOf(z.green) + z.effective
 					val outerBound = (if (upper) ranges[level + 1].max else ranges[level + 1].min) ?: return null
 					val innerBound = (if (upper) ranges[level].max else ranges[level].min) ?: return null
-					if (outerBound.compareTo(innerBound) == 0) return null
+					// Полоса — только снаружи зоны внутри неё: норма бланка бывает шире зон профиля, тогда полосы нет
+					if (if (upper) outerBound <= innerBound else outerBound >= innerBound) return null
 					return y(outerBound.toFloat()).coerceIn(0f, bottom) to y(innerBound.toFloat()).coerceIn(0f, bottom)
 				}
-				val withStrip = points.indices.mapNotNull { i -> strip(points[i])?.let { i to it } }
-				if (withStrip.isEmpty()) continue
-				val edges = listOf(0f to withStrip.first().second) +
-					withStrip.map { (i, s) -> x(points[i].date.toEpochDay()) to s } +
-					((size.width - rightPad) to withStrip.last().second)
-				// Та же заливка со штриховкой, что у нормы, — цветом зоны
-				drawNormBand(
-					edges.map { (ex, s) -> Offset(ex, minOf(s.first, s.second)) },
-					edges.map { (ex, s) -> Offset(ex, maxOf(s.first, s.second)) },
-					color,
-				)
+				val strips = points.map(::strip)
+				val px = points.map { x(it.date.toEpochDay()) }
+				val plotEnd = size.width - rightPad
+				// Полоса идёт только через значения, у которых эта зона есть: подряд идущие значения — один кусок,
+				// у крайних значений графика — до края
+				var i = 0
+				while (i < points.size) {
+					if (strips[i] == null) { i++; continue }
+					var j = i
+					while (j + 1 < points.size && strips[j + 1] != null) j++
+					// Внутри графика кусок кончается на своём значении (там норма уже наклонно идёт к соседней); у одиночного
+					// значения — узкая полоса в четверть расстояния до соседей
+					val single = i == j
+					val from = if (i == 0) 0f else if (single) px[i] - (px[i] - px[i - 1]) / 4 else px[i]
+					val to = if (j == points.lastIndex) plotEnd else if (single) px[j] + (px[j + 1] - px[j]) / 4 else px[j]
+					val edges = listOf(from to strips[i]!!) + (i..j).map { k -> px[k] to strips[k]!! } + (to to strips[j]!!)
+					// Та же заливка со штриховкой, что у нормы, — цветом зоны
+					drawNormBand(
+						edges.map { (ex, s) -> Offset(ex, minOf(s.first, s.second)) },
+						edges.map { (ex, s) -> Offset(ex, maxOf(s.first, s.second)) },
+						color,
+					)
+					i = j + 1
+				}
 			}
 		}
 		// Полоса нормы по нормам точек; без верхней границы — до верха, без нижней — до базовой линии
