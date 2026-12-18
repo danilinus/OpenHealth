@@ -3,6 +3,14 @@
 package com.example.openhealth.ui.labs
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -134,8 +142,11 @@ internal fun ParametersList(
 	val language = stringResource(R.string.catalog_language)
 	val other = stringResource(R.string.labs_group_other)
 	val today = remember { java.time.LocalDate.now() }
-	val (fresh, stale) = remember(parameters, staleMonths, today) {
-		LabStats.splitStale(parameters, today, staleMonths).let { (fresh, stale) -> fresh to stale.sortedByDescending { it.latest.date } }
+	// Поиск по названию и написаниям справочника: сужает все разделы, включая «Вне нормы» и устаревшие
+	var query by rememberSaveable { mutableStateOf("") }
+	val found = remember(parameters, query) { LabStats.search(parameters, query) }
+	val (fresh, stale) = remember(found, staleMonths, today) {
+		LabStats.splitStale(found, today, staleMonths).let { (fresh, stale) -> fresh to stale.sortedByDescending { it.latest.date } }
 	}
 	val outside = remember(fresh) { LabStats.outside(fresh) }
 	// Вид: плитки или список строк — настройка приложения, переключается над списком
@@ -162,8 +173,8 @@ internal fun ParametersList(
 	LaunchedEffect(focus, parameters.isEmpty()) {
 		val key = focus ?: return@LaunchedEffect
 		if (key == tapped) return@LaunchedEffect
-		// Первая строка — переключатель вида
-		var index = 1 + if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
+		// Первые строки — поиск и переключатель вида
+		var index = 2 + if (outside.isNotEmpty()) 1 + (outside.size + columns - 1) / columns else 0
 		for ((_, items) in groups) {
 			index += 1
 			val at = items.indexOfFirst { it.key == key }
@@ -182,6 +193,7 @@ internal fun ParametersList(
 		onFocus(key)
 	}
 	val outsideTitle = stringResource(R.string.labs_outside_title)
+	val focusManager = LocalFocusManager.current
 	ContentWidth {
 		LazyColumn(
 			Modifier.fillMaxSize(),
@@ -199,8 +211,34 @@ internal fun ParametersList(
 				}
 				return@LazyColumn
 			}
+			item(key = "search") {
+				AppTextField(
+					value = query,
+					onValueChange = { query = it },
+					modifier = Modifier.fillMaxWidth(),
+					icon = ActionIcons.search,
+					placeholder = { Text(stringResource(R.string.labs_params_search)) },
+					trailingIcon = if (query.isEmpty()) null else {
+						{ IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, stringResource(R.string.date_clear)) } }
+					},
+					singleLine = true,
+					keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+					keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+				)
+			}
 			item(key = "view") {
 				ParametersViewSwitch(asList) { list -> viewScope.launch { settingsRepo.setLabParametersAsList(list) } }
+			}
+			if (found.isEmpty()) {
+				item(key = "not-found") {
+					Text(
+						stringResource(R.string.labs_params_not_found),
+						style = MaterialTheme.typography.bodyLarge,
+						color = MaterialTheme.colorScheme.onSurfaceVariant,
+						modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+						textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+					)
+				}
 			}
 			/** Раздел показателей; [muted] — устаревшие: подзаголовок группы и приглушённые цвета. */
 			fun section(title: String, keyPrefix: String, items: List<LabParameter>, muted: Boolean = false) {

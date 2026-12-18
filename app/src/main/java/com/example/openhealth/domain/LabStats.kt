@@ -99,6 +99,18 @@ object LabStats {
 	val STALE_MONTHS_CHOICES = listOf(3, 6, 12, 24, 0)
 
 	/**
+	 * Показатели, подходящие под поиск [query]: часть названия, названия справочника на любом языке или сокращения
+	 * (регистр, «ё» и лишние пробелы не важны). Пустой запрос — все. Порядок сохраняется.
+	 */
+	fun search(parameters: List<LabParameter>, query: String): List<LabParameter> {
+		val q = ReferenceCatalog.normalize(query)
+		if (q.isEmpty()) return parameters
+		return parameters.filter { p ->
+			(listOf(p.name) + p.lab?.terms.orEmpty() + listOfNotNull(p.lab?.code)).any { q in ReferenceCatalog.normalize(it) }
+		}
+	}
+
+	/**
 	 * Делит параметры на актуальные и устаревшие: последнее значение сдано [months] месяцев назад или раньше (на
 	 * [today]). При [months] ≤ 0 устаревших нет. Порядок внутри частей сохраняется.
 	 */

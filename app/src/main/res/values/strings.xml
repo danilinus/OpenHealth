@@ -729,6 +729,8 @@
 	<string name="labs_range_max">до %1$s</string>
 	<string name="labs_view_tiles">Плитками</string>
 	<string name="labs_view_list">Списком</string>
+	<string name="labs_params_search">Поиск показателя</string>
+	<string name="labs_params_not_found">Ничего не найдено</string>
 	<string name="labs_range_none">не обнаружено</string>
 	<string name="labs_flag_below">Ниже нормы</string>
 	<string name="labs_flag_above">Выше нормы</string>

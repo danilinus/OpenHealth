@@ -83,6 +83,22 @@ class LabStatsTest {
 	}
 
 	@Test
+	fun searchByNameAndCatalogTerms() {
+		val values = listOf(
+			LabValue("a", "p2", "Глюкоза", d("5.1"), "ммоль/л"),
+			LabValue("b", "p2", "Мой показатель", d("3"), "ед"),
+		)
+		val params = LabStats.parameters(panels, values, catalog) { null }
+		assertEquals(listOf("Глюкоза"), LabStats.search(params, "  ГЛЮ ").map { it.name })
+		assertEquals(listOf("Мой показатель"), LabStats.search(params, "показ").map { it.name })
+		val glucose = params.first { it.name == "Глюкоза" }
+		// Код справочника тоже ищется
+		assertEquals(listOf("Глюкоза"), LabStats.search(params, glucose.lab!!.code).map { it.name })
+		assertEquals(params, LabStats.search(params, " "))
+		assertTrue(LabStats.search(params, "нет такого").isEmpty())
+	}
+
+	@Test
 	fun specimenShownWhenNamesCanBeConfused() {
 		val values = listOf(
 			LabValue("a", "p2", "Эритроциты", d("4.5"), "×10¹²/л"),
