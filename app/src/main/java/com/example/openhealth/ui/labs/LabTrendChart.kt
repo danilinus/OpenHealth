@@ -169,18 +169,31 @@ fun LabTrendChart(
 					if (if (upper) outerBound <= innerBound else outerBound >= innerBound) return null
 					return y(outerBound.toFloat()).coerceIn(0f, bottom) to y(innerBound.toFloat()).coerceIn(0f, bottom)
 				}
-				val strips = points.map(::strip)
+				// У значения без этой зоны полоса сходится в ноль на границе нормы (зоны внутри): от соседнего значения
+				// с зоной её край идёт наклонно к этой границе, как у полосы нормы
+				fun closed(p: LabPoint): Pair<Float, Float>? {
+					val z = p.zones ?: return null
+					if (z.isEmpty) return null
+					val ranges = listOf(z.green) + z.effective
+					val bound = ranges[minOf(level, ranges.lastIndex)].let { if (upper) it.max else it.min } ?: return null
+					val yb = y(bound.toFloat()).coerceIn(0f, bottom)
+					return yb to yb
+				}
+				val own = points.map(::strip)
+				val strips = own.mapIndexed { k, s ->
+					s ?: if (own.getOrNull(k - 1) != null || own.getOrNull(k + 1) != null) closed(points[k]) else null
+				}
 				val px = points.map { x(it.date.toEpochDay()) }
 				val plotEnd = size.width - rightPad
-				// Полоса идёт только через значения, у которых эта зона есть: подряд идущие значения — один кусок,
+				// Полоса идёт через значения, у которых эта зона есть, и сходится к соседним без неё;
 				// у крайних значений графика — до края
 				var i = 0
 				while (i < points.size) {
 					if (strips[i] == null) { i++; continue }
 					var j = i
 					while (j + 1 < points.size && strips[j + 1] != null) j++
-					// Внутри графика кусок кончается на своём значении (там норма уже наклонно идёт к соседней); у одиночного
-					// значения — узкая полоса в четверть расстояния до соседей
+					// Внутри графика кусок кончается на своём значении; одиночное значение без соседей с нормой — узкая
+					// полоса в четверть расстояния до соседей
 					val single = i == j
 					val from = if (i == 0) 0f else if (single) px[i] - (px[i] - px[i - 1]) / 4 else px[i]
 					val to = if (j == points.lastIndex) plotEnd else if (single) px[j] + (px[j + 1] - px[j]) / 4 else px[j]
