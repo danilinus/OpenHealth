@@ -238,7 +238,12 @@ fun LabTrendChart(
 
 		// Даты первого и последнего значения
 		val dateTop = bottom + 4.dp.toPx()
-		firstDate?.let { drawText(measurer.measure(it, labelStyle), topLeft = Offset(0f, dateTop)) }
+		firstDate?.let {
+			val layout = measurer.measure(it, labelStyle)
+			// Одно значение (или все в один день) — дата под точкой посередине
+			val left = if (last == first) (offsets.first().x - layout.size.width / 2f).coerceIn(0f, size.width - layout.size.width) else 0f
+			drawText(layout, topLeft = Offset(left, dateTop))
+		}
 		if (last != first) lastDate?.let {
 			val layout = measurer.measure(it, labelStyle)
 			drawText(layout, topLeft = Offset((offsets.last().x - layout.size.width / 2f).coerceIn(0f, size.width - layout.size.width), dateTop))

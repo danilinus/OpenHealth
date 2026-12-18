@@ -442,9 +442,8 @@ internal fun ParameterSheet(
 				style = MaterialTheme.typography.bodyMedium,
 				color = colors.onSurfaceVariant,
 			)
-			if (p.points.size > 1) {
-				LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = p.unit, selected = selected, onSelect = { selected = it })
-			}
+			// График и при одном значении: точка среди зон
+			LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = p.unit, selected = selected, onSelect = { selected = it })
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 				p.points.asReversed().forEachIndexed { index, point ->
 					val rowKey = point.panelId + point.date
