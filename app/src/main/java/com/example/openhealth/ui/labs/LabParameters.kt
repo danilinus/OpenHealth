@@ -498,9 +498,9 @@ internal fun ParameterSheet(
 								Box(Modifier.size(12.dp), contentAlignment = Alignment.Center) { ZoneMark(point.zone, point.flag, 10.dp) }
 							}
 							if (open) {
-								// Лаборатория в одну строку, под ней — норма этого значения (из бланка или справочника); справа — переход к набору
+								// Под логотипом — лаборатория в одну строку и норма этого значения (из бланка или справочника); справа — переход к набору
 								Row(verticalAlignment = Alignment.CenterVertically) {
-									Column(Modifier.weight(1f).padding(start = 38.dp)) {
+									Column(Modifier.weight(1f).padding(start = 2.dp)) {
 										panel?.laboratory?.takeIf { it.isNotBlank() }?.let { lab ->
 											Text(lab, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
 										}
