@@ -44,6 +44,23 @@ data class LabReport(
 data class SkippedLine(val text: String, val name: String)
 
 /**
+ * Сборка значений бланка: параметр в одном материале — один раз. Такой же результат ещё раз (повтор на второй странице)
+ * отбрасывается, другой — уходит в [repeated]: его видно среди нераспознанных строк, решает человек.
+ */
+internal class LabValueMerge {
+	private val byKey = LinkedHashMap<String, RecognizedValue>()
+	val repeated = ArrayList<SkippedLine>()
+	val values: List<RecognizedValue> get() = byKey.values.toList()
+
+	fun add(value: RecognizedValue) {
+		val first = byKey.putIfAbsent((value.catalogCode ?: ReferenceCatalog.normalize(value.name)) + "|" + value.specimen.code, value) ?: return
+		val same = first.text.equals(value.text, ignoreCase = true) && (first.value == value.value ||
+			(first.value != null && value.value != null && first.value.compareTo(value.value) == 0))
+		if (!same) repeated += SkippedLine(value.source, value.name)
+	}
+}
+
+/**
  * Разбор текста бланка анализов (PDF с текстовым слоем) в значения набора. Строка — ячейки таблицы слева направо
  * (их разделяют широкие пробелы в PDF); если ячейка одна, строка разбирается по словам. Значение — первая ячейка
  * с числом после названия; дальше единица и норма в любом порядке: «130 - 160», «3,9–6,1», «< 5,2», «до 15», «> 90».
@@ -109,34 +126,30 @@ object LabReportParser {
 		val texts = lines.map { it.joinToString(" ") }
 		val date = findDate(texts)
 		val patient = findPatient(lines, date).let { if (it.sex == Sex.UNSPECIFIED) it.copy(sex = sex) else it }
-		val values = LinkedHashMap<String, RecognizedValue>()
-		fun add(value: RecognizedValue) {
-			// Один параметр дважды (повтор на второй странице) — берётся первый; в разных материалах — разные параметры
-			values.putIfAbsent((value.catalogCode ?: ReferenceCatalog.normalize(value.name)) + "|" + value.specimen.code, value)
-		}
+		val values = LabValueMerge()
 		val table = fragments.takeIf { it.isNotEmpty() }?.let { LabTableReader.read(it) }
 		val tableSkipped = ArrayList<SkippedLine>()
-		table?.forEach { row ->
-			val value = fromRow(row, catalog, patient)
-			if (value != null) add(value) else skippedRow(row)?.let(tableSkipped::add)
+		table?.let(::withPairUnits)?.forEach { (row, hint) ->
+			val value = fromRow(row, catalog, patient, hint)
+			if (value != null) values.add(value) else skippedRow(row)?.let(tableSkipped::add)
 		}
-		val skipped = if (values.isEmpty()) {
+		val skipped = if (values.values.isEmpty()) {
 			val lineSkipped = ArrayList<SkippedLine>()
 			for (cells in lines) {
 				val value = parseLine(cells, catalog)
-				if (value != null) add(value) else skippedLine(cells)?.let(lineSkipped::add)
+				if (value != null) values.add(value) else skippedLine(cells)?.let(lineSkipped::add)
 			}
 			lineSkipped
 		} else {
 			tableSkipped
 		}
-		return LabReport(date, findLaboratory(texts), values.values.toList(), skipped.distinctBy { it.text }.take(MAX_SKIPPED))
+		return LabReport(date, findLaboratory(texts), values.values, (skipped + values.repeated).distinctBy { it.text }.take(MAX_SKIPPED))
 	}
 
 	private const val MAX_SKIPPED = 40
 
 	/** Строка таблицы с названием и результатом, которая не разобралась: её стоит показать человеку. */
-	private fun skippedRow(row: LabTableRow): SkippedLine? {
+	internal fun skippedRow(row: LabTableRow): SkippedLine? {
 		val name = cleanName(row.name, maxLength = 120) ?: return null
 		if (row.result.isBlank()) return null
 		val text = listOf(row.name, row.result, row.unit, row.reference.joinToString(" ")).filter { it.isNotBlank() }.joinToString(" ")
@@ -156,21 +169,50 @@ object LabReportParser {
 		return SkippedLine(text, cleanName(head).orEmpty())
 	}
 
-	/** Значение из строки таблицы бланка или `null`, если это не значение анализа. */
-	fun fromRow(row: LabTableRow, catalog: ReferenceCatalog?, patient: LabPatient = LabPatient()): RecognizedValue? {
+	/**
+	 * Строки с подсказкой единицы для пар «Лимфоциты%» и «Лимфоциты» в бланке без единиц: строка со знаком «%» — доля,
+	 * строка с тем же названием без знака — абсолютное число. Подсказка нужна только для выбора параметра справочника.
+	 */
+	internal fun withPairUnits(rows: List<LabTableRow>): List<Pair<LabTableRow, String>> {
+		fun norm(row: LabTableRow) = ReferenceCatalog.normalize(row.name).replace(",", "")
+		val percents = rows.map(::norm).filter { it.endsWith("%") }.map { it.removeSuffix("%").trim() }.toSet()
+		return rows.map { row ->
+			val name = norm(row)
+			row to when {
+				name.endsWith("%") -> "%"
+				name in percents -> "×10⁹/л"
+				else -> ""
+			}
+		}
+	}
+
+	/** Норма и единица, если единица записана после нормы: «1,5-4 10^9 л» → «1,5-4» и «×10⁹/л». */
+	private fun splitReferenceUnit(text: String): Pair<String, String>? {
+		val range = RANGE_BOTH.find(text) ?: RANGE_MAX.find(text) ?: RANGE_MIN.find(text) ?: return null
+		val unit = LabUnits.find(text.substring(range.range.last + 1).trim(' ', '(', ')', ',', ';', '\n')) ?: return null
+		return text.substring(0, range.range.last + 1).trim() to unit.symbol
+	}
+
+	/**
+	 * Значение из строки таблицы бланка или `null`, если это не значение анализа. [unitHint] — предполагаемая единица для
+	 * выбора параметра, если в бланке её нет ни в своей колонке, ни рядом с нормой.
+	 */
+	fun fromRow(row: LabTableRow, catalog: ReferenceCatalog?, patient: LabPatient = LabPatient(), unitHint: String = ""): RecognizedValue? {
 		val name = cleanName(row.name, maxLength = 120) ?: return null
 		val result = row.result.trim()
 		if (result.isEmpty()) return null
 		val specimen = LabSpecimen.detect(name, row.section)
 		// Норма бывает дописана к единице («Ед/мкл <500»): единица — отдельно, норма — к нормам
 		val unitSplit = UNIT_WITH_RANGE.matchEntire(row.unit.trim())
-		val unit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit)
+		// …или единица — к норме, а своей колонки у неё нет («1,5-4 10^9 л»)
+		val refUnits = row.reference.map(::splitReferenceUnit)
+		val unit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit).ifEmpty { refUnits.firstNotNullOfOrNull { it?.second }.orEmpty() }
 		// Раздел «физико-химические свойства» мочи — тест-полоска: у эритроцитов и лейкоцитов там свои параметры и нормы
 		val strip = specimen == LabSpecimen.URINE && URINE_STRIP.containsMatchIn(row.section) && !URINE_SEDIMENT.containsMatchIn(row.section)
 		val isText = VALUE_CELL.matchEntire(result) == null
-		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit, isText) }
+		val lab = catalog?.let { c -> (if (strip) findStrip(name, c) else null) ?: findInCatalog(name, c, specimen, unit.ifEmpty { unitHint }, isText) }
 		val shownName = lab?.name("ru") ?: withSpecimen(name, specimen)
-		val reference = row.reference.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(unitSplit?.groupValues?.get(2)) }
+		val reference = row.reference.mapIndexed { i, ref -> refUnits[i]?.first ?: ref }.filter { it.isNotBlank() }.ifEmpty { listOfNotNull(unitSplit?.groupValues?.get(2)) }
 		// Шкала уровней («оптимальный / выше оптимального / … / очень высокий»): первый уровень — норма, остальные — зоны
 		val levels = LabReferenceText.levels(reference)
 		val range = levels?.green?.let { LabRange(it.min, it.max) } ?: LabReferenceText.choose(reference, patient)
@@ -356,11 +398,11 @@ object LabReportParser {
 		}
 		if (min != null && max != null && min!! > max!!) return null
 		val tokens = rest.split(Regex("\\s+")).filter { it.isNotBlank() && it !in setOf("-", "–", "—", ":") }
-		val known = tokens.firstNotNullOfOrNull { LabUnits.find(it) }?.symbol
+		val known = (LabUnits.find(tokens.joinToString(" ")) ?: tokens.firstNotNullOfOrNull { LabUnits.find(it) })?.symbol
 		val unit = known ?: tokens.firstOrNull()?.takeIf { UNIT_TOKEN.matches(it) }.orEmpty()
 		if (strict) {
 			// Без ячеек всё, кроме единицы, должно уйти в норму: лишний текст — не та строка
-			val leftover = tokens.filterNot { it == unit || LabUnits.find(it) != null }
+			val leftover = if (LabUnits.find(tokens.joinToString(" ")) != null) emptyList() else tokens.filterNot { it == unit || LabUnits.find(it) != null }
 			if (leftover.isNotEmpty()) return null
 		}
 		return Rest(unit, min, max)

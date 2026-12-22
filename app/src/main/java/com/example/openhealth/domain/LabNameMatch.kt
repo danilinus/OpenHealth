@@ -14,7 +14,8 @@ object LabNameMatch {
 		val inParens = Regex("\\((.*?)\\)").findAll(name).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.toList()
 		val head = name.split('(', ',').first().trim()
 		val direct = (listOf(name, bare) + inParens + head).filter { it.isNotEmpty() }.mapNotNull { catalog.find(it) }
-		val variants = listOf(bare, head).filter { it.isNotEmpty() }.distinct().flatMap { catalog.variants(it) }
+		// «Моноциты%» с единицей ×10⁹/л (опечатка бланка) — тоже к вариантам «Моноцитов»
+		val variants = listOf(bare, head, bare.trimEnd('%', '#', ' ', ',')).filter { it.isNotEmpty() }.distinct().flatMap { catalog.variants(it) }
 		return (direct + variants).distinctBy { it.code }
 	}
 

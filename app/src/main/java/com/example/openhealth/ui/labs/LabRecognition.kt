@@ -11,6 +11,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
@@ -141,11 +145,11 @@ private suspend fun recognizeHere(context: Context, files: List<LabFile>, catalo
 		}
 	}
 	if (reports.isEmpty()) return Recognition.Nothing(problem ?: R.string.lab_recognize_nothing)
-	val skipped = reports.flatMap { it.skipped }.distinctBy { it.text }
-	val values = LinkedHashMap<String, RecognizedValue>()
-	reports.forEach { r -> r.values.forEach { v -> values.putIfAbsent((v.catalogCode ?: ReferenceCatalog.normalize(v.name)) + "|" + v.specimen.code, v) } }
+	val values = com.example.openhealth.domain.LabValueMerge()
+	reports.forEach { r -> r.values.forEach(values::add) }
+	val skipped = (reports.flatMap { it.skipped } + values.repeated).distinctBy { it.text }
 	return Recognition.Found(
-		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values.toList(), skipped),
+		LabReport(reports.firstNotNullOfOrNull { it.date }, reports.firstNotNullOfOrNull { it.laboratory }, values.values, skipped),
 		used,
 		ocr = pdfs.any { LabFiles.isImage(it.mime) && it.name in used },
 	)
@@ -345,6 +349,11 @@ private fun RecognizedValue.edited(v: LabValue, catalog: ReferenceCatalog?) = co
 	refWords = v.refWords,
 )
 
+/** Во сколько раз можно уменьшить название и значение, чтобы они встали в одну строку. */
+private val INLINE_SCALES = listOf(1f, 0.93f, 0.86f)
+
+private fun androidx.compose.ui.text.TextStyle.scaled(scale: Float) = if (scale == 1f) this else copy(fontSize = fontSize * scale)
+
 @Composable
 private fun RecognizedRow(
 	value: RecognizedValue,
@@ -380,10 +389,10 @@ private fun RecognizedRow(
 		Column(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp).animateContentSize()) {
 				// Первая строка: галочка, название и справа значение с отметкой зоны; длинное значение — строкой ниже,
 				// чтобы название не рвалось посреди слова
-				val valueView: @Composable () -> Unit = {
+				val valueView: @Composable (androidx.compose.ui.text.TextStyle) -> Unit = { style ->
 					Text(
 						result,
-						style = MaterialTheme.typography.titleMediumEmphasized,
+						style = style,
 						color = zoneColor(verdict.zone),
 						textAlign = androidx.compose.ui.text.style.TextAlign.End,
 					)
@@ -392,15 +401,33 @@ private fun RecognizedRow(
 						if (verdict.zone != null) ZoneMark(verdict.zone, verdict.flag, 12.dp) else ZoneDot(null)
 					}
 				}
-				// Значение рядом с названием, если обоим хватит места; длинное слово в названии («ЛПНП-холестерин») не рвём
-				val longestWord = value.name.split(' ').maxOf { it.length }
-				val inline = result.length <= 12 && longestWord + result.length <= 24
-				Row(verticalAlignment = Alignment.CenterVertically) {
-					Checkbox(checked = checked, onCheckedChange = onChange)
-					Text(value.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
-					if (inline) valueView()
+				// Значение рядом с названием, если обоим хватит места: по настоящей ширине текста на этом экране, а не по
+				// числу букв. Не хватает немного — обе надписи чуть мельче, чтобы карточка не росла на строку. Название — не больше двух строк, длинное слово в нём («ЛПНП-холестерин») не рвём
+				val measurer = rememberTextMeasurer()
+				val nameStyle = MaterialTheme.typography.bodyLarge
+				val resultStyle = MaterialTheme.typography.titleMediumEmphasized
+				BoxWithConstraints(Modifier.fillMaxWidth()) {
+					val density = LocalDensity.current
+					val room = constraints.maxWidth
+					val inline = remember(value.name, result, room, density, nameStyle, resultStyle) {
+						INLINE_SCALES.firstOrNull { scale ->
+							// Галочка 48, отступы названия 4 и 8, отметка зоны 8 + 12
+							val name = nameStyle.scaled(scale)
+							val taken = with(density) { 80.dp.roundToPx() } + measurer.measure(result, resultStyle.scaled(scale), maxLines = 1, softWrap = false).size.width
+							val forName = room - taken
+							val word = value.name.split(' ').maxOf { measurer.measure(it, name, maxLines = 1, softWrap = false).size.width }
+							word <= forName && measurer.measure(value.name, name, constraints = Constraints(maxWidth = forName)).lineCount <= 2
+						}
+					}
+					Column {
+						Row(verticalAlignment = Alignment.CenterVertically) {
+							Checkbox(checked = checked, onCheckedChange = onChange)
+							Text(value.name, style = nameStyle.scaled(inline ?: 1f), modifier = Modifier.weight(1f).padding(start = 4.dp, end = 8.dp))
+							if (inline != null) valueView(resultStyle.scaled(inline))
+						}
+						if (inline == null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { valueView(resultStyle) }
+					}
 				}
-				if (!inline) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { valueView() }
 				// Отступ снизу — у всей строки, чтобы и карандаш не прилипал к краю карточки
 				Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp)) {
 				// Ниже — от края галочки: норма, пометки и варианты нормы из бланка
