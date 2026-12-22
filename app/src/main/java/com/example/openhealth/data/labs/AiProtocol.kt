@@ -1,6 +1,7 @@
 package com.example.openhealth.data.labs
 
 import com.example.openhealth.domain.AiLabReport
+import com.example.openhealth.domain.LabSpecimen
 import com.example.openhealth.domain.LabTableRow
 import com.example.openhealth.domain.Sex
 import kotlinx.serialization.json.Json
@@ -66,6 +67,7 @@ object AiProtocol {
 		- unit — только единица измерения как в бланке («Ед/мкл», «г/л»), без нормы; если она напечатана в колонке нормы («1,5-4 10^9 л»), перенеси её сюда («10^9/л»); пустая строка, если её нет.
 		- reference — норма как в бланке. Если норм несколько для разных групп (пол, возраст, срок беременности, фаза цикла), каждая — отдельный элемент вместе с подписью группы, например «Мужчины: 130 - 170». Норму, записанную рядом с единицей («Ед/мкл <500»), тоже переноси сюда («<500»). Пустой список, если нормы нет.
 		- section — заголовок раздела целиком, как в бланке, с уточнением в скобках («Общий анализ мочи (физико-химические свойства)», «Общий анализ мочи (микроскопия осадка)», «Сыворотка»); пустая строка, если нет.
+		- specimen — материал, из которого сделан анализ этой строки: по названию показателя, разделу и заголовку бланка, на котором строка напечатана («Анализ мочи общий» — urine для всех его строк, общий и биохимический анализ крови — blood). Бланков может быть несколько: смотри заголовок каждого. Непонятно — unknown.
 		- date — дата взятия биоматериала (если её нет — дата выполнения) в формате ГГГГ-ММ-ДД, иначе null.
 		- laboratory — название лаборатории, иначе null.
 		- sex и age_years — пол (male или female) и возраст пациента в годах, если указаны в бланке, иначе null.
@@ -73,8 +75,10 @@ object AiProtocol {
 	""".trimIndent()
 
 	private val OPENAI_FORMAT = """
-		Ответь только JSON-объектом без пояснений: {"date": ..., "laboratory": ..., "sex": ..., "age_years": ..., "rows": [{"name": ..., "result": ..., "unit": ..., "reference": [...], "section": ...}]}.
+		Ответь только JSON-объектом без пояснений: {"date": ..., "laboratory": ..., "sex": ..., "age_years": ..., "rows": [{"name": ..., "result": ..., "unit": ..., "reference": [...], "section": ..., "specimen": "blood|urine|stool|saliva|csf|swab|semen|unknown"}]}.
 	""".trimIndent()
+
+	private val SPECIMENS = listOf("blood", "urine", "stool", "saliva", "csf", "swab", "semen", "unknown")
 
 	private const val REQUEST = "Перенеси результаты этого бланка."
 
@@ -99,13 +103,17 @@ object AiProtocol {
 				putJsonObject("items") {
 					put("type", "object")
 					put("additionalProperties", false)
-					putJsonArray("required") { listOf("name", "result", "unit", "reference", "section").forEach { add(JsonPrimitive(it)) } }
+					putJsonArray("required") { listOf("name", "result", "unit", "reference", "section", "specimen").forEach { add(JsonPrimitive(it)) } }
 					putJsonObject("properties") {
 						put("name", type("string"))
 						put("result", type("string"))
 						put("unit", type("string"))
 						putJsonObject("reference") { put("type", "array"); put("items", type("string")) }
 						put("section", type("string"))
+						putJsonObject("specimen") {
+							put("type", "string")
+							putJsonArray("enum") { SPECIMENS.forEach { add(JsonPrimitive(it)) } }
+						}
 					}
 				}
 			}
@@ -234,7 +242,7 @@ object AiProtocol {
 				is JsonArray -> ref.mapNotNull { it.str() }
 				else -> listOfNotNull(ref.str())
 			}
-			LabTableRow(name, result, row["unit"].str().orEmpty(), reference, row["section"].str().orEmpty())
+			LabTableRow(name, result, row["unit"].str().orEmpty(), reference, row["section"].str().orEmpty(), LabSpecimen.of(row["specimen"].str()?.lowercase()))
 		}
 		return AiLabReport(
 			date = root["date"].str()?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() },

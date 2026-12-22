@@ -165,6 +165,9 @@ private suspend fun recognizeHere(context: Context, files: List<LabFile>, catalo
 internal fun RecognitionForm(
 	panel: LabPanel,
 	existing: List<LabValue>,
+	/** Все значения профиля и даты наборов: подсказки нормы из прошлых анализов в правке строки. */
+	history: List<LabValue> = existing,
+	panelDates: Map<String, java.time.LocalDate> = emptyMap(),
 	result: Recognition.Found,
 	catalog: ReferenceCatalog?,
 	references: ReferenceBook = ReferenceBook(),
@@ -200,7 +203,7 @@ internal fun RecognitionForm(
 			val values = rows.filterIndexed { i, _ -> checked[i] }.map { v ->
 				LabValue(
 					UUID.randomUUID().toString(), panel.id, v.name, v.value, v.unit, v.refMin, v.refMax, now, now,
-					comparator = v.comparator, text = v.text, specimen = v.specimen.code, refWords = v.refWords,
+					comparator = v.comparator, text = v.text, specimen = v.specimen.code, refWords = v.refWords, noNorm = v.noNorm,
 				)
 			}
 			val updated = panel.takeIf { (useDate && dateDiffers) || (useLab && labMissing) }?.copy(
@@ -254,7 +257,8 @@ internal fun RecognitionForm(
 		ValueEditSheet(
 			panelId = panel.id,
 			initial = LabValue(id = "recognized", panelId = panel.id, parameterName = line.name, value = null, unit = "", refMin = null, refMax = null),
-			knownValues = existing,
+			knownValues = history,
+			panelDates = panelDates,
 			references = references,
 			catalog = catalog,
 			norms = norms,
@@ -265,7 +269,7 @@ internal fun RecognitionForm(
 					RecognizedValue(
 						name = edited.parameterName, value = edited.value, unit = edited.unit, refMin = edited.refMin, refMax = edited.refMax,
 						source = line.text, catalogCode = catalog?.find(edited.parameterName)?.code, comparator = edited.comparator,
-						text = edited.text, refWords = edited.refWords,
+						text = edited.text, refWords = edited.refWords, noNorm = edited.noNorm,
 					),
 				)
 				checked.add(true)
@@ -279,7 +283,8 @@ internal fun RecognitionForm(
 		ValueEditSheet(
 			panelId = panel.id,
 			initial = source.toLabValue(panel.id),
-			knownValues = existing,
+			knownValues = history,
+			panelDates = panelDates,
 			references = references,
 			catalog = catalog,
 			norms = norms,
@@ -332,7 +337,7 @@ private fun recognizedZones(values: List<RecognizedValue>, references: Reference
 /** Распознанное значение как значение набора — для формы правки. */
 private fun RecognizedValue.toLabValue(panelId: String) = LabValue(
 	id = "recognized", panelId = panelId, parameterName = name, value = value, unit = unit, refMin = refMin, refMax = refMax,
-	comparator = comparator, text = text, specimen = specimen.code, refWords = refWords,
+	comparator = comparator, text = text, specimen = specimen.code, refWords = refWords, noNorm = noNorm,
 )
 
 /** Правка из формы: исходная строка бланка остаётся для сверки; норма бланка словами — только если границы не трогали. */
@@ -347,6 +352,7 @@ private fun RecognizedValue.edited(v: LabValue, catalog: ReferenceCatalog?) = co
 	catalogCode = catalog?.find(v.parameterName)?.code,
 	refText = refText.takeIf { v.refMin == refMin && v.refMax == refMax }.orEmpty(),
 	refWords = v.refWords,
+	noNorm = v.noNorm,
 )
 
 /** Во сколько раз можно уменьшить название и значение, чтобы они встали в одну строку. */
@@ -432,7 +438,7 @@ private fun RecognizedRow(
 				Row(Modifier.height(IntrinsicSize.Min).padding(bottom = 10.dp)) {
 				// Ниже — от края галочки: норма, пометки и варианты нормы из бланка
 				Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp).align(Alignment.CenterVertically), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-					val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(R.string.labs_flag_none)
+					val reference = referenceText(value.refMin, value.refMax, value.refWords) ?: stringResource(if (value.noNorm) R.string.labs_no_norm else R.string.lab_recognize_no_norm)
 					Text(
 						listOfNotNull(
 							reference,

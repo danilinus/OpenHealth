@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-VERSION = 6
+VERSION = 7
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "catalog", "references.json")
@@ -389,7 +389,7 @@ lab("urine_ketones", "urine", "Кетоновые тела в моче", "Urine 
 lab("urine_bilirubin", "urine", "Билирубин в моче", "Urine bilirubin", ["Билирубин (моча)", "BIL (моча)"], specimen=U, words=["не обнаружено"])
 lab("urine_urobilinogen", "urine", "Уробилиноген в моче", "Urine urobilinogen", ["Уробилиноген", "Уробилиноген (моча)", "UBG"], "мкмоль/л", [z("..34")], specimen=U)
 lab("urine_nitrite", "urine", "Нитриты в моче", "Urine nitrite", ["Нитриты", "Нитриты (моча)", "NIT"], specimen=U, words=["не обнаружено"])
-lab("urine_hemoglobin", "urine", "Гемоглобин в моче", "Urine hemoglobin", ["Гемоглобин (моча)", "Кровь в моче", "BLD"], specimen=U, words=["не обнаружено"])
+lab("urine_hemoglobin", "urine", "Гемоглобин в моче", "Urine hemoglobin", ["Гемоглобин (моча)", "Кровь в моче", "Кровь (моча)", "BLD"], specimen=U, words=["не обнаружено"])
 # Тест-полоска (физико-химические свойства) и микроскопия осадка — разные исследования с разными нормами: на полоске
 # «не обнаружено», в осадке — счёт клеток. Разбор бланка выбирает вариант «(тест-полоска)» по разделу бланка.
 lab("urine_le", "urine", "Лейкоцитарная эстераза", "Leukocyte esterase", ["Лейкоциты в моче (тест-полоска)", "Лейкоциты (тест-полоска)", "LEU"], "/мкл", [z("..0")], specimen=U)
@@ -415,7 +415,7 @@ lab("urine_mucus", "urine", "Слизь в моче", "Urine mucus", ["Слиз�
 lab("urine_sperm", "urine", "Сперматозоиды в моче", "Urine sperm", ["Сперматозоиды (моча)"], "/мкл", [z("..0")], specimen=U)
 lab("urine_albumin", "urine", "Микроальбумин в моче", "Urine albumin", ["Микроальбумин", "Альбумин в моче", "Альбумин (моча)", "MAU"], "мг/л", [z("..20", yellow="..200")], specimen=U)
 lab("urine_acr", "urine", "Альбумин/креатинин в моче", "Urine albumin/creatinine ratio", ["АКС", "ACR", "Соотношение альбумин/креатинин"], "мг/ммоль", [z("..3", yellow="..30")], specimen=U)
-lab("urine_creatinine", "urine", "Креатинин в моче", "Urine creatinine", ["Креатинин (моча)"], "ммоль/л", [f("2.5..20"), m("3.5..25")], specimen=U)
+lab("urine_creatinine", "urine", "Креатинин в моче", "Urine creatinine", ["Креатинин (моча)"], "ммоль/л", [f("2.5..20"), m("3.5..25")], specimen=U, molar="113.12")
 lab("urine_culture", "urine", "Посев мочи", "Urine culture", ["Бактериологический посев мочи", "Посев мочи на флору"], specimen=U)
 
 # ---------------------------------------------------------------- Мазок (урогенитальный): микроскопия и ПЦР

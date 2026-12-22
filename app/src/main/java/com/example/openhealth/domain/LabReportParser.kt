@@ -26,6 +26,8 @@ data class RecognizedValue(
 	val refWords: List<String> = emptyList(),
 	/** Настораживающие зоны из шкалы уровней бланка ([LabReferenceText.levels]), изнутри наружу; норма — [refMin]…[refMax]. */
 	val refOuter: List<ReferenceRange> = emptyList(),
+	/** У показателя нет нормы ([LabValue.noNorm]): отмечает человек при правке. */
+	val noNorm: Boolean = false,
 ) {
 	/** В бланке граница («< 0,5»), а не точное число. */
 	val approximate: Boolean get() = comparator != LabComparator.EXACT
@@ -127,7 +129,8 @@ object LabReportParser {
 		val date = findDate(texts)
 		val patient = findPatient(lines, date).let { if (it.sex == Sex.UNSPECIFIED) it.copy(sex = sex) else it }
 		val values = LabValueMerge()
-		val table = fragments.takeIf { it.isNotEmpty() }?.let { LabTableReader.read(it) }
+		val material = LabSpecimen.ofDocument(texts)
+		val table = fragments.takeIf { it.isNotEmpty() }?.let { LabTableReader.read(it) }?.map { it.copy(material = material) }
 		val tableSkipped = ArrayList<SkippedLine>()
 		table?.let(::withPairUnits)?.forEach { (row, hint) ->
 			val value = fromRow(row, catalog, patient, hint)
@@ -136,7 +139,7 @@ object LabReportParser {
 		val skipped = if (values.values.isEmpty()) {
 			val lineSkipped = ArrayList<SkippedLine>()
 			for (cells in lines) {
-				val value = parseLine(cells, catalog)
+				val value = parseLine(cells, catalog, material)
 				if (value != null) values.add(value) else skippedLine(cells)?.let(lineSkipped::add)
 			}
 			lineSkipped
@@ -201,12 +204,16 @@ object LabReportParser {
 		val name = cleanName(row.name, maxLength = 120) ?: return null
 		val result = row.result.trim()
 		if (result.isEmpty()) return null
-		val specimen = LabSpecimen.detect(name, row.section)
+		val specimen = LabSpecimen.ofRow(name, row.section, row.material)
 		// Норма бывает дописана к единице («Ед/мкл <500»): единица — отдельно, норма — к нормам
 		val unitSplit = UNIT_WITH_RANGE.matchEntire(row.unit.trim())
 		// …или единица — к норме, а своей колонки у неё нет («1,5-4 10^9 л»)
 		val refUnits = row.reference.map(::splitReferenceUnit)
-		val unit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit).ifEmpty { refUnits.firstNotNullOfOrNull { it?.second }.orEmpty() }
+		// или в названии («Альбумин, г/л»); незнакомая единица («моль/л» с опечаткой) уступает единице нормы
+		val columnUnit = unitOf(unitSplit?.groupValues?.get(1) ?: row.unit)
+		val unit = columnUnit.takeIf { LabUnits.find(it) != null }
+			?: refUnits.firstNotNullOfOrNull { it?.second }
+			?: columnUnit.ifEmpty { LabUnits.find(name.substringAfterLast(',', ""))?.symbol.orEmpty() }
 		// Раздел «физико-химические свойства» мочи — тест-полоска: у эритроцитов и лейкоцитов там свои параметры и нормы
 		val strip = specimen == LabSpecimen.URINE && URINE_STRIP.containsMatchIn(row.section) && !URINE_SEDIMENT.containsMatchIn(row.section)
 		val isText = VALUE_CELL.matchEntire(result) == null
@@ -300,21 +307,21 @@ object LabReportParser {
 	}
 
 	/** Значение из одной строки бланка или `null`, если это не значение анализа. */
-	fun parseLine(cells: List<String>, catalog: ReferenceCatalog? = null): RecognizedValue? {
+	fun parseLine(cells: List<String>, catalog: ReferenceCatalog? = null, material: LabSpecimen = LabSpecimen.UNKNOWN): RecognizedValue? {
 		val parts = cells.map { it.trim() }.filter { it.isNotEmpty() }
 		if (parts.isEmpty()) return null
 		val source = parts.joinToString(" ")
-		qualitative(parts, catalog)?.let { return it }
+		qualitative(parts, catalog, material)?.let { return it }
 		growth(source, catalog)?.let { return it }
 		if (!source.any { it.isDigit() }) return null
 		val split = byCells(parts) ?: byWords(source) ?: return null
 		val name = cleanName(split.name) ?: return null
 		val rest = parseRest(split.rest, strict = split.strict) ?: return null
 		val value = number(split.number) ?: return null
-		val specimen = LabSpecimen.detect(name)
+		val specimen = LabSpecimen.ofRow(name, "", material)
 		val lab = catalog?.let { findInCatalog(name, it, specimen, rest.unit) }
 		return RecognizedValue(
-			name = lab?.name("ru") ?: name,
+			name = lab?.name("ru") ?: withSpecimen(name, specimen),
 			value = value,
 			unit = rest.unit,
 			refMin = rest.min,
@@ -330,14 +337,14 @@ object LabReportParser {
 	 * Результат словом: «HBsAg — отрицательно», «Белок в моче — не обнаружено», «Кетоны — 1+». Берётся, только если
 	 * слово из известного списка и название похоже на параметр: случайный текст бланка так не попадёт.
 	 */
-	private fun qualitative(parts: List<String>, catalog: ReferenceCatalog?): RecognizedValue? {
+	private fun qualitative(parts: List<String>, catalog: ReferenceCatalog?, material: LabSpecimen): RecognizedValue? {
 		// Только ячейка сразу за названием: слово дальше — это норма («Глюкоза | 5,4 | ммоль/л | отрицательно»)
 		if (parts.size < 2) return null
 		val word = QUALITATIVE.matchEntire(parts[1].trim()) ?: return null
 		val name = cleanName(parts[0]) ?: return null
-		val specimen = LabSpecimen.detect(name)
+		val specimen = LabSpecimen.ofRow(name, "", material)
 		val lab = catalog?.let { findInCatalog(name, it, specimen) }
-		return RecognizedValue(lab?.name("ru") ?: name, null, "", null, null, parts.joinToString(" "), lab?.code, text = word.value.lowercase(), specimen = specimen)
+		return RecognizedValue(lab?.name("ru") ?: withSpecimen(name, specimen), null, "", null, null, parts.joinToString(" "), lab?.code, text = word.value.lowercase(), specimen = specimen)
 	}
 
 	private val GROWTH = Regex("(?iu)^(.{3,60}?)\\s+(роста не дал[оаи]?|рост[а]? не (?:обнаружен[оа]?|выявлен[оа]?)|роста нет)\\.?$")
@@ -436,7 +443,7 @@ object LabReportParser {
 		return LabNameMatch.pick(names, catalog, specimen, unit, text)
 	}
 
-	private val URINE_STRIP = Regex("(?iu)физико|химическ|тест-?полоск|полоск|dipstick")
+	private val URINE_STRIP = Regex("(?iu)физико|химич|тест-?полоск|полоск|dipstick")
 	private val URINE_SEDIMENT = Regex("(?iu)микроскоп|осад|sediment")
 
 	/** Вариант «(тест-полоска)» параметра мочи: «Эритроциты в моче» → «Эритроциты в моче (тест-полоска)». */

@@ -500,6 +500,8 @@ fun LabPanelScreen(
 		RecognitionForm(
 			panel = panel,
 			existing = values,
+			history = allValues,
+			panelDates = panelsById.mapValues { it.value.date },
 			result = found,
 			catalog = catalog,
 			references = book,

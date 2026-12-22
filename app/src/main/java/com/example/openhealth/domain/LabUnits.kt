@@ -44,7 +44,7 @@ object LabUnits {
 		unit("/мл", UnitKind.COUNT, "1000", "/ml", "кл/мл", "в1мл"),
 		// Так пишут счёт клеток в моче на анализаторах («эритроциты 24 Ед/мкл»): то же, что штук в микролитре
 		unit("Ед/мкл", UnitKind.COUNT, "1000000", "u/ul", "ед/мкл"),
-		unit("Ед/л", UnitKind.ACTIVITY, "1", "u/l", "ме/л", "iu/l", "мЕд/мл", "мме/мл", "miu/ml", "mu/ml"),
+		unit("Ед/л", UnitKind.ACTIVITY, "1", "u/l", "е/л", "ме/л", "iu/l", "мЕд/мл", "мме/мл", "miu/ml", "mu/ml"),
 		unit("Ед/мл", UnitKind.ACTIVITY, "1000", "u/ml", "ме/мл", "iu/ml", "кЕд/л", "кме/л", "ku/l", "kua/l"),
 		unit("мЕд/л", UnitKind.ACTIVITY, "0.001", "mu/l", "мме/л", "miu/l", "мкЕд/мл", "мкме/мл", "uiu/ml", "uu/ml"),
 		// Газы крови

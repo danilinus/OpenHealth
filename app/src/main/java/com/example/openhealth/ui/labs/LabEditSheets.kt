@@ -57,7 +57,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.SuggestionChip
+import com.example.openhealth.domain.LabHints
+import com.example.openhealth.ui.common.HintTransformation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -143,6 +151,8 @@ internal fun PanelEditSheet(
 	var name by remember { mutableStateOf(initial?.name.orEmpty()) }
 	var date by remember { mutableStateOf(initial?.date ?: LocalDate.now()) }
 	var laboratory by remember { mutableStateOf(initial?.laboratory.orEmpty()) }
+	var laboratoryFocused by remember { mutableStateOf(false) }
+	val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
 	LaunchedEffect(laboratory, imageNames, otherPanels) {
 		// У открытого на правку набора — только когда лабораторию поменяли
 		if (initial != null && laboratory == initial.laboratory) return@LaunchedEffect
@@ -264,15 +274,34 @@ internal fun PanelEditSheet(
 			onChange = { date = it; dateEdited = true },
 			modifier = Modifier.fillMaxWidth(),
 		)
-		AppTextField(
-			value = laboratory,
-			onValueChange = { laboratory = it },
-			singleLine = true,
-			icon = Icons.Rounded.Apartment,
-			label = { Text(stringResource(R.string.labs_laboratory)) },
-			keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-			modifier = Modifier.fillMaxWidth(),
-		)
+		// Лаборатории других наборов, подходящие под введённое: касание подставляет название целиком
+		val laboratories = remember(laboratory, otherPanels) { LabHints.laboratories(laboratory, otherPanels.filter { it.id != id }) }
+		// Поле с подсказками прокручивается над клавиатурой целиком
+		val laboratoryView = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+		LaunchedEffect(laboratoryFocused, laboratories.isNotEmpty()) {
+			if (!laboratoryFocused || laboratories.isEmpty()) return@LaunchedEffect
+			// После выезда подсказок и клавиатуры
+			kotlinx.coroutines.delay(350)
+			laboratoryView.bringIntoView()
+		}
+		Column(Modifier.bringIntoViewRequester(laboratoryView)) {
+			AppTextField(
+				value = laboratory,
+				onValueChange = { laboratory = it },
+				singleLine = true,
+				icon = Icons.Rounded.Apartment,
+				label = { Text(stringResource(R.string.labs_laboratory)) },
+				keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+				modifier = Modifier.fillMaxWidth().onFocusChanged { laboratoryFocused = it.isFocused },
+			)
+			AnimatedVisibility(laboratoryFocused && laboratories.isNotEmpty()) {
+				FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+					laboratories.forEach { item ->
+						SuggestionChip(onClick = { laboratory = item; focusManager.clearFocus() }, label = { Text(item, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+					}
+				}
+			}
+		}
 		AppTextField(
 			value = note,
 			onValueChange = { note = it },
@@ -372,6 +401,8 @@ internal fun ValueEditSheet(
 	panelId: String,
 	initial: LabValue?,
 	knownValues: List<LabValue>,
+	/** Даты наборов: из прошлых анализов берутся подсказки нормы. */
+	panelDates: Map<String, LocalDate> = emptyMap(),
 	/** Референсы профиля: из них — единица и норма выбранного параметра. */
 	references: ReferenceBook = ReferenceBook(),
 	catalog: ReferenceCatalog? = null,
@@ -410,6 +441,7 @@ internal fun ValueEditSheet(
 	var refMax by remember { mutableStateOf(formatAmount(initial?.refMax)) }
 	// Норма словами у результата текстом: допустимые слова через запятую
 	var refWords by remember { mutableStateOf(initial?.refWords.orEmpty().joinToString(", ")) }
+	var noNorm by remember { mutableStateOf(initial?.noNorm == true) }
 	val parsedWords = refWords.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
 
 	val catalogLab = remember(name, catalog) { catalog?.find(name) }
@@ -470,10 +502,11 @@ internal fun ValueEditSheet(
 			comparator = if (textMode) LabComparator.EXACT else effectiveComparator,
 			text = if (textMode) value.trim() else "",
 			specimen = initial?.specimen.orEmpty(),
-			refWords = if (textMode) parsedWords else emptyList(),
+			refWords = if (textMode && !noNorm) parsedWords else emptyList(),
 			unit = unit.trim(),
-			refMin = parsedMin,
-			refMax = parsedMax,
+			refMin = parsedMin.takeUnless { noNorm },
+			refMax = parsedMax.takeUnless { noNorm },
+			noNorm = noNorm,
 			createdAt = initial?.createdAt ?: now,
 			updatedAt = now,
 		)
@@ -486,6 +519,12 @@ internal fun ValueEditSheet(
 		picked = true
 		val last = s.last ?: lastByName[s.name.lowercase()]
 		if (unit.isBlank()) unit = last?.unit ?: s.reference?.unit?.takeIf { it.isNotBlank() } ?: s.lab?.unit.orEmpty()
+		// В прошлый раз у показателя отметили «Без нормы» — так и остаётся
+		if (last?.noNorm == true) {
+			noNorm = true
+			valueFocus.requestFocus()
+			return
+		}
 		val norm = s.reference?.zones?.takeUnless { it.isEmpty }?.let { LabUnits.convert(it, s.reference.unit, unit, s.lab) }?.green
 			?: last?.takeIf { it.refMin != null || it.refMax != null }?.let { ReferenceRange(it.refMin, it.refMax) }
 			?: s.lab?.let { l -> norms?.let { l.zonesFor(it) }?.let { LabUnits.convert(it, l.unit, unit, l) } }?.green
@@ -509,7 +548,7 @@ internal fun ValueEditSheet(
 
 	// Ошибки показываются после попытки сохранить, а не пока поле ещё заполняется
 	var attempted by remember { mutableStateOf(false) }
-	val valid = name.isNotBlank() && resultOk && minOk && maxOk && orderOk
+	val valid = name.isNotBlank() && resultOk && (noNorm || (minOk && maxOk && orderOk))
 	// Настораживающие зоны — из норм профиля для этого показателя, общие для всех его значений; у распознанного —
 	// из уровней нормы бланка ([initialOuter]). Добавляются по одной кнопкой, сколько угодно
 	val storedZones = reference?.zones?.let { z -> if (reference.unit.isBlank() || unit.isBlank() || LabUnits.same(reference.unit, unit)) z else LabUnits.convert(z, reference.unit, unit, lab) }
@@ -523,7 +562,7 @@ internal fun ValueEditSheet(
 		zonesLoaded = true
 	}
 	val outerRanges = outerZones.map { it.range }
-	val zonesTouched = onSaveZones != null && outerRanges != baseOuter
+	val zonesTouched = !noNorm && onSaveZones != null && outerRanges != baseOuter
 	// Норма для проверки вложенности: из формы, а без неё — из норм профиля
 	val zonesGreen = ReferenceRange(parsedMin, parsedMax).takeUnless { it.isEmpty } ?: storedZones?.green ?: ReferenceRange()
 	val newZones = ReferenceZones(zonesGreen, outerRanges)
@@ -549,7 +588,7 @@ internal fun ValueEditSheet(
 		title = stringResource(if (initial == null) R.string.labs_value_new else R.string.labs_value_edit),
 		onDismiss = onDismiss,
 		onSave = { save(more = false) },
-		dirty = rememberDirty(name, value, unit, refMin, refMax, refWords),
+		dirty = rememberDirty(name, value, unit, refMin, refMax, refWords, noNorm),
 	) {
 		Column {
 			if (!blankLine.isNullOrBlank()) {
@@ -641,11 +680,26 @@ internal fun ValueEditSheet(
 		} else if (unit.isNotBlank() && LabUnits.find(unit) == null) {
 			Text(stringResource(R.string.labs_unit_custom), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}
+		Row(
+			Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).toggleable(noNorm, role = androidx.compose.ui.semantics.Role.Checkbox) { noNorm = it },
+			verticalAlignment = Alignment.CenterVertically,
+		) {
+			Checkbox(checked = noNorm, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+			Text(stringResource(R.string.labs_no_norm), style = MaterialTheme.typography.bodyLarge)
+		}
+		// Пустые поля нормы показывают серым норму прошлого анализа, а без него — профиля или справочника
+		val hint = remember(name, unit, specimen, knownValues, panelDates, reference, lab, norms) {
+			LabHints.norm(name, unit, specimen, panelId, knownValues, panelDates, catalog, reference, lab, norms)
+		}
+		val hintColor = MaterialTheme.colorScheme.outline
+		val rangeEmpty = refMin.isBlank() && refMax.isBlank()
+		AnimatedVisibility(!noNorm) { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
 		// Результат словами: норма — перечень допустимых слов («соломенно-жёлтый, жёлтый»)
 		if (textMode) {
 			AppTextField(
 				value = refWords,
 				onValueChange = { refWords = it },
+				visualTransformation = HintTransformation(hint?.words.orEmpty().joinToString(", "), hintColor),
 				singleLine = true,
 				label = { Text(stringResource(R.string.labs_ref_words)) },
 				supportingText = { Text(stringResource(R.string.labs_ref_words_hint)) },
@@ -657,6 +711,7 @@ internal fun ValueEditSheet(
 			AppTextField(
 				value = refMin,
 				onValueChange = { refMin = it },
+				visualTransformation = HintTransformation(if (rangeEmpty) formatAmount(hint?.range?.min) else "", hintColor),
 				singleLine = true,
 				isError = !minOk || !orderOk,
 				keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -666,6 +721,7 @@ internal fun ValueEditSheet(
 			AppTextField(
 				value = refMax,
 				onValueChange = { refMax = it },
+				visualTransformation = HintTransformation(if (rangeEmpty) formatAmount(hint?.range?.max) else "", hintColor),
 				singleLine = true,
 				isError = !maxOk || !orderOk,
 				supportingText = if (!orderOk) ({ Text(stringResource(R.string.labs_ref_error)) }) else null,
@@ -674,9 +730,17 @@ internal fun ValueEditSheet(
 				modifier = Modifier.weight(1f),
 			)
 		}
+		if (hint != null && ((rangeEmpty && !hint.range.isEmpty) || (textMode && refWords.isBlank() && hint.words.isNotEmpty()))) {
+			Text(
+				hint.date?.let { stringResource(R.string.labs_norm_hint_previous, formatFullDate(it)) } ?: stringResource(R.string.labs_norm_hint_catalog),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
 		if (onSaveZones != null) {
 			com.example.openhealth.ui.references.OuterZonesEditor(outerZones, zonesOk, stringResource(R.string.labs_zones_hint))
 		}
+		} }
 		// Как «Сохранить с графиком» у препарата: следующее значение того же набора сразу
 		if (initial == null) {
 			OutlinedButton(shapes = ButtonDefaults.shapes(), onClick = { save(more = true) }, modifier = Modifier.fillMaxWidth()) {

@@ -12,7 +12,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+
+/**
+ * Подсказка [hint] цветом [color] в пустом поле, видная и без фокуса (обычный placeholder под подписью поля виден только
+ * в фокусе). Значением поля не становится.
+ */
+data class HintTransformation(val hint: String, val color: Color) : VisualTransformation {
+	override fun filter(text: AnnotatedString): TransformedText =
+		if (text.isNotEmpty() || hint.isEmpty()) TransformedText(text, OffsetMapping.Identity)
+		else TransformedText(AnnotatedString(hint, SpanStyle(color = color)), AtStart)
+
+	private object AtStart : OffsetMapping {
+		override fun originalToTransformed(offset: Int) = 0
+		override fun transformedToOriginal(offset: Int) = 0
+	}
+}
 
 /**
  * Поле ввода приложения: `OutlinedTextField` со скруглением `shapes.large` и, где уместно, значком слева ([icon]) —

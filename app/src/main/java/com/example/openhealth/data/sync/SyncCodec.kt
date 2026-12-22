@@ -146,7 +146,7 @@ object SyncCodec {
 		val id: String, val panelId: String, val parameterName: String, val value: String?, val unit: String,
 		val refMin: String?, val refMax: String?, val createdAt: Long, val updatedAt: Long,
 		val comparator: String = "EXACT", val text: String = "", val specimen: String = "",
-		val refWords: List<String> = emptyList(),
+		val refWords: List<String> = emptyList(), val noNorm: Boolean = false,
 	)
 
 	/** Файл набора анализов: подпись и тип; сами байты лежат на сервере отдельно под именем [file] (см. [ImageSync]). */
@@ -231,7 +231,7 @@ object SyncCodec {
 			add(
 				SyncDoc(
 					LAB_VALUES, it.id,
-					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value?.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt, it.comparator.name, it.text, it.specimen, it.refWords)),
+					json.encodeToString(LabValueDoc.serializer(), LabValueDoc(it.id, it.panelId, it.parameterName, it.value?.toPlainString(), it.unit, it.refMin?.toPlainString(), it.refMax?.toPlainString(), it.createdAt, it.updatedAt, it.comparator.name, it.text, it.specimen, it.refWords, it.noNorm)),
 				),
 			)
 		}
@@ -363,7 +363,7 @@ object SyncCodec {
 		LabValue(
 			d.id, d.panelId, d.parameterName, d.value?.let(::BigDecimal), d.unit, d.refMin?.let(::BigDecimal), d.refMax?.let(::BigDecimal), d.createdAt, d.updatedAt,
 			comparator = runCatching { LabComparator.valueOf(d.comparator) }.getOrDefault(LabComparator.EXACT),
-			text = if (d.value == null && d.text.isBlank()) "?" else d.text, specimen = d.specimen, refWords = d.refWords,
+			text = if (d.value == null && d.text.isBlank()) "?" else d.text, specimen = d.specimen, refWords = d.refWords, noNorm = d.noNorm,
 		)
 	}
 

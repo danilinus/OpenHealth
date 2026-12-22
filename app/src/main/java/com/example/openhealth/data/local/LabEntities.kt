@@ -64,6 +64,8 @@ data class LabValueEntity(
 	@ColumnInfo(defaultValue = "") val specimen: String = "",
 	/** Норма словами — допустимые результаты по одному в строке; Room 16. */
 	@ColumnInfo(defaultValue = "") val refWords: String = "",
+	/** У показателя нет нормы; Room 17. */
+	@ColumnInfo(defaultValue = "0") val noNorm: Boolean = false,
 )
 
 fun LabPanelEntity.toDomain() = LabPanel(
@@ -84,6 +86,7 @@ fun LabValueEntity.toDomain() = LabValue(
 	comparator = runCatching { LabComparator.valueOf(comparator) }.getOrDefault(LabComparator.EXACT),
 	text = if (value == null && text.isBlank()) "?" else text, specimen = specimen,
 	refWords = refWords.split('\n').map { it.trim() }.filter { it.isNotEmpty() },
+	noNorm = noNorm,
 )
 
 fun LabValue.toEntity() = LabValueEntity(
@@ -91,4 +94,5 @@ fun LabValue.toEntity() = LabValueEntity(
 	createdAt = createdAt, updatedAt = updatedAt, deleted = deleted,
 	comparator = comparator.name, text = text, specimen = specimen,
 	refWords = refWords.joinToString("\n") { it.replace('\n', ' ').trim() },
+	noNorm = noNorm,
 )

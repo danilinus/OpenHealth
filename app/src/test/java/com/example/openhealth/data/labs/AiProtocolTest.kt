@@ -44,7 +44,7 @@ class AiProtocolTest {
 		assertEquals("false", schema.getValue("additionalProperties").jsonPrimitive.content)
 		val items = schema.obj("properties").obj("rows").obj("items")
 		assertEquals("false", items.getValue("additionalProperties").jsonPrimitive.content)
-		assertEquals(5, items.getValue("required").jsonArray.size)
+		assertEquals(6, items.getValue("required").jsonArray.size)
 	}
 
 	@Test

@@ -21,6 +21,8 @@ data class LabTableRow(
 	val unit: String,
 	val reference: List<String>,
 	val section: String,
+	/** Материал всего бланка («Анализ мочи общий» — моча): действует, если его нет в названии и разделе. */
+	val material: LabSpecimen = LabSpecimen.UNKNOWN,
 )
 
 /**

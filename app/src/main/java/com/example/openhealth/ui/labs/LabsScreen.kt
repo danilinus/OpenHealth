@@ -188,6 +188,7 @@ fun LabForms(
 				panelId = edit.panelId,
 				initial = edit.value,
 				knownValues = values,
+				panelDates = remember(panelList) { panelList.associate { it.id to it.date } },
 				references = book,
 				catalog = catalog,
 				norms = catalogNorms,
@@ -229,7 +230,7 @@ internal class LabNorms(val book: ReferenceBook, val catalog: ReferenceCatalog?)
 internal fun LabValue.zones(norms: LabNorms): ReferenceZones? = LabZones.of(this, norms.lab(parameterName), norms.catalogLab(parameterName))
 
 /** Норма словами: своя (из бланка), а без неё — из справочника. */
-internal fun LabValue.words(norms: LabNorms): List<String> = refWords.ifEmpty { norms.catalogLab(parameterName)?.words().orEmpty() }
+internal fun LabValue.words(norms: LabNorms): List<String> = LabZones.words(this, norms.catalogLab(parameterName))
 
 /** Оценка значения: зона и положение — по границам или по норме словами. */
 internal fun LabValue.verdict(norms: LabNorms, zones: ReferenceZones? = zones(norms)): LabVerdict =

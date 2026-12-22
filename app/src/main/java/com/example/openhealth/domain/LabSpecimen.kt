@@ -44,5 +44,26 @@ enum class LabSpecimen(val code: String, val ru: String) {
 			KEYS.firstOrNull { (_, re) -> re.containsMatchIn(name) }?.first
 				?: KEYS.firstOrNull { (_, re) -> re.containsMatchIn(section) }?.first
 				?: UNKNOWN
+
+		private val TITLE = Regex("(?iu)анализ|исследовани|копрограм|спермограм|(?<!\\p{L})ОА[МК](?!\\p{L})|urinalysis|analysis")
+
+		/**
+		 * Материал бланка по заголовку («Анализ мочи общий») среди строк [lines]; только не кровь — для крови он и так
+		 * подразумевается. В заголовках разные материалы (два бланка в одном файле) — [UNKNOWN]: решают разделы.
+		 */
+		fun ofDocument(lines: List<String>): LabSpecimen {
+			val found = lines.filter { it.length <= 80 && TITLE.containsMatchIn(it) }.map { detect(it) }.filter { it != UNKNOWN }.toSet()
+			return found.singleOrNull()?.takeIf { !it.isBlood } ?: UNKNOWN
+		}
+
+		/** Материал строки бланка: название, раздел, затем весь бланк [document]. «Кровь» в анализе мочи — показатель мочи. */
+		fun ofRow(name: String, section: String, document: LabSpecimen): LabSpecimen {
+			val rest = detect("", section).takeIf { it != UNKNOWN } ?: document
+			val own = detect(name)
+			if (own.isBlood && rest != UNKNOWN && !rest.isBlood && BARE_BLOOD.matches(name.trim())) return rest
+			return own.takeIf { it != UNKNOWN } ?: rest
+		}
+
+		private val BARE_BLOOD = Regex("(?iu)(?:скрытая\\s+)?кровь(?:\\s+скрытая)?|blood")
 	}
 }

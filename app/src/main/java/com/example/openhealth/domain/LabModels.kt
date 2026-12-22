@@ -65,6 +65,8 @@ data class LabValue(
 	val specimen: String = "",
 	/** Норма словами — допустимые результаты («соломенно-жёлтый», «жёлтый»); у результата текстом вместо границ. */
 	val refWords: List<String> = emptyList(),
+	/** У показателя нет нормы (цвет, группа крови): не оценивается, нормы профиля и справочника не берутся. */
+	val noNorm: Boolean = false,
 ) {
 	init {
 		require(refMin == null || refMax == null || refMin <= refMax) { "Нижняя граница референса больше верхней" }
@@ -101,9 +103,10 @@ object LabZones {
 	 * Зоны значения [value]. Норма из бланка (`refMin`/`refMax`) главнее: она — зелёная зона, а настораживающие берутся из
 	 * референса профиля [reference], если они охватывают эту норму. Без нормы из бланка — зоны референса профиля.
 	 * Референс в другой единице переводится в единицу значения ([LabUnits], с параметром справочника [lab] — и через
-	 * молярную массу); если перевода нет — не используется. Пустая единица подходит к любой.
+	 * молярную массу); если перевода нет — не используется. Пустая единица подходит к любой. [LabValue.noNorm] — зон нет.
 	 */
 	fun of(value: LabValue, reference: LabReference?, lab: CatalogLab? = null): ReferenceZones? {
+		if (value.noNorm) return null
 		val profile = reference?.zones?.takeUnless { it.isEmpty }?.let { zones ->
 			if (sameUnit(reference.unit, value.unit)) zones else LabUnits.convert(zones, reference.unit, value.unit, lab)
 		}
@@ -112,6 +115,10 @@ object LabZones {
 		val combined = profile?.let { own.copy(outer = it.outer) }
 		return combined?.takeIf { it.isValid } ?: own
 	}
+
+	/** Норма словами значения [value]: своя, иначе из справочника; [LabValue.noNorm] — нет. */
+	fun words(value: LabValue, lab: CatalogLab?): List<String> =
+		if (value.noNorm) emptyList() else value.refWords.ifEmpty { lab?.words().orEmpty() }
 
 	fun sameUnit(a: String, b: String): Boolean = a.isBlank() || b.isBlank() || LabUnits.same(a, b)
 

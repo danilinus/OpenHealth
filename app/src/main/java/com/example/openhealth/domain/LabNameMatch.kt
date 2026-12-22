@@ -38,7 +38,9 @@ object LabNameMatch {
 		fun foreign(lab: CatalogLab) = if (!other && lab.specimen != LabSpecimen.UNKNOWN && !lab.specimen.isBlood) 1 else 0
 		// При равной единице — точное написание из бланка: «Лейкоциты (по Нечипоренко)», а не вариант «Лейкоциты (тест-полоска)»
 		val exact = names.mapNotNull { catalog.find(it)?.code }.toSet()
-		fun best(pool: List<CatalogLab>) = pool.minWithOrNull(compareBy({ foreign(it) }, { unitFit(it, unit) }, { if (it.code in exact) 0 else 1 }))
+		// Параметр тест-полоски — только если о ней сказано: «Эритроциты (кол)» — не «Эритроциты (тест-полоска)»
+		fun strip(lab: CatalogLab) = if ("полоск" in lab.name("ru") && names.none { "полоск" in it }) 1 else 0
+		fun best(pool: List<CatalogLab>) = pool.minWithOrNull(compareBy({ foreign(it) }, { unitFit(it, unit) }, { if (it.code in exact) 0 else 1 }, { strip(it) }))
 			?.takeIf { text || unitFit(it, unit) < 2 }
 		return best(names.flatMap { candidates(it, catalog) }.distinctBy { it.code }.filter(::fits))
 			?: best(names.flatMap { byWords(it, catalog) }.distinctBy { it.code }.filter(::fits))

@@ -757,6 +757,10 @@
 	<string name="labs_value_equivalent">≈ %1$s %2$s — в единице нормы профиля</string>
 	<string name="labs_unit_pick">Выбрать единицу</string>
 	<string name="labs_unit_custom">Своя единица: перевод в другие единицы для неё не работает</string>
+	<string name="lab_recognize_no_norm">Нормы в бланке нет</string>
+	<string name="labs_no_norm">Без нормы</string>
+	<string name="labs_norm_hint_previous">Серым — норма из анализа от %1$s</string>
+	<string name="labs_norm_hint_catalog">Серым — норма профиля или справочника</string>
 	<string name="labs_ref_min">Норма от</string>
 	<string name="labs_ref_max">Норма до</string>
 	<string name="labs_ref_error">Нижняя граница больше верхней</string>

@@ -90,6 +90,39 @@ class LabAiReportsTest {
 		assertEquals(true, report.skipped.single().text.contains("129"))
 	}
 
+	/** Бланк мочи без слова «моча» в строках: материал — от заголовка. Числа выдуманы. */
+	private val urine = listOf(
+		"Гиалиновые цилиндры" to ("0,5" to "менее 2 /\nмкл"), "Лейкоциты" to ("2" to "менее 9 кл/\nмкл"), "Слизь" to ("1" to "менее 7"),
+		"Эпит.клетки плоские" to ("0,2" to "менее 2 кл/мкл"), "Эпителий переходный" to ("0,2" to "менее 1 кл/мкл"), "Эритроциты (кол)" to ("3" to "менее 8 кл/мкл"),
+		"Мутность" to ("CLEAR" to "CLEAR"), "Относительная плотность" to ("1020" to "1010-1025"), "Реакция" to ("6" to ""), "Цвет" to ("Yellow" to ""),
+		"Альбумин" to ("0,02" to "0-0,05 г/л"), "Белок" to ("отрицательный" to "0-0,1 г/л"), "Билирубин" to ("отрицательный" to "0-8 мкмоль/\nл"),
+		"Глюкоза" to ("отрицательный" to "0-2 ммоль/л"), "Креатинин" to ("1" to "0-2 г/л"), "Кровь" to ("отрицательный" to ""), "Нитриты" to ("отрицательный" to ""), "Уробилиноген" to ("отрицательный" to "0-30 мкмоль/л"),
+	).map { (name, r) -> LabTableRow(name, r.first, "", listOf(r.second).filter { it.isNotEmpty() }, if (name in setOf("Альбумин", "Белок")) "Химич. исслед." else "", LabSpecimen.URINE) }
+
+	@Test
+	fun urineReportDoesNotMixWithBlood() {
+		val blood = LabTableRow("Альбумин, г/л", "44", "", listOf("34-50 г/л"), "", LabSpecimen.BLOOD)
+		val glucose = LabTableRow("Глюкоза, моль/л", "5", "моль/л", listOf("4-6 ммоль/\nл"), "")
+		val report = codes(*(urine + blood + glucose).toTypedArray())
+		assertEquals(emptyList(), report.skipped)
+		assertEquals(urine.size + 2, report.values.size)
+		val byCode = report.values.associateBy { it.catalogCode }
+		assertEquals(BigDecimal("0.02"), byCode.getValue("urine_albumin").value)
+		assertEquals(BigDecimal("44"), byCode.getValue("albumin").value)
+		assertEquals("ммоль/л", byCode.getValue("glucose").unit)
+		listOf("urine_creatinine", "urine_rbc", "urine_hemoglobin", "urine_glucose", "urine_protein", "urine_bilirubin", "urine_color", "urine_clarity", "urine_ph", "urine_sg", "urine_epith_sq", "urine_epith_trans", "urine_casts_hyaline")
+			.forEach { assertEquals(true, it in byCode, it) }
+		assertEquals(true, report.values.dropLast(2).all { it.specimen == LabSpecimen.URINE })
+		assertEquals(true, report.values.dropLast(2).all { v -> v.catalogCode == null || full.lab(v.catalogCode)!!.specimen == LabSpecimen.URINE })
+	}
+
+	@Test
+	fun documentTitleGivesMaterial() {
+		assertEquals(LabSpecimen.URINE, LabSpecimen.ofDocument(listOf("Лаборатория", "Анализ мочи общий", "Лейкоциты 5")))
+		assertEquals(LabSpecimen.UNKNOWN, LabSpecimen.ofDocument(listOf("Общий анализ мочи", "Общий анализ крови")))
+		assertEquals(LabSpecimen.UNKNOWN, LabSpecimen.ofDocument(listOf("Биохимическое исследование", "Мочевина 5")))
+	}
+
 	@Test
 	fun blankLaboratoryIsNull() {
 		assertNull(LabAiReports.toReport(AiLabReport(laboratory = " "), catalog).laboratory)
