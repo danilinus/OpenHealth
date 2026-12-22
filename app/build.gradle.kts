@@ -5,6 +5,10 @@ plugins {
 	alias(libs.plugins.ksp)
 }
 
+// Ключ подписи релиза задаётся свойствами Gradle (~/.gradle/gradle.properties или переменные ORG_GRADLE_PROJECT_*):
+// ни ключа, ни паролей в репозитории нет. Без OH_KEYSTORE release подписывается debug-ключом.
+val releaseKeystore = providers.gradleProperty("OH_KEYSTORE").orNull
+
 android {
 	namespace = "com.example.openhealth"
 	compileSdk {
@@ -21,14 +25,27 @@ android {
 		testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 	}
 
+	signingConfigs {
+		if (releaseKeystore != null) {
+			create("release") {
+				storeFile = file(releaseKeystore)
+				val password = providers.gradleProperty("OH_KEYSTORE_PASSWORD").orNull
+					?: error("Задан OH_KEYSTORE, но нет OH_KEYSTORE_PASSWORD")
+				storePassword = password
+				keyAlias = providers.gradleProperty("OH_KEY_ALIAS").getOrElse("openhealth")
+				keyPassword = providers.gradleProperty("OH_KEY_PASSWORD").getOrElse(password)
+			}
+		}
+	}
+
 	buildTypes {
 		release {
 			isMinifyEnabled = true
 			isShrinkResources = true
 			proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-			// Пока нет собственного ключа подписи, release подписывается debug-ключом: так его можно ставить поверх debug-сборки
-			// с сохранением данных. Для публикации заменить на настоящий keystore.
-			signingConfig = signingConfigs.getByName("debug")
+			// Свой ключ, если задан (см. README). С debug-ключом релиз ставится поверх debug-сборки с сохранением данных;
+			// со своим — только после удаления приложения, подписанного другим ключом.
+			signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
 		}
 		// Релиз-подобная сборка для замеров производительности: отдельный applicationId (рядом с обычным приложением,
 		// данные не пересекаются), подпись debug-ключом. Debug-сборка Compose заметно медленнее релизной.

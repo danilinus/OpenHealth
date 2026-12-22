@@ -35,7 +35,23 @@
 
 В Windows вместо `./gradlew` — `.\gradlew.bat`. Путь к SDK задаётся в `local.properties` (`sdk.dir=…`) или переменной `ANDROID_HOME`; Android Studio делает это сама.
 
-Release-сборка пока подписывается debug-ключом: для распространения APK настройте в `app/build.gradle.kts` свой ключ и не добавляйте его в репозиторий.
+### Подпись релиза
+
+Без настройки release-сборка подписывается debug-ключом — для распространения нужен свой. Создайте его вне репозитория:
+
+```bash
+keytool -genkeypair -v -keystore /путь/openhealth-release.jks -alias openhealth -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenHealth"
+```
+
+и укажите в `~/.gradle/gradle.properties` (не в файле проекта; в путях — прямые слэши и в Windows):
+
+```properties
+OH_KEYSTORE=/путь/openhealth-release.jks
+OH_KEYSTORE_PASSWORD=пароль
+# по желанию: OH_KEY_ALIAS (openhealth), OH_KEY_PASSWORD (как у хранилища)
+```
+
+Затем `./gradlew :app:assembleRelease`. Сохраните копию ключа и пароль: без них нельзя обновить уже установленное приложение.
 
 ## Свой сервер (необязательно)
 
@@ -63,6 +79,8 @@ OH_TOKEN=<случайная строка от 16 символов> OH_DATA=./da
 Правила — в [CONTRIBUTING.md](CONTRIBUTING.md). Об уязвимостях сообщайте по [SECURITY.md](SECURITY.md). Не прикладывайте к задачам настоящие медицинские данные.
 
 ## Лицензия
+
+Copyright © 2026 danilinus
 
 [GNU AGPL v3.0 или новее](LICENSE). Коротко: пользоваться, изменять и распространять можно свободно, но изменённые версии — включая сервер, доступный по сети, — должны оставаться открытыми под той же лицензией. Сторонние компоненты — в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
