@@ -1,6 +1,7 @@
 package com.example.openhealth.data
 
 import android.content.Context
+import com.example.openhealth.data.backup.AppPreferences
 import com.example.openhealth.domain.ProfileTab
 import com.example.openhealth.domain.ProfileTabs
 import com.example.openhealth.domain.SnoozePolicy
@@ -10,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -63,6 +65,34 @@ class SettingsRepository(private val context: Context) {
 			labParametersAsList = p[paramsListKey] ?: false,
 			reportFlags = p[reportKey],
 		)
+	}
+
+	/** Настройки для резервной копии: как сохранены, без подстановки значений по умолчанию. */
+	suspend fun export(): AppPreferences = context.dataStore.data.first().let { p ->
+		AppPreferences(
+			themeMode = p[themeKey], dynamicColor = p[dynamicKey], amoled = p[amoledKey], snoozeMinutes = p[snoozeKey],
+			openLastProfile = p[lastProfileKey], profileColorInNotifications = p[notificationColorKey], visibleTabs = p[tabsKey],
+			catalogRegion = p[regionKey], labParametersAsList = p[paramsListKey], reportFlags = p[reportKey],
+		)
+	}
+
+	/** Заменяет настройки сохранёнными в копии; чего в ней нет, возвращается к значению по умолчанию. */
+	suspend fun restore(from: AppPreferences) {
+		context.dataStore.edit { p ->
+			fun <T> put(key: androidx.datastore.preferences.core.Preferences.Key<T>, value: T?) {
+				if (value == null) p.remove(key) else p[key] = value
+			}
+			put(themeKey, from.themeMode)
+			put(dynamicKey, from.dynamicColor)
+			put(amoledKey, from.amoled)
+			put(snoozeKey, from.snoozeMinutes)
+			put(lastProfileKey, from.openLastProfile)
+			put(notificationColorKey, from.profileColorInNotifications)
+			put(tabsKey, from.visibleTabs)
+			put(regionKey, from.catalogRegion)
+			put(paramsListKey, from.labParametersAsList)
+			put(reportKey, from.reportFlags)
+		}
 	}
 
 	suspend fun setReportFlags(flags: Set<String>) = context.dataStore.edit { it[reportKey] = flags }.let { }

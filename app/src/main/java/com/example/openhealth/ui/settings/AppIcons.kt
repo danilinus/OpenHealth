@@ -30,7 +30,7 @@ object AppIcons {
 	private const val NAMESPACE = "com.example.openhealth"
 
 	private fun component(context: Context, choice: IconChoice) =
-		ComponentName(context.packageName, "$NAMESPACE.${choice.icon.alias}${if (choice.monet) "Monet" else ""}")
+		ComponentName(context.packageName, "$NAMESPACE.${nameOf(choice)}")
 
 	/** Порядок важен: первый — «Сердце» обычное, он включён в манифесте по умолчанию. */
 	private val all = AppIcon.entries.flatMap { listOf(IconChoice(it, false), IconChoice(it, true)) }
@@ -42,7 +42,19 @@ object AppIcons {
 			?: all.first()
 	}
 
-	/** Включает выбранный значок и выключает остальные, не завершая приложение. */
+	/** Имя значка для резервной копии; `null` — включён значок по умолчанию. */
+	fun exportName(context: Context): String? = current(context).takeIf { it != all.first() }?.let(::nameOf)
+
+	/** Значок из копии ([exportName]), если он отличается от включённого; неизвестный (из другой версии) — `null`. */
+	fun toRestore(context: Context, name: String?): IconChoice? =
+		(if (name == null) all.first() else all.firstOrNull { nameOf(it) == name })?.takeIf { it != current(context) }
+
+	private fun nameOf(choice: IconChoice) = choice.icon.alias + if (choice.monet) "Monet" else ""
+
+	/**
+	 * Включает выбранный значок и выключает остальные. Процесс продолжает работать, но экран, открытый через прежний значок,
+	 * система закрывает.
+	 */
 	fun apply(context: Context, selected: IconChoice) {
 		val pm = context.packageManager
 		// Сначала включаем нужный, потом выключаем остальные: так в лаунчере всегда есть хотя бы один вход.

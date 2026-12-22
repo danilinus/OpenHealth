@@ -119,6 +119,11 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		return id
 	}
 
+	/** Возвращает подключение из резервной копии: обмен начинается заново и идёт сам, как только есть сеть. Подключённый профиль не меняется. */
+	fun restoreLink(profileId: String, url: String, token: String) {
+		if (profileId !in _configs.value) save(profileId, SyncConfig(url, token))
+	}
+
 	/** Отключает профиль от сервера; данные остаются и на устройстве, и на сервере. */
 	fun unlink(profileId: String) {
 		save(profileId, null)

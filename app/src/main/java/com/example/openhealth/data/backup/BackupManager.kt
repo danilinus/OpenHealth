@@ -6,8 +6,10 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Base64
 import com.example.openhealth.App
+import com.example.openhealth.data.sync.SyncCodec
 import com.example.openhealth.data.sync.SyncDoc
 import com.example.openhealth.domain.Sex
+import com.example.openhealth.ui.settings.AppIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -15,13 +17,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** Итог восстановления: сколько профилей затронуто, сколько создано заново и сколько записей добавлено. */
-data class RestoreResult(val profiles: Int, val created: Int, val added: Int)
+/**
+ * Итог восстановления: сколько профилей затронуто, сколько создано заново и сколько записей добавлено; [settings] —
+ * применены ли настройки, [secretsOmitted] — ключ ИИ-сервиса или токен сервера придётся ввести заново.
+ */
+data class RestoreResult(val profiles: Int, val created: Int, val added: Int, val settings: Boolean, val secretsOmitted: Boolean)
 
 /**
  * Резервные копии файлом. Копия — выбранные пользователем профили (по умолчанию все) целиком (документы те же, что уходят на сервер, плюс картинки), по желанию с
  * паролем. Восстановление только добавляет: профиль, которого нет на устройстве, создаётся заново, а в существующий
- * вносится только то, чего в нём нет, — свежие правки на устройстве не затираются старой копией.
+ * вносится только то, чего в нём нет, — свежие правки на устройстве не затираются старой копией. Настройки
+ * ([SettingsBackup]) — исключение: если пользователь их восстанавливает, они заменяют текущие.
  *
  * Автокопия раз в сутки пишет файл без пароля в выбранную папку (хранит семь последних); запускается страховочным
  * будильником напоминаний.
@@ -30,21 +36,49 @@ class BackupManager(private val app: App) {
 	private val prefs = app.getSharedPreferences("backup", Context.MODE_PRIVATE)
 	private val mutex = Mutex()
 
-	/** Собирает копию профилей [only] (id); `null` — всех. */
-	private suspend fun build(only: Set<String>? = null): BackupFile {
+	/** Собирает копию профилей [only] (id); `null` — всех. [settings] — вместе с настройками приложения. */
+	private suspend fun build(only: Set<String>? = null, settings: Boolean = true): BackupFile {
 		val profiles = backupSelection(app.registry.profiles.first(), only) { it.id }.map { profile ->
 			val docs = app.sync.exportDocs(profile.id).map { BackupDoc(it.type, it.id, it.data) }
 			val images = app.sync.imageFiles(profile.id).mapValues { (_, file) -> Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
 			BackupProfile(profile.id, profile.name, profile.sex.name, docs, images)
 		}
-		return BackupFile(createdAt = System.currentTimeMillis(), profiles = profiles)
+		return BackupFile(
+			createdAt = System.currentTimeMillis(),
+			profiles = profiles,
+			settings = if (settings) collectSettings(profiles.map { it.id }) else null,
+		)
 	}
 
-	/** Пишет копию профилей [profileIds] (`null` — всех) в [uri] (выбранный пользователем файл). Возвращает число профилей. */
-	suspend fun export(uri: Uri, password: String?, profileIds: Set<String>? = null): Int = mutex.withLock {
+	/** Настройки приложения и подключения профилей [profileIds]: чужие профили в копию не попадают даже настройками. */
+	private suspend fun collectSettings(profileIds: List<String>): SettingsBackup {
+		val configs = app.sync.configs.value
+		return SettingsBackup(
+			app = app.settings.export(),
+			icon = AppIcons.exportName(app),
+			health = profileIds.mapNotNull { id -> app.healthConnect.exportSettings(id)?.let { id to it } }.toMap(),
+			ai = app.ai.config.value,
+			servers = profileIds.mapNotNull { id -> configs[id]?.let { id to ServerLink(it.url, it.token) } }.toMap(),
+		)
+	}
+
+	/** Применяет настройки копии, кроме значка: его меняет экран в самом конце (смена закрывает приложение). Подключения — только к профилям, которые есть на устройстве; уже подключённый не трогаем. */
+	private suspend fun applySettings(settings: SettingsBackup) {
+		app.settings.restore(settings.app)
+		app.ai.save(settings.mergedAi(app.ai.config.value))
+		val present = app.registry.profiles.first().map { it.id }.toSet()
+		settings.health.forEach { (id, link) -> if (id in present) app.healthConnect.restoreSettings(id, link) }
+		settings.servers.forEach { (id, link) -> if (id in present) app.sync.restoreLink(id, link.url, link.token) }
+	}
+
+	/**
+	 * Пишет копию профилей [profileIds] (`null` — всех) и, если [settings], настроек в [uri] (выбранный пользователем файл).
+	 * Возвращает число профилей.
+	 */
+	suspend fun export(uri: Uri, password: String?, profileIds: Set<String>? = null, settings: Boolean = true): Int = mutex.withLock {
 		withContext(Dispatchers.IO) {
-			val file = build(profileIds)
-			if (file.profiles.isEmpty()) throw BackupException("Не выбрано ни одного профиля")
+			val file = build(profileIds, settings)
+			if (file.profiles.isEmpty() && file.settings == null) throw BackupException("Не выбрано ни одного профиля")
 			val bytes = BackupCodec.encode(file, password)
 			app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw BackupException("Не удалось открыть файл для записи")
 			file.profiles.size
@@ -57,10 +91,13 @@ class BackupManager(private val app: App) {
 	private fun read(uri: Uri): ByteArray =
 		app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw BackupException("Не удалось открыть файл")
 
-	/** Восстанавливает из файла [uri]; см. описание класса. */
-	suspend fun restore(uri: Uri, password: String?): RestoreResult = mutex.withLock {
+	/** Читает копию из [uri], ничего не меняя: по ней видно, что внутри, до восстановления. */
+	suspend fun open(uri: Uri, password: String?): BackupFile = withContext(Dispatchers.IO) { BackupCodec.decode(read(uri), password) }
+
+	/** Восстанавливает прочитанную копию; [withSettings] — вместе с настройками, если они в ней есть. См. описание класса. */
+	suspend fun restore(file: BackupFile, withSettings: Boolean): RestoreResult = mutex.withLock {
 		withContext(Dispatchers.IO) {
-			val file = BackupCodec.decode(read(uri), password)
+			val settings = file.settings.takeIf { withSettings }
 			var created = 0
 			var added = 0
 			for (profile in file.profiles) {
@@ -73,10 +110,14 @@ class BackupManager(private val app: App) {
 				val have = if (existing) app.sync.exportDocs(profile.id).map { it.key }.toSet() else emptySet()
 				val missing = profile.docs.map { SyncDoc(it.type, it.id, it.data) }.filter { it.key !in have }
 				profile.images.forEach { (key, data) -> app.sync.restoreImage(key, Base64.decode(data, Base64.NO_WRAP)) }
-				app.sync.importDocs(profile.id, missing)
+				// Настройки профиля заменяют текущие только вместе с настройками приложения; для нового профиля они и так в missing
+				val replaced = if (settings == null) emptyList() else profile.docs
+					.filter { it.type == SyncCodec.SETTINGS }.map { SyncDoc(it.type, it.id, it.data) }.filter { it.key in have }
+				app.sync.importDocs(profile.id, missing + replaced)
 				added += missing.size
 			}
-			RestoreResult(file.profiles.size, created, added)
+			settings?.let { applySettings(it) }
+			RestoreResult(file.profiles.size, created, added, settings != null, settings?.secretsOmitted == true)
 		}
 	}
 

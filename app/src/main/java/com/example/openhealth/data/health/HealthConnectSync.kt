@@ -26,6 +26,7 @@ import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import com.example.openhealth.App
+import com.example.openhealth.data.backup.HealthLink
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.HEALTH_CONNECT_NOTE
@@ -186,6 +187,19 @@ class HealthConnectSync(private val app: App) {
 	fun lastReport(profileId: String): String = prefs.getString("report|$profileId", null).orEmpty()
 
 	fun lastSync(profileId: String): Long = prefs.getLong("last|$profileId", 0L)
+
+	/** Настройка связи профиля для резервной копии; `null` — связь не настраивали. */
+	fun exportSettings(profileId: String): HealthLink? {
+		val link = HealthLink(enabled(profileId), importSet(profileId), exporter.enabledKinds(profileId).map { it.name }.toSet())
+		return link.takeIf { it.enabled || it.import.isNotEmpty() || it.export.isNotEmpty() }
+	}
+
+	/** Возвращает настройку связи из копии. Доступ к данным система выдаёт заново: без него сверка просто ничего не читает. */
+	fun restoreSettings(profileId: String, link: HealthLink) {
+		kinds.forEach { setImportEnabled(profileId, it, it.name in link.import) }
+		exporter.kinds.forEach { if (exporter.enabled(profileId, it) != it.name in link.export) exporter.setEnabled(profileId, it, it.name in link.export) }
+		if (enabled(profileId) != link.enabled) setEnabled(profileId, link.enabled)
+	}
 
 	/** Все ли разрешения выданы. */
 	suspend fun permissionsGranted(): Boolean {

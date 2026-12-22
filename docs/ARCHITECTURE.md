@@ -13,7 +13,7 @@ data/
                      OcrReader: картинки бланков на устройстве (Tesseract4Android, модели rus+eng скачиваются по согласию
                      пользователя из tessdata_fast) — слова с рамками раскладывает domain/OcrLayout в те же PdfFragment;
                      AiProtocol / AiRecognizer: внешний распознаватель по настройке пользователя (Anthropic, Gemini,
-                     OpenAI-совместимый), HttpURLConnection без библиотек; AiSettingsStore — filesDir/ai, вне копий
+                     OpenAI-совместимый), HttpURLConnection без библиотек; AiSettingsStore — filesDir/ai, вне копий Android; в файл копии — только с паролем
   registry/          ProfileRegistry (отдельная Room-БД) + открытие баз профилей по id
 reminders/           напоминания: AlarmManager, приёмники, уведомления, разрешения (Android, без UI)
 ui/                  Compose-экраны, ViewModel рядом с экраном, навигация, тема

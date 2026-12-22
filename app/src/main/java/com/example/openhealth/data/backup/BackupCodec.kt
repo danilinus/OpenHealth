@@ -31,6 +31,8 @@ data class BackupFile(
 	val version: Int = VERSION,
 	val createdAt: Long,
 	val profiles: List<BackupProfile>,
+	/** Настройки приложения; `null` — их не сохраняли или файл старой версии. */
+	val settings: SettingsBackup? = null,
 ) {
 	companion object {
 		const val FORMAT = "openhealth-backup"
@@ -70,8 +72,10 @@ object BackupCodec {
 	private const val KEY_BITS = 256
 	private const val TAG_BITS = 128
 
+	/** Без пароля ключ ИИ-сервиса и токены серверов в файл не пишутся ([SettingsBackup.withoutSecrets]). */
 	fun encode(file: BackupFile, password: String?): ByteArray {
-		val plain = json.encodeToString(BackupFile.serializer(), file).toByteArray(Charsets.UTF_8)
+		val safe = if (password.isNullOrEmpty()) file.copy(settings = file.settings?.withoutSecrets()) else file
+		val plain = json.encodeToString(BackupFile.serializer(), safe).toByteArray(Charsets.UTF_8)
 		if (password.isNullOrEmpty()) return plain
 		val random = SecureRandom()
 		val salt = ByteArray(16).also(random::nextBytes)

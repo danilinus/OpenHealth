@@ -1,9 +1,11 @@
 package com.example.openhealth.data.backup
 
+import com.example.openhealth.data.labs.AiConfig
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class BackupCodecTest {
@@ -51,6 +53,50 @@ class BackupCodecTest {
 	fun newerVersionIsRejected() {
 		val newer = BackupCodec.encode(file.copy(version = BackupFile.VERSION + 1), null)
 		assertFailsWith<BackupException> { BackupCodec.decode(newer, null) }
+	}
+
+	private val settings = SettingsBackup(
+		app = AppPreferences(themeMode = "DARK", amoled = true, snoozeMinutes = 15, reportFlags = setOf("A")),
+		health = mapOf("p1" to HealthLink(true, setOf("WEIGHT"), setOf("PULSE"))),
+		ai = AiConfig("OPENAI", "https://ai.example/v1", "test-key-1", "model-1"),
+		servers = mapOf("p1" to ServerLink("https://server.example", "test-token-1")),
+	)
+
+	@Test
+	fun settingsWithPasswordKeepSecrets() {
+		val full = file.copy(settings = settings)
+		assertEquals(full, BackupCodec.decode(BackupCodec.encode(full, "пароль"), "пароль"))
+	}
+
+	@Test
+	fun settingsWithoutPasswordHaveNoSecrets() {
+		val bytes = BackupCodec.encode(file.copy(settings = settings), null)
+		val text = bytes.toString(Charsets.UTF_8)
+		assertFalse("test-key-1" in text)
+		assertFalse("test-token-1" in text)
+		val read = BackupCodec.decode(bytes, null).settings!!
+		assertEquals(settings.app, read.app)
+		assertEquals(settings.health, read.health)
+		assertEquals("model-1", read.ai?.model)
+		assertTrue(read.secretsOmitted)
+		// Нечего было убирать — и предупреждать не о чем
+		assertFalse(SettingsBackup(ai = settings.ai!!.copy(key = "")).withoutSecrets().secretsOmitted)
+	}
+
+	@Test
+	fun oldFileHasNoSettings() {
+		val old = """{"format":"openhealth-backup","version":1,"createdAt":1,"profiles":[]}"""
+		assertNull(BackupCodec.decode(old.toByteArray(), null).settings)
+	}
+
+	@Test
+	fun restoredAiKeepsDeviceKeyOfSameService() {
+		val stripped = settings.withoutSecrets()
+		val device = settings.ai!!.copy(key = "device-key", model = "old")
+		assertEquals(settings.ai!!.copy(key = "device-key"), stripped.mergedAi(device))
+		assertEquals("", stripped.mergedAi(device.copy(url = "https://other.example"))?.key)
+		assertEquals(settings.ai, settings.mergedAi(device))
+		assertEquals(device, SettingsBackup().mergedAi(device))
 	}
 
 	@Test
