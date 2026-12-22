@@ -17,3 +17,15 @@ local.properties
 
 # сборка модулей (любой уровень)
 build/
+
+# IDE и локальные настройки
+/.idea/
+gradle/gradle-daemon-jvm.properties
+
+# секреты и личные данные
+*.jks
+*.keystore
+keystore.properties
+.env
+*.db
+/data/
