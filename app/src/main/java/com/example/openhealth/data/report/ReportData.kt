@@ -41,6 +41,8 @@ data class ReportData(
 	val charts: Boolean = true,
 	/** Крупный шрифт таблиц. */
 	val large: Boolean = false,
+	val title: Boolean = true,
+	val footer: Boolean = true,
 )
 
 /** Чистые вычисления отчёта: без Android, покрыты юнит-тестами. */

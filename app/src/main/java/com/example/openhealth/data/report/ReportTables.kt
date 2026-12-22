@@ -65,6 +65,9 @@ data class ReportOptions(
 	/** Имя профиля в шапке. */
 	val name: Boolean = true,
 	val large: Boolean = false,
+	/** Заголовок «Отчёт о здоровье» и колонтитул с номером страницы. */
+	val title: Boolean = true,
+	val footer: Boolean = true,
 )
 
 /** Ячейка таблицы; [strong] — выделить (результат вне нормы). */

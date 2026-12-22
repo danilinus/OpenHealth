@@ -94,8 +94,8 @@ fun ReportCard(repository: HealthRepository, profileName: String, modifier: Modi
 	if (open) ReportSheet(repository, profileName, onDismiss = { open = false })
 }
 
-/** Настройки вида отчёта, которые запоминаются. */
-private enum class ReportFlag { TABLES, TOTALS, CHARTS, TIME, NOTES, DAILY, NEWEST, NAME, LARGE }
+/** Настройки вида отчёта, которые запоминаются. NO_… — выключенное: у тех, кто уже сохранял вид, заголовок и колонтитул остаются. */
+private enum class ReportFlag { TABLES, TOTALS, CHARTS, TIME, NOTES, DAILY, NEWEST, NAME, LARGE, NO_TITLE, NO_FOOTER }
 
 private val DefaultFlags = setOf(ReportFlag.TABLES, ReportFlag.TIME, ReportFlag.NAME)
 
@@ -139,6 +139,7 @@ private fun ReportSheet(repository: HealthRepository, profileName: String, onDis
 			tables = ReportFlag.TABLES in flags, totals = ReportFlag.TOTALS in flags, charts = ReportFlag.CHARTS in flags,
 			time = ReportFlag.TIME in flags, notes = ReportFlag.NOTES in flags, daily = ReportFlag.DAILY in flags,
 			newestFirst = ReportFlag.NEWEST in flags, name = ReportFlag.NAME in flags, large = ReportFlag.LARGE in flags,
+			title = ReportFlag.NO_TITLE !in flags, footer = ReportFlag.NO_FOOTER !in flags,
 		)
 	}
 	val ready = chosen != null && (chosen.tables || chosen.totals || chosen.charts) &&
@@ -213,7 +214,9 @@ private fun ReportSheet(repository: HealthRepository, profileName: String, onDis
 						SwitchLine(stringResource(R.string.report_opt_newest), ReportFlag.NEWEST in flags, { set(ReportFlag.NEWEST, it) })
 						SwitchLine(stringResource(R.string.report_opt_large), ReportFlag.LARGE in flags, { set(ReportFlag.LARGE, it) })
 					}
+					SwitchLine(stringResource(R.string.report_opt_title), ReportFlag.NO_TITLE !in flags, { set(ReportFlag.NO_TITLE, !it) })
 					SwitchLine(stringResource(R.string.report_opt_name), ReportFlag.NAME in flags, { set(ReportFlag.NAME, it) })
+					SwitchLine(stringResource(R.string.report_opt_footer), ReportFlag.NO_FOOTER !in flags, { set(ReportFlag.NO_FOOTER, !it) })
 				}
 			}
 			Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

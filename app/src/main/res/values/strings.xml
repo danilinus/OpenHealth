@@ -239,6 +239,8 @@
 	<string name="report_opt_daily_hint">Среднее за день, у шагов и сна — сумма</string>
 	<string name="report_opt_newest">Сначала новые</string>
 	<string name="report_opt_name">Имя профиля в отчёте</string>
+	<string name="report_opt_title">Заголовок «Отчёт о здоровье»</string>
+	<string name="report_opt_footer">Номера страниц внизу</string>
 	<string name="report_opt_large">Крупный шрифт</string>
 	<string name="report_pressure">Артериальное давление</string>
 	<string name="report_mark">Отметка</string>

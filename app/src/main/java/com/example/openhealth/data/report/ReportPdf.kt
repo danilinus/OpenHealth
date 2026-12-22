@@ -94,17 +94,21 @@ class ReportPdf(private val context: Context) {
 			totals = options.totals,
 			charts = options.charts,
 			large = options.large,
+			title = options.title,
+			footer = options.footer,
 		)
 	}
 
 	/** Рисует отчёт в файл PDF во внутреннем кэше и возвращает адрес для «Поделиться». */
 	suspend fun write(data: ReportData): android.net.Uri = withContext(Dispatchers.IO) {
-		val dir = File(context.cacheDir, "reports").apply { mkdirs() }
-		dir.listFiles()?.forEach { it.delete() }
+		val root = File(context.cacheDir, "reports")
+		root.deleteRecursively()
+		// Своя папка у каждого отчёта: по прежнему адресу просмотрщик показал бы старый файл из своего кэша
+		val dir = File(root, System.currentTimeMillis().toString()).apply { mkdirs() }
 		val file = File(dir, "openhealth-${data.to}.pdf")
 		val document = PdfDocument()
 		try {
-			Writer(document, context).draw(data)
+			Writer(document, context, data.footer).draw(data)
 			file.outputStream().use { document.writeTo(it) }
 		} finally {
 			document.close()
@@ -113,11 +117,13 @@ class ReportPdf(private val context: Context) {
 	}
 
 	/** Постраничное рисование: A4, свои отступы, перенос на новую страницу, когда блок не помещается. */
-	private class Writer(private val document: PdfDocument, private val context: Context) {
+	private class Writer(private val document: PdfDocument, private val context: Context, private val footer: Boolean) {
 		private val width = 595
 		private val height = 842
 		private val margin = 40f
 		private val contentWidth = width - 2 * margin
+		/** Нижняя граница содержимого: под колонтитул, если он есть, оставлено место. */
+		private val bottom = height - margin - if (footer) 12f else 0f
 		private var page: PdfDocument.Page? = null
 		private var canvas: Canvas? = null
 		private var y = 0f
@@ -152,22 +158,24 @@ class ReportPdf(private val context: Context) {
 
 		private fun finishPage() {
 			val current = page ?: return
-			canvas!!.drawText(context.getString(R.string.report_footer, number), margin, height - 20f, small)
+			if (footer) canvas!!.drawText(context.getString(R.string.report_footer, number), margin, height - 20f, small)
 			document.finishPage(current)
 			page = null
 		}
 
 		/** Место под блок высотой [needed]: иначе новая страница. */
 		private fun ensure(needed: Float) {
-			if (page == null || y + needed > height - margin - 12f) newPage()
+			if (page == null || y + needed > bottom) newPage()
 		}
 
 		private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 		fun draw(data: ReportData) {
 			newPage()
-			canvas!!.drawText(context.getString(R.string.report_title), margin, y + 22f, title)
-			y += 34f
+			if (data.title) {
+				canvas!!.drawText(context.getString(R.string.report_title), margin, y + 22f, title)
+				y += 34f
+			}
 			if (data.profileName.isNotBlank()) {
 				canvas!!.drawText(data.profileName, margin, y + 12f, bodyBold)
 				y += 16f
@@ -255,48 +263,89 @@ class ReportPdf(private val context: Context) {
 
 		/**
 		 * Таблица с рамкой: название на всю ширину, шапка и строки. Столбцы — по содержимому, широкие тексты переносятся.
-		 * Узкая таблица (дата, давление, пульс) идёт по странице в несколько колонок, чтобы год записей не занял десять
-		 * листов; на каждой колонке и странице шапка повторяется.
+		 * Если всё помещается до конца страницы одной таблицей (при необходимости — с чуть меньшими отступами строк), она одна,
+		 * с просторной шапкой. Не помещается — узкая таблица (дата, давление, пульс) идёт в несколько колонок, чтобы год
+		 * записей не занял десять листов; на каждой колонке и странице шапка повторяется.
 		 */
 		private fun table(table: ReportTable, size: Float) {
 			val pad = size * 0.55f
-			val vertical = size * 0.32f
+			var vertical = size * 0.32f
 			val gap = 14f
 			val text = TextPaint(body).apply { textSize = size }
 			val strong = TextPaint(bodyBold).apply { textSize = size }
 			val head = TextPaint(bodyBold).apply { textSize = size * 0.92f }
 			val rows = table.rows.filter { !it.group }
 			// Ширина столбца — по самой длинной ячейке; шапка переносится по словам, поэтому от неё — самое длинное слово
-			val natural = table.columns.mapIndexed { c, title ->
-				val word = title.split(' ', '\n').maxOf { head.measureText(it) }
+			fun natural(whole: Boolean) = table.columns.mapIndexed { c, title ->
+				val word = if (whole) title.split('\n').maxOf { head.measureText(it) } else title.split(' ', '\n').maxOf { head.measureText(it) }
 				maxOf(word, rows.maxOfOrNull { r -> r.cells.getOrNull(c)?.let { cell -> (if (cell.strong) strong else text).measureText(cell.text) } ?: 0f } ?: 0f, size * 2.6f) + 2 * pad + 1f
 			}
-			val widths = fit(natural, contentWidth)
-			val total = widths.sum()
-			val columns = ((contentWidth + gap) / (total + gap)).toInt().coerceIn(1, 3)
+			// Выравнивание — по ширине содержимого: столбец, широкий только из-за шапки, остаётся по центру
+			val base = fit(natural(whole = false), contentWidth)
+			var widths = base
+			var total = widths.sum()
+			var columns = ((contentWidth + gap) / (total + gap)).toInt().coerceIn(1, 3)
 
 			fun layout(value: String, paint: TextPaint, width: Float, center: Boolean) =
 				StaticLayout.Builder.obtain(value, 0, value.length, paint, (width - 2 * pad).toInt().coerceAtLeast(1))
 					.setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
 			// Первый столбец — слева, если это текст (показатель), остальные — по центру; длинные тексты читаются слева
-			fun centered(c: Int) = widths[c] < contentWidth * 0.32f && !(c == 0 && widths[c] > contentWidth * 0.2f)
+			fun centered(c: Int) = base[c] < contentWidth * 0.32f && !(c == 0 && base[c] > contentWidth * 0.2f)
 			fun row(cells: List<Pair<String, TextPaint>>): TableRow {
 				val made = cells.mapIndexed { c, (value, paint) -> layout(value, paint, widths[c], centered(c)) }
 				return TableRow(made, made.maxOf { it.height } + 2 * vertical)
 			}
 			fun wide(value: String, paint: TextPaint, group: Boolean) = layout(value, paint, total, center = !group).let { TableRow(listOf(it), it.height + 2 * vertical, group = true) }
 
-			val top = listOfNotNull(table.title.takeIf { it.isNotBlank() }?.let { wide(it, strong, group = false) }, row(table.columns.map { it to head }))
-			val topHeight = top.sumOf { it.height.toDouble() }.toFloat()
-			val lines = table.rows.map { r -> if (r.group) wide(r.cells.first().text, strong, group = true) else row(r.cells.map { it.text to if (it.strong) strong else text }) }
-			val bottom = height - margin - 12f
-			ensure(topHeight + lines.take(2).sumOf { it.height.toDouble() }.toFloat() + 8f)
+			fun top() = listOfNotNull(table.title.takeIf { it.isNotBlank() }?.let { wide(it, strong, group = false) }, row(table.columns.map { it to head }))
+			fun lines() = table.rows.map { r -> if (r.group) wide(r.cells.first().text, strong, group = true) else row(r.cells.map { it.text to if (it.strong) strong else text }) }
+			fun List<TableRow>.sum() = sumOf { it.height.toDouble() }.toFloat()
+			// Одной таблицей: шапка не переносится, если есть место; строки сжимаются, только когда без этого не войти
+			fun single(): Boolean {
+				val normal = Triple(widths, total, vertical)
+				natural(whole = true).takeIf { it.sum() <= contentWidth }?.let { widths = it; total = it.sum() }
+				for (part in listOf(0.32f, 0.26f, 0.2f, 0.14f)) {
+					vertical = size * part
+					if (y + top().sum() + lines().sum() <= bottom) return true
+				}
+				widths = normal.first
+				total = normal.second
+				vertical = normal.third
+				return false
+			}
+			ensure(top().sum() + lines().take(2).sum() + 8f)
+			var one = single()
+			// Осталась нижняя треть листа, и таблица не входит в неё даже колонками — целиком на следующем листе читается лучше
+			if (!one && y > margin) {
+				val room = bottom - y
+				if (room < (bottom - margin) / 3 && lines().sum() > columns * (room - top().sum())) {
+					newPage()
+					one = single()
+				}
+			}
+			if (one) {
+				columns = 1
+			} else if (columns > 1) {
+				// Колонками — тоже чуть плотнее, если тогда пара последних строк не уйдёт на новый лист
+				val normal = vertical
+				val fits = listOf(0.32f, 0.26f, 0.2f, 0.14f).any { part ->
+					vertical = size * part
+					val rows = lines()
+					y + top().sum() + rows.sum() / columns + rows.maxOf { it.height } <= bottom
+				}
+				if (!fits) vertical = normal
+			}
+			val top = top()
+			val topHeight = top.sum()
+			val lines = lines()
 			var next = 0
 			while (next < lines.size) {
 				if (y + topHeight + lines[next].height > bottom && y > margin) newPage()
 				val start = y
 				// Строк в колонке: сколько войдёт, а на последней странице — поровну, чтобы колонки кончались вместе
 				val rest = lines.size - next
+				// Остаток, который входит одной таблицей, не делится
+				if (start + topHeight + lines.drop(next).sum() <= bottom) columns = 1
 				val even = (rest + columns - 1) / columns
 				var lowest = start
 				for (column in 0 until columns) {
@@ -309,7 +358,8 @@ class ReportPdf(private val context: Context) {
 					// Хотя бы одна строка — всегда, даже если она выше страницы; подзаголовок не остаётся последним
 					while (next < lines.size && (count == 0 || (start + used + lines[next].height <= bottom && (columns == 1 || count < even)))) {
 						val lone = lines[next].group && next + 1 < lines.size && start + used + lines[next].height + lines[next + 1].height > bottom
-						if (lone && count > 0) break
+						val lastInColumn = lines[next].group && columns > 1 && count == even - 1 && next + 1 < lines.size
+						if ((lone || lastInColumn) && count > 0) break
 						placed += lines[next]
 						used += lines[next].height
 						next++
