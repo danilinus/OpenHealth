@@ -68,7 +68,8 @@ class CourseByAmountTest {
 		val resolved = ScheduleCalculator.resolveCourse(course(), emptyMap(), start)
 		val medication = Medication(id = "m", name = "Тестовый", stockAmount = BigDecimal.ZERO, lowStockNotify = true, lowStockDays = 30)
 		val far = LocalDateTime.of(start.plusDays(43), LocalTime.NOON) // до курса 47 дней
-		assertEquals(47, StockCalculator.daysLeft(BigDecimal.ZERO, listOf(resolved), DoseUnit.TABLET, far))
+		// Приём через 47 дней: с завтрашнего до него 46
+		assertEquals(46, StockCalculator.daysLeft(BigDecimal.ZERO, listOf(resolved), DoseUnit.TABLET, far))
 		assertFalse(StockCalculator.needsLowStockNotice(medication, listOf(resolved), far), "курс через 47 дней, порог 30")
 		val near = LocalDateTime.of(start.plusDays(70), LocalTime.NOON) // до курса 20 дней
 		assertTrue(StockCalculator.needsLowStockNotice(medication, listOf(resolved), near), "курс через 20 дней, порог 30")

@@ -109,6 +109,17 @@ object DoseLogic {
 			.copy(status = status, takenAt = now, dosage = previous?.dosage ?: schedule.dosage, deleted = false)
 
 	/**
+	 * Отметка приёма [dose] для окна правки. Принятый — как есть; иначе (нет отметки, пропущен, отложен) — заготовка в
+	 * статусе PLANNED с дозой графика и плановым временем (не позже [now]).
+	 */
+	fun slotDraft(dose: PlannedDose, now: Long, newId: String): DoseEvent {
+		val event = dose.event
+		if (event?.status == DoseStatus.TAKEN) return if (event.dosage == null) event.copy(dosage = dose.schedule.dosage) else event
+		return (event ?: DoseEvent(id = newId, medicationId = dose.medication.id, scheduleId = dose.schedule.id, plannedAt = dose.plannedAt, takenAt = now))
+			.copy(status = DoseStatus.PLANNED, takenAt = minOf(dose.plannedAt, now), dosage = event?.dosage ?: dose.schedule.dosage, snoozedUntil = null)
+	}
+
+	/**
 	 * Остаток препарата при переходе отметки из [previous] в [next] (`null` — отметки нет).
 	 * Сначала возвращается то, что списала прежняя отметка TAKEN, затем списывается новая. Остаток не уходит ниже нуля.
 	 */

@@ -55,8 +55,9 @@ object StockCalculator {
 	/**
 	 * На сколько дней хватит [stock], если принимать по [schedules] с момента [now]: приёмы идут по реальному графику,
 	 * а не по среднему расходу (при курсе «30 дней приём, 60 пауза» среднее занизило бы расход втрое). Считаются дни
-	 * (с сегодняшнего, и в паузе тоже: при нулевом остатке это дни до первого приёма курса)
-	 * до первого приёма, на который остатка уже не хватает. `null` — расхода нет или остатка хватает дольше [HORIZON_DAYS].
+	 * до первого приёма, на который остатка уже не хватает: с сегодняшнего, если сегодня ещё есть приём, иначе с
+	 * завтрашнего (сегодняшние приёмы позади — при 25 таблетках по одной в день хватит на 25 дней, а не на 26).
+	 * `null` — расхода нет или остатка хватает дольше [HORIZON_DAYS].
 	 */
 	fun daysLeft(stock: BigDecimal, schedules: Collection<Schedule>, stockUnit: DoseUnit?, now: java.time.LocalDateTime): Int? {
 		val counted = schedules.filter { !it.deleted && (stockUnit == null || DoseUnitOptions.countsAgainstStock(it.dosageUnit, stockUnit)) }
@@ -66,8 +67,9 @@ object StockCalculator {
 			ScheduleCalculator.plannedMoments(schedule, today, today.plusDays(HORIZON_DAYS)).filter { it.isAfter(now) }.map { it to schedule.dosage }
 		}.sortedBy { it.first }
 		var left = stock
+		val firstDay = if (moments.firstOrNull()?.first?.toLocalDate() == today) today else today.plusDays(1)
 		for ((moment, dosage) in moments) {
-			if (left < dosage) return java.time.temporal.ChronoUnit.DAYS.between(today, moment.toLocalDate()).toInt()
+			if (left < dosage) return java.time.temporal.ChronoUnit.DAYS.between(firstDay, moment.toLocalDate()).toInt()
 			left = left.subtract(dosage)
 		}
 		return null
@@ -87,6 +89,9 @@ object StockCalculator {
 	}
 
 	private const val HORIZON_DAYS = 400L
+
+	/** Остаток после пополнения на [amount]: к нынешнему [stock] (не велся — от нуля). */
+	fun afterRefill(stock: BigDecimal?, amount: BigDecimal): BigDecimal = (stock ?: BigDecimal.ZERO).add(amount)
 
 	/** Пора уведомить о низком остатке: остаток не выше порога и пользователь включил уведомление. */
 	fun needsLowStockNotice(medication: Medication, schedules: Collection<Schedule> = emptyList(), now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Boolean =

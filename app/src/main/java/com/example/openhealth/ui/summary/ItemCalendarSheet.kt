@@ -111,7 +111,10 @@ import com.example.openhealth.ui.common.RowActions
 import com.example.openhealth.ui.common.TooltipIconButton
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import com.example.openhealth.domain.Schedule
+import com.example.openhealth.ui.common.formatAmount
 import com.example.openhealth.ui.common.formatDate
+import com.example.openhealth.ui.profile.doseUnitRes
 import com.example.openhealth.ui.common.formatTime
 import com.example.openhealth.ui.common.startOfDayMillis
 import com.example.openhealth.ui.common.toLocalDateTime
@@ -142,6 +145,10 @@ private class MonthData(
 	val doses: List<PlannedDose>,
 	val records: List<RecordEntry>,
 	val manual: List<DoseEvent> = emptyList(),
+	/** Отметки приёмов по графику: график и плановый момент → отметка (доза, время, заметка). */
+	val marks: Map<Pair<String, LocalDateTime>, DoseEvent> = emptyMap(),
+	/** Графики препарата: доза и её единица, если в отметке их нет. */
+	val schedules: Map<String, Schedule> = emptyMap(),
 )
 
 /** За сколько месяцев назад можно листать календарь. */
@@ -164,13 +171,15 @@ private fun monthFlow(repository: HealthRepository, target: CalendarTarget, mont
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeSchedules(),
 			repository.observeNightThreshold(),
-		) { events, schedules, threshold -> DoseActions.unscheduledTaken(events, schedules) to threshold }.mapLatest { (unscheduled, threshold) ->
+		) { events, schedules, threshold -> Triple(events, schedules, threshold) }.mapLatest { (events, schedules, threshold) ->
+			val unscheduled = DoseActions.unscheduledTaken(events, schedules)
 			val doses = repository.plannedDoses(from, to).filter { it.medicationId == id }
 			val planOverview = PeriodOverview.medications(doses, from, to, LocalDateTime.now(), threshold).firstOrNull()
 				?: MedicationOverview(id, generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.map { it to DayMark.NONE }.toList(), 0, 0, 0)
 			val manual = unscheduled.filter { it.medicationId == id }
 			val overview = PeriodOverview.withManual(planOverview, id, from, to, manual.map { it.takenAt.toLocalDateTime() })!!
-			MonthData(overview, doses, emptyList(), manual)
+			val marks = events.mapNotNull { e -> e.scheduleId?.let { s -> e.plannedAt?.let { (s to it.toLocalDateTime()) to e } } }.toMap()
+			MonthData(overview, doses, emptyList(), manual, marks, schedules.filter { it.medicationId == id }.associateBy { it.id })
 		}
 		is CalendarTarget.OfMeasurement -> combine(
 			repository.observeRecords(id, fromMillis, toMillis),
@@ -200,6 +209,8 @@ fun ItemCalendarSheet(
 	onAddManualDose: (medicationId: String, day: LocalDate, time: LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
 	onEditManualDose: (DoseEvent) -> Unit,
+	/** Правка приёма по графику: доза, время, заметка. */
+	onEditSlot: (medicationId: String, scheduleId: String, moment: LocalDateTime) -> Unit,
 	onEditRecord: (RecordEntry) -> Unit,
 	onDeleteRecord: (RecordEntry) -> Unit,
 ) {
@@ -295,6 +306,7 @@ fun ItemCalendarSheet(
 							onAddManualDose = { time -> onAddManualDose(id, day, time) },
 							onDeleteManualDose = onDeleteManualDose,
 							onEditManualDose = onEditManualDose,
+							onEditSlot = { scheduleId, moment -> onEditSlot(id, scheduleId, moment) },
 							onEditRecord = onEditRecord,
 							onDeleteRecord = onDeleteRecord,
 						)
@@ -332,7 +344,7 @@ private fun ItemMonthPage(
 	val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
 	val counts = loaded?.overview?.counts.orEmpty()
 	Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-		val summary = loaded?.overview?.let { overview ->
+		val summary = loaded?.overview?.takeIf { it.planned > 0 }?.let { overview ->
 			stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
 				if (overview.failed > 0) " · " + stringResource(R.string.summary_missed_count, overview.failed) else ""
 		} ?: " "
@@ -373,7 +385,9 @@ private fun ItemMonthPage(
 	}
 }
 
-/** Клетка дня: число месяца и отметка. При нескольких приёмах над маленькой галочкой — «выполнено/всего». */
+/**
+ * Клетка дня: число месяца и отметка. План виден сразу: принятый день залит, день, когда приём ещё предстоит, —
+ * подкрашен и обведён цветом темы, а день без приёма остаётся без фона, с приглушённым числом. При нескольких приёмах над маленькой галочкой — «выполнено/всего». */
 @Composable
 private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, selected: Boolean, isToday: Boolean, enabled: Boolean, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
@@ -381,7 +395,14 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 		DayMark.TAKEN -> colors.primaryContainer
 		DayMark.MISSED, DayMark.SKIPPED -> colors.surfaceContainerHighest
 		DayMark.PARTIAL -> colors.secondaryContainer
-		else -> colors.surfaceContainer
+		DayMark.PENDING -> colors.primaryContainer.copy(alpha = 0.35f)
+		DayMark.NONE -> Color.Transparent
+	}
+	val frame = when {
+		selected -> 2.dp to colors.primary
+		isToday -> 2.dp to colors.outline
+		mark == DayMark.PENDING -> 1.5.dp to colors.primary.copy(alpha = 0.55f)
+		else -> null
 	}
 	val tint = when (mark) {
 		DayMark.TAKEN -> SuccessGreen
@@ -395,13 +416,17 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 			.aspectRatio(0.8f)
 			.clip(MaterialTheme.shapes.medium)
 			.background(container)
-			.then(if (selected) Modifier.border(2.dp, colors.primary, MaterialTheme.shapes.medium) else if (isToday) Modifier.border(1.dp, colors.outline, MaterialTheme.shapes.medium) else Modifier)
+			.then(frame?.let { (width, color) -> Modifier.border(width, color, MaterialTheme.shapes.medium) } ?: Modifier)
 			.clickable(enabled = enabled, onClick = onClick)
 			.padding(vertical = 4.dp),
 		horizontalAlignment = Alignment.CenterHorizontally,
 		verticalArrangement = Arrangement.Center,
 	) {
-		Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+		Text(
+			date.dayOfMonth.toString(),
+			style = MaterialTheme.typography.labelMedium,
+			color = if (mark == DayMark.NONE && !isToday && !selected) colors.onSurfaceVariant.copy(alpha = 0.6f) else colors.onSurface,
+		)
 		val many = (count?.planned ?: 0) > 1
 		if (many && mark != DayMark.NONE) {
 			Text("${count!!.done}/${count.planned}", fontSize = 11.sp, lineHeight = 12.sp, color = tint, maxLines = 1)
@@ -418,7 +443,9 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 			DayMark.MISSED -> com.example.openhealth.ui.common.MissedMark(tint, if (many) 20.dp else 22.dp)
 			DayMark.SKIPPED -> Icon(Icons.Default.Close, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
 			DayMark.PARTIAL -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
-			DayMark.PENDING -> Box(Modifier.size(10.dp).border(1.5.dp, colors.outline, androidx.compose.foundation.shape.CircleShape))
+			DayMark.PENDING -> Box(
+				Modifier.padding(vertical = 5.dp).size(12.dp).border(2.dp, colors.primary, androidx.compose.foundation.shape.CircleShape),
+			)
 			DayMark.NONE -> Unit
 		}
 	}
@@ -451,6 +478,7 @@ private fun DayDetails(
 	onAddManualDose: (LocalTime) -> Unit,
 	onDeleteManualDose: (DoseEvent) -> Unit,
 	onEditManualDose: (DoseEvent) -> Unit,
+	onEditSlot: (scheduleId: String, moment: LocalDateTime) -> Unit,
 	onEditRecord: (RecordEntry) -> Unit,
 	onDeleteRecord: (RecordEntry) -> Unit,
 ) {
@@ -469,9 +497,19 @@ private fun DayDetails(
 				} else {
 					doses.forEach { dose ->
 						val mark = DoseMark.of(dose.status)
+						val event = data?.marks?.get(dose.scheduleId to dose.moment)
+						val schedule = data?.schedules?.get(dose.scheduleId)
 						Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-							Column(Modifier.weight(1f)) {
-								Text(formatTime(dose.moment.toLocalTime()), style = MaterialTheme.typography.titleMedium)
+							// Касание приёма — правка: другая доза, время, заметка
+							Column(
+								Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+									.clickable(onClickLabel = stringResource(R.string.edit)) { onEditSlot(dose.scheduleId, dose.moment) }
+									.padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+							) {
+								Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+									Text(formatTime(dose.moment.toLocalTime()), style = MaterialTheme.typography.titleMedium)
+									Icon(Icons.Default.Edit, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+								}
 								Text(
 									stringResource(
 										when (mark) {
@@ -487,6 +525,15 @@ private fun DayDetails(
 										DoseMark.UNKNOWN -> colors.onSurfaceVariant
 									},
 								)
+								// Доза этого дня, фактическое время, если принято не по плану, и заметка
+								val amount = (event?.dosage ?: schedule?.dosage)?.let { formatAmount(it) + " " + stringResource(doseUnitRes(schedule?.dosageUnit ?: target.medication.unit)) }
+								val takenAt = event?.takeIf { mark == DoseMark.TAKEN }?.takenAt?.toLocalDateTime()?.toLocalTime()?.let(::formatTime)
+									?.takeIf { it != formatTime(dose.moment.toLocalTime()) }?.let { stringResource(R.string.calendar_taken_at, it) }
+								Text(
+									listOfNotNull(amount, takenAt, event?.note?.takeIf { it.isNotBlank() }).joinToString(" · "),
+									style = MaterialTheme.typography.bodySmall,
+									color = colors.onSurfaceVariant,
+								)
 							}
 							DoseStatusSelector(mark = mark, onMarkChange = { onSetSlotMark(dose.scheduleId, dose.moment, it) })
 						}
@@ -500,9 +547,18 @@ private fun DayDetails(
 				val manual = data?.manual.orEmpty().filter { it.takenAt.toLocalDateTime().toLocalDate() == day }.sortedBy { it.takenAt }
 				manual.forEach { event ->
 					Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-						Text(formatTime(event.takenAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
-						Spacer(Modifier.width(12.dp))
-						Text(stringResource(R.string.calendar_manual), style = MaterialTheme.typography.bodyMedium, color = SuccessGreen, modifier = Modifier.weight(1f))
+						Row(
+							Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.edit)) { onEditManualDose(event) }.padding(vertical = 4.dp),
+							verticalAlignment = Alignment.CenterVertically,
+						) {
+							Text(formatTime(event.takenAt.toLocalDateTime().toLocalTime()), style = MaterialTheme.typography.titleMedium)
+							Spacer(Modifier.width(12.dp))
+							Column {
+								Text(stringResource(R.string.calendar_manual), style = MaterialTheme.typography.bodyMedium, color = SuccessGreen)
+								val details = listOfNotNull(event.dosage?.let { formatAmount(it) + " " + stringResource(doseUnitRes(target.medication.unit)) }, event.note.takeIf { it.isNotBlank() })
+								if (details.isNotEmpty()) Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+							}
+						}
 						EntryActions(onEdit = { onEditManualDose(event) }, onDelete = { onDeleteManualDose(event) })
 					}
 				}

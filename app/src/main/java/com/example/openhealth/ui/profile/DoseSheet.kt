@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.domain.DoseEvent
+import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.ui.common.DayDialog
@@ -76,6 +79,8 @@ fun DoseSheet(
 	initialMedicationId: String? = null,
 	medications: List<Medication>,
 	dosageHints: Map<String, BigDecimal>,
+	/** Единица дозы графика, если правится приём по графику; `null` — единица препарата. */
+	doseUnit: DoseUnit? = null,
 	onDismiss: () -> Unit,
 	onSave: (DoseEvent) -> Unit,
 ) {
@@ -96,7 +101,7 @@ fun DoseSheet(
 	val future = LocalDateTime.of(date, time).isAfter(LocalDateTime.now())
 	val amount = parseAmount(dosage) ?: BigDecimal.ZERO
 	val doseValid = amount.signum() > 0
-	val step = if (medication != null && medication.unit in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
+	val step = if (medication != null && (doseUnit ?: medication.unit) in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
 
 	fun save() {
 		val chosen = medicationId
@@ -150,13 +155,14 @@ fun DoseSheet(
 						TimeText(formatTime(time), future)
 					}
 					Tile(label = stringResource(R.string.record_date), modifier = Modifier.weight(1f), onClick = { editingDay = true }) {
-						Text(formatDate(date), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false)
+						// Дата видна целиком: на узкой плитке и с крупным шрифтом — мельче, а не обрезана
+						Text(formatDate(date), style = MaterialTheme.typography.titleLarge, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 22.sp))
 					}
 				}
 				Tile(label = stringResource(R.string.dose_amount), modifier = Modifier.fillMaxWidth().height(96.dp)) {
 					AmountStepper(
 						text = dosage,
-						unit = medication?.let { stringResource(doseUnitRes(it.unit)) }.orEmpty(),
+						unit = medication?.let { stringResource(doseUnitRes(doseUnit ?: it.unit)) }.orEmpty(),
 						onText = { dosage = it },
 						onLess = { haptics.tick(); dosage = formatAmount((amount - step).max(BigDecimal.ZERO)) },
 						onMore = { haptics.tick(); dosage = formatAmount(amount + step) },

@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
+import com.example.openhealth.domain.StockCalculator
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -304,6 +305,16 @@ class ProfileViewModel(
 		}
 	}
 
+	/**
+	 * Приём графика [scheduleId] на [moment] как отметка для правки (доза, время, заметка) и единица его дозы. Отметки ещё
+	 * нет — заготовка в статусе PLANNED: остаток она не списала, и при сохранении возвращать будет нечего.
+	 */
+	suspend fun slotForEdit(medicationId: String, scheduleId: String, moment: LocalDateTime): Pair<DoseEvent, com.example.openhealth.domain.DoseUnit>? {
+		val dose = dosesOf(medicationId, moment.toLocalDate()).firstOrNull { it.schedule.id == scheduleId && it.plannedAt.toLocalDateTime(zone) == moment }
+			?: return null
+		return DoseLogic.slotDraft(dose, now(), doseKey(dose).eventId()) to dose.schedule.dosageUnit
+	}
+
 	private suspend fun dosesOf(medicationId: String, day: LocalDate): List<PlannedDose> {
 		val medications = repo.observeMedications().first().associateBy { it.id }
 		val schedules = repo.observeSchedules(medicationId).first()
@@ -325,6 +336,15 @@ class ProfileViewModel(
 		val now = now()
 		stockLock.withLock { repo.saveMedication(medication.copy(createdAt = created(medication.createdAt, now), updatedAt = now)) }
 		onMedicationChanged(medication.id)
+	}
+
+	/** Пополняет остаток препарата на [amount]: к остатку на момент сохранения, а не к тому, что был при открытии окна. */
+	fun refillStock(medicationId: String, amount: java.math.BigDecimal) = viewModelScope.launch {
+		stockLock.withLock {
+			val medication = repo.observeMedications().first().firstOrNull { it.id == medicationId } ?: return@launch
+			repo.saveMedication(medication.copy(stockAmount = StockCalculator.afterRefill(medication.stockAmount, amount), updatedAt = now()))
+		}
+		onMedicationChanged(medicationId)
 	}
 
 	fun deleteMedication(id: String) = viewModelScope.launch {

@@ -71,6 +71,24 @@ class DoseLogicTest {
 	}
 
 	@Test
+	fun editingSlotChargesStockOnceWithNewDose() {
+		val at8 = day.atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+		val dose = PlannedDose(schedule, medication, at8, null)
+		// Отметки не было: заготовка с дозой графика, остаток она не списала
+		val draft = DoseLogic.slotDraft(dose, at8 + 1000, "new")
+		assertEquals(DoseStatus.PLANNED, draft.status)
+		assertEquals(at8, draft.takenAt)
+		assertEquals(schedule.dosage, draft.dosage)
+		val four = draft.copy(status = DoseStatus.TAKEN, dosage = BigDecimal("4"))
+		assertEquals(0, BigDecimal("6").compareTo(DoseLogic.stockAfter(medication, draft, four).stockAmount))
+		// Уже принят на 2: доза стала 4 — списываются ещё 2
+		val marked = four.copy(dosage = BigDecimal("2"))
+		val again = DoseLogic.slotDraft(dose.copy(event = marked), at8 + 1000, "x")
+		assertEquals(marked, again)
+		assertEquals(0, BigDecimal("6").compareTo(DoseLogic.stockAfter(medication.copy(stockAmount = BigDecimal("8")), again, four).stockAmount))
+	}
+
+	@Test
 	fun skippedDoesNotTouchStock() {
 		val skipped = DoseEvent(id = "e2", medicationId = "m1", takenAt = 0, status = DoseStatus.SKIPPED, dosage = BigDecimal("2"))
 		val result = DoseLogic.stockAfter(medication, null, skipped)

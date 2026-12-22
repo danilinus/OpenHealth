@@ -4,7 +4,35 @@ package com.example.openhealth.ui.profile
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import com.example.openhealth.ui.common.DayDialog
+import com.example.openhealth.ui.common.formatDate
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
@@ -36,7 +64,6 @@ import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.Schedule
 import androidx.compose.foundation.layout.Column
 import com.example.openhealth.ui.common.ActionIcons
-import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.FormSection
 import com.example.openhealth.ui.common.HorizontalNumberWheel
 import com.example.openhealth.ui.common.SwitchLine
@@ -86,6 +113,19 @@ class PatternState(
 	val amount: java.math.BigDecimal? get() = takeAmountText.toIntOrNull()?.takeIf { it >= 1 }?.toBigDecimal()
 	val pause: Int? get() = pauseDays.toIntOrNull()?.takeIf { it >= 0 }
 	val end: LocalDate? get() = endDate.takeIf { hasEnd }
+
+	/** Дней от начала до окончания, оба включительно; меньше 1 — окончание раньше начала. */
+	val lengthDays: Int get() = java.time.temporal.ChronoUnit.DAYS.between(startDate, endDate).toInt() + 1
+
+	/** Длина приёма в днях: сдвигает дату окончания. */
+	fun setLength(days: Int) { endDate = startDate.plusDays(days - 1L) }
+
+	/** Новое начало: длина приёма остаётся прежней, окончание сдвигается вместе с ним. */
+	fun moveStart(date: LocalDate) {
+		val days = lengthDays
+		startDate = date
+		if (days >= 1) setLength(days)
+	}
 
 	val periodError: Int?
 		get() = when {
@@ -217,10 +257,15 @@ fun SchedulePatternFields(state: PatternState, attempted: Boolean, allowRotation
 		}
 	}
 	FormSection(stringResource(R.string.sched_page_dates)) {
-		// Дата окончания появляется справа от даты начала
-		Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-			DateField(stringResource(R.string.schedule_start), state.startDate, onChange = { state.startDate = it }, modifier = Modifier.weight(1f))
-			if (state.hasEnd) DateField(stringResource(R.string.schedule_end), state.endDate, onChange = { state.endDate = it }, modifier = Modifier.weight(1f))
+		// Справа от начала — окончание и под ним число дней: меняется одно, другое пересчитывается само
+		Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+			DateCell(stringResource(R.string.schedule_start), state.startDate, onChange = state::moveStart, modifier = Modifier.weight(1f).fillMaxHeight())
+			if (state.hasEnd) {
+				Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+					DateCell(stringResource(R.string.schedule_end), state.endDate, onChange = { state.endDate = it }, modifier = Modifier.fillMaxWidth())
+					LengthCell(state.lengthDays, onChange = state::setLength, modifier = Modifier.fillMaxWidth())
+				}
+			}
 		}
 		if (state.hasEnd && state.endError) {
 			Text(stringResource(R.string.error_end_before_start), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -298,4 +343,69 @@ private fun RotationEditor(state: PatternState, onEdit: (day: Int, time: LocalTi
 		label = { Text(stringResource(R.string.rotation_add_day)) },
 		leadingIcon = { Icon(ActionIcons.add, contentDescription = null) },
 	)
+}
+
+/** Дата в половину ширины: компактнее [com.example.openhealth.ui.common.DateField], чтобы «26 апр. 2027 г.» вставала в строку. */
+@Composable
+private fun DateCell(label: String, value: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier) {
+	var open by remember { mutableStateOf(false) }
+	val colors = MaterialTheme.colorScheme
+	Surface(onClick = { open = true }, shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = modifier) {
+		Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+			Icon(Icons.Rounded.Event, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+			Column {
+				Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+				Text(formatDate(value), style = MaterialTheme.typography.bodyMedium)
+			}
+		}
+	}
+	if (open) DayDialog(value, onConfirm = { onChange(it); open = false }, onDismiss = { open = false })
+}
+
+/**
+ * Длина приёма: число дней вводится прямо в карточке. Пустое поле ничего не меняет, а при уходе из него возвращается
+ * нынешнее число. Касание выделяет число — новое вводится сразу поверх.
+ */
+@Composable
+private fun LengthCell(days: Int, onChange: (Int) -> Unit, modifier: Modifier) {
+	val colors = MaterialTheme.colorScheme
+	val shown = if (days >= 1) days.toString() else ""
+	var field by remember { mutableStateOf(TextFieldValue(shown)) }
+	var focused by remember { mutableStateOf(false) }
+	val focus = remember { FocusRequester() }
+	val focusManager = LocalFocusManager.current
+	LaunchedEffect(days, focused) {
+		if (!focused && field.text != shown || focused && field.text.isNotEmpty() && field.text.toIntOrNull() != days) field = TextFieldValue(shown, TextRange(shown.length))
+	}
+	// Выделение — после того как касание само поставит курсор
+	LaunchedEffect(focused) { if (focused) field = field.copy(selection = TextRange(0, field.text.length)) }
+	Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh, modifier = modifier) {
+		Row(
+			Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { focus.requestFocus() }
+				.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+			verticalAlignment = Alignment.CenterVertically,
+			horizontalArrangement = Arrangement.spacedBy(10.dp),
+		) {
+			Icon(Icons.Rounded.DateRange, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+			Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+				Box(Modifier.width(IntrinsicSize.Min).widthIn(min = 16.dp)) {
+					BasicTextField(
+						value = field,
+						onValueChange = { next ->
+							val digits = next.text.filter(Char::isDigit).trimStart('0').take(4)
+							field = if (digits == next.text) next else TextFieldValue(digits, TextRange(digits.length))
+							digits.toIntOrNull()?.takeIf { it != days }?.let(onChange)
+						},
+						singleLine = true,
+						textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.primary),
+						cursorBrush = SolidColor(colors.primary),
+						keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+						keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+						modifier = Modifier.focusRequester(focus).onFocusChanged { focused = it.isFocused },
+					)
+				}
+				Text(pluralStringResource(R.plurals.days_word, days.coerceAtLeast(0)), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+			}
+		}
+	}
 }

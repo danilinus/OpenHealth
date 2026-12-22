@@ -96,6 +96,8 @@ fun MedicationsTab(
 	onAdd: () -> Unit,
 	onEdit: (Medication) -> Unit,
 	onDelete: (Medication) -> Unit,
+	/** Касание остатка: пополнить его. */
+	onRefill: (Medication) -> Unit = {},
 	onAddSchedule: (Medication?) -> Unit = {},
 	onEditSchedule: (Schedule) -> Unit = {},
 	onDeleteSchedule: (Schedule) -> Unit = {},
@@ -138,6 +140,7 @@ fun MedicationsTab(
 						schedules = schedulesByMedication[medication.id].orEmpty(),
 						onEdit = { onEdit(medication) },
 						onDelete = { deleting = medication },
+						onRefill = { onRefill(medication) },
 						onAddSchedule = { onAddSchedule(medication) },
 						onEditSchedule = onEditSchedule,
 						takenCounts = takenCounts,
@@ -184,6 +187,7 @@ private fun MedicationCard(
 	schedules: List<Schedule>,
 	onEdit: () -> Unit,
 	onDelete: () -> Unit,
+	onRefill: () -> Unit,
 	onAddSchedule: () -> Unit,
 	onEditSchedule: (Schedule) -> Unit,
 	onDeleteSchedule: (Schedule) -> Unit,
@@ -245,7 +249,8 @@ private fun MedicationCard(
 			val badges = buildList {
 				if (stock != null) {
 					// Остатка не хватит уже на первый приём после паузы: пауза — не нехватка, важно, когда он понадобится
-					val pause = resume != null && daysLeft == resume
+					// (дни считаются с завтрашнего, поэтому до приёма через resume дней — resume - 1)
+					val pause = resume != null && daysLeft == resume - 1
 					val text = if (daysLeft == null || pause) {
 						stringResource(R.string.med_stock, formatAmount(stock), stockUnit)
 					} else {
@@ -269,7 +274,8 @@ private fun MedicationCard(
 			}
 			if (badges.isNotEmpty()) {
 				Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-					badges.forEach { (text, warn, icon) -> Badge(text, warn, icon) }
+					// Первая плашка — остаток (если ведётся): касание открывает пополнение
+					badges.forEachIndexed { i, (text, warn, icon) -> Badge(text, warn, icon, onClick = onRefill.takeIf { i == 0 && stock != null }) }
 				}
 			}
 			HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
@@ -336,17 +342,29 @@ private fun MedicationCard(
 	}
 }
 
-/** Плашка под названием: остаток или срок годности; [warn] — цвет ошибки (пора купить, срок истекает). */
+/**
+ * Плашка под названием: остаток или срок годности; [warn] — цвет ошибки (пора купить, срок истекает). С [onClick] —
+ * нажимается, справа «+».
+ */
 @Composable
-private fun Badge(text: String, warn: Boolean, icon: ImageVector) {
+private fun Badge(text: String, warn: Boolean, icon: ImageVector, onClick: (() -> Unit)? = null) {
 	val colors = MaterialTheme.colorScheme
 	val container: Color = if (warn) colors.errorContainer else colors.secondaryContainer
 	val content: Color = if (warn) colors.onErrorContainer else colors.onSecondaryContainer
-	Surface(shape = MaterialTheme.shapes.small, color = container) {
+	val action = stringResource(R.string.stock_refill)
+	Surface(
+		shape = MaterialTheme.shapes.small,
+		color = container,
+		modifier = if (onClick == null) Modifier else Modifier.clip(MaterialTheme.shapes.small).clickable(onClickLabel = action, onClick = onClick),
+	) {
 		Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
 			Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
 			Spacer(Modifier.width(6.dp))
-			Text(text, style = MaterialTheme.typography.labelLarge, color = content)
+			Text(text, style = MaterialTheme.typography.labelLarge, color = content, modifier = Modifier.weight(1f, fill = false))
+			if (onClick != null) {
+				Spacer(Modifier.width(6.dp))
+				Icon(ActionIcons.add, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+			}
 		}
 	}
 }

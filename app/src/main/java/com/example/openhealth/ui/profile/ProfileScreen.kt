@@ -136,11 +136,13 @@ enum class ProfileSection(@StringRes val title: Int, val icon: ImageVector) {
  */
 private sealed interface Sheet {
 	data class MedicationEdit(val medication: Medication?) : Sheet
+	/** Пополнение остатка препарата. */
+	data class StockRefill(val medication: Medication) : Sheet
 	data class ScheduleEdit(val schedule: Schedule?, val medicationId: String? = null) : Sheet
 	/** [at] — момент новой записи или отметки (день, выбранный в Дневнике); `null` — сейчас. */
 	/** [fromReminder] — открыто из уведомления об измерении: если измерение уже внесено (например, пришло из Health Connect), окно скажет об этом и закроется. */
 	data class RecordEdit(val type: RecordType?, val entry: RecordEntry?, val at: LocalDateTime? = null, val slot: MeasurementSlot? = null, val fromReminder: Boolean = false) : Sheet
-	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null, val medicationId: String? = null) : Sheet
+	data class DoseEdit(val event: DoseEvent?, val at: LocalDateTime? = null, val medicationId: String? = null, val unit: com.example.openhealth.domain.DoseUnit? = null) : Sheet
 	/** Выбор измерения для добавления: шаблон или своё. */
 	data object MeasurementPicker : Sheet
 	/** Окно выбора вида записи / препарата перед вводом из «+». */
@@ -514,6 +516,7 @@ private fun ProfileScreenContent(
 							padding = padding,
 							onAdd = { sheet = Sheet.MedicationEdit(null) },
 							onEdit = { sheet = Sheet.MedicationEdit(it) },
+							onRefill = { sheet = Sheet.StockRefill(it) },
 							onAddSchedule = { sheet = Sheet.ScheduleEdit(null, it?.id) },
 							onEditSchedule = { sheet = Sheet.ScheduleEdit(it) },
 							onDeleteSchedule = { deleteSchedule(it) },
@@ -643,6 +646,9 @@ private fun ProfileScreenContent(
 			onAddManualDose = { id, day, time -> vm.addManualDose(id, day, time) },
 			onDeleteManualDose = { deleteDose(it) },
 			onEditManualDose = { sheet = Sheet.DoseEdit(it) },
+			onEditSlot = { id, scheduleId, moment ->
+				scope.launch { vm.slotForEdit(id, scheduleId, moment)?.let { (event, unit) -> sheet = Sheet.DoseEdit(event, unit = unit) } }
+			},
 			onEditRecord = { sheet = Sheet.RecordEdit(typesById[it.typeId], it) },
 			onDeleteRecord = { deleteRecord(it) },
 		)
@@ -657,6 +663,11 @@ private fun ProfileScreenContent(
 	)
 	when (val open = sheet) {
 		null -> Unit
+		is Sheet.StockRefill -> StockRefillSheet(
+			medication = open.medication,
+			onDismiss = { sheet = null },
+			onAdd = { vm.refillStock(open.medication.id, it); sheet = null },
+		)
 		is Sheet.MedicationEdit -> MedicationSheet(
 			existing = open.medication,
 			usedElsewhere = remember(medications, labPanels, open) {
@@ -743,6 +754,7 @@ private fun ProfileScreenContent(
 			initialMedicationId = open.medicationId,
 			medications = medications,
 			dosageHints = dosageHints,
+			doseUnit = open.unit,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveManualDose(open.event, it); sheet = null },
 		)

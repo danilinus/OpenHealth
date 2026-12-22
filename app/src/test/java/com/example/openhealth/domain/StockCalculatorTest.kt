@@ -110,6 +110,25 @@ class StockCalculatorTest {
 	}
 
 	@Test
+	fun daysLeftEqualsTabletsWhetherTodayIsTakenOrNot() {
+		val daily = Schedule(
+			"d", "m", num("1"), times = listOf(java.time.LocalTime.of(11, 0)), periodType = PeriodType.DAILY,
+			startDate = java.time.LocalDate.of(2026, 1, 1),
+		)
+		val day = java.time.LocalDate.of(2026, 1, 5)
+		// До приёма и после него: 25 таблеток по одной в день — 25 дней
+		assertEquals(25, StockCalculator.daysLeft(num("25"), listOf(daily), null, day.atTime(9, 0)))
+		assertEquals(25, StockCalculator.daysLeft(num("25"), listOf(daily), null, day.atTime(21, 0)))
+		assertEquals(0, StockCalculator.daysLeft(num("0"), listOf(daily), null, day.atTime(21, 0)))
+	}
+
+	@Test
+	fun refillAddsToStock() {
+		assertEquals(0, num("34.5").compareTo(StockCalculator.afterRefill(num("4.5"), num("30"))))
+		assertEquals(0, num("30").compareTo(StockCalculator.afterRefill(null, num("30"))))
+	}
+
+	@Test
 	fun daysLeftIsNullWithoutUsage() {
 		assertNull(StockCalculator.daysLeft(num("5"), emptyList(), null, java.time.LocalDateTime.of(2026, 1, 5, 7, 0)))
 	}
