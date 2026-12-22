@@ -55,6 +55,7 @@ import com.example.openhealth.domain.Symptom
 import com.example.openhealth.domain.SymptomCategory
 import com.example.openhealth.domain.Symptoms
 import com.example.openhealth.ui.common.DiscardGuardSheet
+import com.example.openhealth.ui.common.LocalSheetClose
 import com.example.openhealth.ui.common.SymptomChip
 import com.example.openhealth.ui.common.symptomCategoryName
 import com.example.openhealth.ui.common.symptomName
@@ -197,7 +198,8 @@ fun SymptomPickerSheet(
 					}
 				}
 			}
-			Button(shapes = ButtonDefaults.shapes(), onClick = { onSave(chosen) }, modifier = Modifier.fillMaxWidth()) {
+			val close = LocalSheetClose.current
+			Button(shapes = ButtonDefaults.shapes(), onClick = { close { onSave(chosen) } }, modifier = Modifier.fillMaxWidth()) {
 				Text(stringResource(R.string.save))
 			}
 		}

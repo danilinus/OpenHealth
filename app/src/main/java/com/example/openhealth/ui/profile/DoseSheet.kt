@@ -50,6 +50,7 @@ import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.Medication
 import com.example.openhealth.ui.common.DayDialog
 import com.example.openhealth.ui.common.DiscardGuardSheet
+import com.example.openhealth.ui.common.LocalSheetClose
 import com.example.openhealth.ui.common.MedicationIcon
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatAmount
@@ -103,14 +104,14 @@ fun DoseSheet(
 	val doseValid = amount.signum() > 0
 	val step = if (medication != null && (doseUnit ?: medication.unit) in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
 
-	fun save() {
+	fun save(close: (then: () -> Unit) -> Unit) {
 		val chosen = medicationId
 		if (chosen == null || !doseValid || future) {
 			attempted = true
 			return
 		}
 		haptics.confirm()
-		onSave(
+		val event =
 			DoseEvent(
 				id = id,
 				medicationId = chosen,
@@ -121,8 +122,8 @@ fun DoseSheet(
 				dosage = amount,
 				note = note.trim(),
 				createdAt = existing?.createdAt ?: 0,
-			),
-		)
+			)
+		close { onSave(event) }
 	}
 
 	DiscardGuardSheet(dirty = listOf(medicationId, date, time, dosage, note) != initial, onDismiss = onDismiss) {
@@ -185,9 +186,10 @@ fun DoseSheet(
 					modifier = Modifier.fillMaxWidth(),
 				)
 			}
+			val close = LocalSheetClose.current
 			Button(
 				contentPadding = PaddingValues(horizontal = 24.dp, vertical = 0.dp),
-				onClick = { save() },
+				onClick = { save(close) },
 				enabled = medication != null && doseValid,
 				shapes = ButtonDefaults.shapes(),
 				modifier = Modifier.padding(top = 20.dp).fillMaxWidth().height(TakeHeight),

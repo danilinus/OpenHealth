@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.DiscardGuardSheet
+import com.example.openhealth.ui.common.LocalSheetClose
 import com.example.openhealth.R
 import com.example.openhealth.app
 import com.example.openhealth.data.sync.RemoteProfile
@@ -88,9 +89,10 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 				)
 				status?.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
 				Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+					val close = LocalSheetClose.current
 					OutlinedButton(
 						shapes = ButtonDefaults.shapes(),
-						onClick = { sync.unlink(profile.id); onDismiss() },
+						onClick = { close { sync.unlink(profile.id); onDismiss() } },
 						modifier = Modifier.weight(1f),
 					) { Text(stringResource(R.string.server_disconnect), maxLines = 1, softWrap = false) }
 					Button(

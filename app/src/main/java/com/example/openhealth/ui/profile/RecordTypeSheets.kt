@@ -217,6 +217,7 @@ fun RecordTypeSheet(
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = true,
 		onDismiss = onDismiss,
+		validate = { (name.isNotBlank() && fields.isNotEmpty()).also { if (!it) attempted = true } },
 		onSave = {
 			if (name.isBlank() || fields.isEmpty()) {
 				attempted = true
@@ -360,6 +361,7 @@ private fun FieldSheet(existing: RecordField?, onDismiss: () -> Unit, onSave: (R
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = true,
 		onDismiss = onDismiss,
+		validate = { (label.isNotBlank() && rangeValid).also { if (!it) attempted = true } },
 		onSave = {
 			if (label.isBlank() || !rangeValid) {
 				attempted = true

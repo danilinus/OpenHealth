@@ -888,7 +888,9 @@ internal fun AmountStepper(text: String, unit: String, onText: (String) -> Unit,
 						.onFocusChanged { state -> if (state.isFocused) focused = true else if (focused) { editing = false; focused = false } },
 				)
 			} else {
-				Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { focused = false; editing = true }, horizontalAlignment = Alignment.CenterHorizontally) {
+				Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { focused = false; editing = true }
+					// Отступ внутри скруглённой области: иначе её углы срезают подпись единицы
+					.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 					Text(formatAmount(parseAmount(text)).ifEmpty { "0" }, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
 					Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 				}

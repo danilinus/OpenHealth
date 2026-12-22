@@ -28,11 +28,16 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +48,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/** Закрывает лист с анимацией ухода вниз и только потом выполняет действие (сохранить, убрать лист из экрана). */
+val LocalSheetClose = staticCompositionLocalOf<(then: () -> Unit) -> Unit> { { it() } }
+
+/** Состояние листа, который закрывается анимацией и по своим кнопкам, а с несохранёнными данными сначала спрашивает. */
+private class SheetCloser(val state: SheetState, private val scope: CoroutineScope, private val closing: MutableState<Boolean>) {
+	/** Повторные нажатия во время анимации ничего не делают. */
+	fun close(then: () -> Unit) {
+		if (closing.value) return
+		closing.value = true
+		scope.launch {
+			// Действие выполняется, даже если анимацию прервали: сохранение не должно потеряться
+			try { state.hide() } finally { then() }
+		}
+	}
+}
+
+@Composable
+private fun rememberSheetCloser(dirty: () -> Boolean, onAsk: () -> Unit): SheetCloser {
+	val closing = remember { mutableStateOf(false) }
+	val scope = rememberCoroutineScope()
+	val state = rememberBottomSheetState(
+		initialValue = SheetValue.Hidden,
+		enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+		// смахивание вниз при несохранённых данных не закрывает лист, а спрашивает
+		confirmValueChange = { target -> if (target == SheetValue.Hidden && !closing.value && dirty()) { onAsk(); false } else true },
+	)
+	return SheetCloser(state, scope, closing)
+}
 
 /**
  * Лист редактирования: поля, а внизу кнопки с подписями — «Отмена» и «Сохранить».
@@ -56,21 +92,18 @@ fun EditSheet(
 	onDismiss: () -> Unit,
 	onSave: () -> Unit,
 	dirty: Boolean = false,
-	/** Дополнительная кнопка слева, например «Ещё» — сохранить и сразу ввести следующее. */
+	/** Дополнительная кнопка слева, например «Удалить»: лист закрывается, затем действие выполняется. */
 	extraAction: Pair<String, () -> Unit>? = null,
+	/** Проверка перед сохранением: `false` — в полях ошибка, лист остаётся открытым. */
+	validate: () -> Boolean = { true },
 	content: @Composable () -> Unit,
 ) {
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirtyNow by rememberUpdatedState(dirty)
-	val requestClose = { if (dirtyNow) confirmDiscard = true else onDismiss() }
+	val closer = rememberSheetCloser({ dirtyNow }) { confirmDiscard = true }
 	ModalBottomSheet(
-		onDismissRequest = requestClose,
-		sheetState = rememberBottomSheetState(
-			initialValue = SheetValue.Hidden,
-			enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-			// смахивание вниз при несохранённых данных не закрывает лист, а спрашивает
-			confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
-		),
+		onDismissRequest = { if (dirtyNow) confirmDiscard = true else onDismiss() },
+		sheetState = closer.state,
 	) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
 			// Поля прокручиваются, а кнопки внизу всегда на виду.
@@ -83,12 +116,12 @@ fun EditSheet(
 			}
 			Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 				extraAction?.let { (label, action) ->
-					TextButton(shapes = ButtonDefaults.shapes(), onClick = action, enabled = saveEnabled) { OneLine(label) }
+					TextButton(shapes = ButtonDefaults.shapes(), onClick = { closer.close(action) }, enabled = saveEnabled) { OneLine(label) }
 				}
 				Spacer(Modifier.weight(1f))
-				TextButton(shapes = ButtonDefaults.shapes(), onClick = requestClose) { OneLine(stringResource(R.string.cancel)) }
+				TextButton(shapes = ButtonDefaults.shapes(), onClick = { if (dirtyNow) confirmDiscard = true else closer.close(onDismiss) }) { OneLine(stringResource(R.string.cancel)) }
 				Spacer(Modifier.width(8.dp))
-				Button(shapes = ButtonDefaults.shapes(), onClick = onSave, enabled = saveEnabled) { OneLine(saveLabel) }
+				Button(shapes = ButtonDefaults.shapes(), onClick = { if (validate()) closer.close(onSave) }, enabled = saveEnabled) { OneLine(saveLabel) }
 			}
 		}
 	}
@@ -97,7 +130,7 @@ fun EditSheet(
 			title = stringResource(R.string.discard_title),
 			text = stringResource(R.string.discard_text),
 			confirmLabel = stringResource(R.string.discard_confirm),
-			onConfirm = { confirmDiscard = false; onDismiss() },
+			onConfirm = { confirmDiscard = false; closer.close(onDismiss) },
 			onDismiss = { confirmDiscard = false },
 			icon = Icons.Default.Warning,
 		)
@@ -118,28 +151,21 @@ fun DiscardGuardSheet(
 ) {
 	var confirmDiscard by remember { mutableStateOf(false) }
 	val dirtyNow by rememberUpdatedState(dirty)
-	val sheetState = rememberBottomSheetState(
-		initialValue = SheetValue.Hidden,
-		enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-		confirmValueChange = { target -> if (target == SheetValue.Hidden && dirtyNow) { confirmDiscard = true; false } else true },
-	)
+	val closer = rememberSheetCloser({ dirtyNow }) { confirmDiscard = true }
 	val dismiss by rememberUpdatedState(onDismiss)
-	LaunchedEffect(closeRequested) {
-		if (!closeRequested) return@LaunchedEffect
-		sheetState.hide()
-		dismiss()
-	}
+	LaunchedEffect(closeRequested) { if (closeRequested) closer.close { dismiss() } }
 	ModalBottomSheet(
 		onDismissRequest = { if (dirtyNow) confirmDiscard = true else onDismiss() },
-		sheetState = sheetState,
-		content = content,
-	)
+		sheetState = closer.state,
+	) {
+		CompositionLocalProvider(LocalSheetClose provides closer::close) { content() }
+	}
 	if (confirmDiscard) {
 		ConfirmDialog(
 			title = stringResource(R.string.discard_title),
 			text = stringResource(R.string.discard_text),
 			confirmLabel = stringResource(R.string.discard_confirm),
-			onConfirm = { confirmDiscard = false; onDismiss() },
+			onConfirm = { confirmDiscard = false; closer.close(onDismiss) },
 			onDismiss = { confirmDiscard = false },
 			icon = Icons.Default.Warning,
 		)
