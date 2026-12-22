@@ -104,4 +104,77 @@ class LabNameMatchTest {
 		assertTrue(LabNameMatch.byWords("Т3 свободный", catalog).none { it.code == "ft4" })
 		assertNull(pick("Комментарий по эритроцитам", ""))
 	}
+
+	/** Написания из бланков Инвитро, Гемотест, KDL, Хеликс, CMD (Россия, Беларусь, Казахстан). */
+	@Test
+	fun russianLabWordings() {
+		assertEquals("cholesterol", pick("Холестерол общий", "ммоль/л"))
+		assertEquals("hdl", pick("Холестерол-ЛПВП", "ммоль/л"))
+		assertEquals("albumin", pick("Альбумин", "г/л"))
+		assertEquals("spe_albumin", pick("Альбумин", "%"))
+		assertEquals("spe_alpha1", pick("Альфа-1-глобулины", "%"))
+		assertEquals("spe_alpha1", pick("Альфа1-глобулины", "%"))
+		assertEquals("spe_alpha1", pick("Глобулины альфа-1", "%"))
+		assertEquals("spe_gamma", pick("Гамма-глобулины", "%"))
+		assertEquals("color_index", pick("Цветовой показатель", ""))
+		assertEquals("retic_abs", pick("Ретикулоциты абс.", "x10^9/л"))
+		assertEquals("glucose_2h", pick("Глюкоза через 2 часа", "ммоль/л"))
+		assertEquals("pti", pick("Протромбиновый индекс", "%"))
+		assertEquals("rfmk", pick("РФМК", "мг/100 мл"))
+		assertEquals("cd4_pct", pick("Т-хелперы (CD3+CD4+)", "%"))
+		assertEquals("cd4_abs", pick("CD4+ абс.", "кл/мкл"))
+		assertEquals("ttg_iga", pick("Антитела к тканевой трансглутаминазе IgA", "Ед/мл"))
+		assertEquals("anti_hbs", pick("Антитела к HBs-антигену", "мМЕ/мл"))
+		assertEquals("lithium", pick("Литий", "ммоль/л"))
+		assertEquals("valproate", pick("Вальпроевая кислота", "мкг/мл"))
+		assertEquals("vitamin_d", pick("25-OH витамин D (25-гидроксикальциферол)", "нг/мл"))
+		assertEquals("urea", pick("Мочевина", "ммоль/л"))
+	}
+
+	/** Моча по Нечипоренко, суточная моча, кал, эякулят: параметр того же материала. */
+	@Test
+	fun otherSpecimens() {
+		assertEquals("nech_wbc", pickIn("Лейкоциты (по Нечипоренко)", "/мл", LabSpecimen.URINE))
+		assertEquals("urine_amylase", pickIn("Диастаза", "Ед/л", LabSpecimen.URINE))
+		assertEquals("urine_ph", pickIn("pH", "", LabSpecimen.URINE))
+		assertEquals("urine_calcium", pickIn("Кальций", "ммоль/сут", LabSpecimen.URINE))
+		assertEquals("stool_elastase", pickIn("Эластаза-1", "мкг/г", LabSpecimen.STOOL))
+		assertEquals("stool_muscle", pickIn("Мышечные волокна", "", LabSpecimen.STOOL, text = true))
+		assertEquals("stool_helminths", pickIn("Яйца гельминтов", "", LabSpecimen.STOOL, text = true))
+		assertEquals("sperm_concentration", pickIn("Концентрация сперматозоидов", "млн/мл", LabSpecimen.SEMEN))
+		assertEquals("semen_volume", pickIn("Объем эякулята", "мл", LabSpecimen.SEMEN))
+		assertEquals("sperm_morphology", pickIn("Нормальные формы", "%", LabSpecimen.SEMEN))
+		// Кальций в крови остаётся кальцием крови
+		assertEquals("calcium", pick("Кальций", "ммоль/л"))
+	}
+
+	/** Газы крови: pH, pCO2 в мм рт. ст. и в кПа. */
+	@Test
+	fun bloodGases() {
+		assertEquals("ph_blood", pick("pH", ""))
+		assertEquals("pco2", pick("pCO2", "мм рт. ст."))
+		assertEquals("pco2", pick("pCO2", "kPa"))
+		assertEquals("base_excess", pick("BE(B)", "ммоль/л"))
+		assertEquals("so2", pick("sO2", "%"))
+	}
+
+	/** Названия LOINC и бланков США, Великобритании, Германии. */
+	@Test
+	fun internationalWordings() {
+		assertEquals("alt", pick("Alanine aminotransferase", "U/L"))
+		assertEquals("ast", pick("Aspartate aminotransferase", "U/L"))
+		assertEquals("bun", pick("BUN", "mg/dL"))
+		assertEquals("bun", pick("Urea nitrogen", "mg/dL"))
+		assertEquals("tsh", pick("Thyrotropin", "mIU/L"))
+		assertEquals("vitamin_d", pick("25-Hydroxyvitamin D", "ng/mL"))
+		assertEquals("esr", pick("Sed rate", "mm/h"))
+		assertEquals("wbc", pick("Leukozyten", "10^9/l"))
+		assertEquals("creatinine", pick("Kreatinin", "mg/dl"))
+		assertEquals("uric_acid", pick("Harnsäure", "mg/dl"))
+		assertEquals("total_protein", pick("Gesamteiweiß", "g/dl"))
+		assertEquals("ggt", pick("Gamma-GT", "U/l"))
+		assertEquals("ige_d1", pick("Dermatophagoides pteronyssinus IgE", "kU/L"))
+		assertEquals("ttg_iga", pick("Tissue transglutaminase IgA", "U/mL"))
+		assertEquals("kappa_free", pick("Kappa free", "mg/L"))
+	}
 }
