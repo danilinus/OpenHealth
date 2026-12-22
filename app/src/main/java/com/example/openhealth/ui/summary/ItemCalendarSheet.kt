@@ -68,6 +68,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -90,11 +92,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DayCount
 import com.example.openhealth.domain.DayMark
+import com.example.openhealth.domain.SlotDose
+import com.example.openhealth.domain.UnusualDoses
 import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseEvent
 import com.example.openhealth.domain.DoseStatus
@@ -202,6 +208,8 @@ private fun monthFlow(repository: HealthRepository, target: CalendarTarget, mont
 fun ItemCalendarSheet(
 	repository: HealthRepository,
 	target: CalendarTarget,
+	/** Подсказки («Отметка удалена» — «Отменить») показываются поверх листа, сверху. */
+	snackbar: SnackbarHostState,
 	onDismiss: () -> Unit,
 	onSetDayTaken: (medicationId: String, day: LocalDate, taken: Boolean) -> Unit,
 	onSetSlotMark: (medicationId: String, scheduleId: String, moment: LocalDateTime, mark: DoseMark) -> Unit,
@@ -241,6 +249,7 @@ fun ItemCalendarSheet(
 	MaterialTheme(motionScheme = MotionScheme.standard()) {
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 	MaterialTheme(motionScheme = appMotion) {
+		Box {
 		Column(
 			Modifier.navigationBarsPadding().padding(bottom = 16.dp).verticalScroll(rememberScrollState()),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -315,6 +324,8 @@ fun ItemCalendarSheet(
 				}
 			}
 		}
+		SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter))
+		}
 	}
 	}
 	}
@@ -343,6 +354,16 @@ private fun ItemMonthPage(
 	val marks = loaded?.overview?.days?.toMap().orEmpty()
 	val manualByDay = loaded?.manual.orEmpty().groupBy { it.takenAt.toLocalDateTime().toLocalDate() }
 	val counts = loaded?.overview?.counts.orEmpty()
+	// Дни с дозой не как обычно; пропущенные приёмы не считаются — в них ничего не принято
+	val unusual = remember(loaded) {
+		UnusualDoses.byDay(
+			loaded?.doses.orEmpty().filter { it.status != DoseStatus.SKIPPED && it.status != DoseStatus.MISSED }.mapNotNull { dose ->
+				val planned = loaded?.schedules?.get(dose.scheduleId)?.dosage ?: return@mapNotNull null
+				SlotDose(dose.moment.toLocalDate(), dose.scheduleId, loaded.marks[dose.scheduleId to dose.moment]?.dosage ?: planned, planned)
+			},
+		)
+	}
+	val unit = (target as? CalendarTarget.OfMedication)?.let { t -> stringResource(doseUnitRes(loaded?.schedules?.values?.firstOrNull()?.dosageUnit ?: t.medication.unit)) }.orEmpty()
 	Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
 		val summary = loaded?.overview?.takeIf { it.planned > 0 }?.let { overview ->
 			stringResource(R.string.summary_taken_of, overview.taken, overview.planned) +
@@ -359,6 +380,7 @@ private fun ItemMonthPage(
 									date = date,
 									mark = marks[date] ?: DayMark.NONE,
 									count = counts[date],
+									dose = unusual[date]?.let { formatAmount(it) + " " + unit },
 									selected = date == selected,
 									isToday = date == today,
 									enabled = !date.isAfter(today),
@@ -387,15 +409,16 @@ private fun ItemMonthPage(
 
 /**
  * Клетка дня: число месяца и отметка. План виден сразу: принятый день залит, день, когда приём ещё предстоит, —
- * подкрашен и обведён цветом темы, а день без приёма остаётся без фона, с приглушённым числом. При нескольких приёмах над маленькой галочкой — «выполнено/всего». */
+ * подкрашен и обведён цветом темы, а день без приёма остаётся без фона, с приглушённым числом. При нескольких приёмах над маленькой
+ * галочкой — «выполнено/всего». [dose] — доза, если она не как в остальные дни: клетка другого цвета, доза подписана. */
 @Composable
-private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, selected: Boolean, isToday: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, dose: String?, selected: Boolean, isToday: Boolean, enabled: Boolean, onClick: () -> Unit) {
 	val colors = MaterialTheme.colorScheme
 	val container = when (mark) {
-		DayMark.TAKEN -> colors.primaryContainer
+		DayMark.TAKEN -> if (dose != null) colors.tertiaryContainer else colors.primaryContainer
 		DayMark.MISSED, DayMark.SKIPPED -> colors.surfaceContainerHighest
 		DayMark.PARTIAL -> colors.secondaryContainer
-		DayMark.PENDING -> colors.primaryContainer.copy(alpha = 0.35f)
+		DayMark.PENDING -> (if (dose != null) colors.tertiaryContainer else colors.primaryContainer).copy(alpha = 0.35f)
 		DayMark.NONE -> Color.Transparent
 	}
 	val frame = when {
@@ -428,6 +451,8 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 			color = if (mark == DayMark.NONE && !isToday && !selected) colors.onSurfaceVariant.copy(alpha = 0.6f) else colors.onSurface,
 		)
 		val many = (count?.planned ?: 0) > 1
+		// С подписью дозы в клетке три строки: значок меньше, чтобы они вошли и при крупном шрифте
+		val icon = if (dose != null) 16.dp else if (many) 20.dp else 22.dp
 		if (many && mark != DayMark.NONE) {
 			Text("${count!!.done}/${count.planned}", fontSize = 11.sp, lineHeight = 12.sp, color = tint, maxLines = 1)
 		}
@@ -436,17 +461,21 @@ private fun CalendarDay(date: LocalDate, mark: DayMark, count: DayCount?, select
 				// Сделано несколько раз при одном плановом (или без плана): число сбоку от галочки
 				val repeats = count?.repeats ?: 0
 				Row(verticalAlignment = Alignment.CenterVertically) {
-					Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
+					Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(icon))
 					if (repeats > 1) Text("×$repeats", fontSize = 11.sp, lineHeight = 12.sp, color = tint, maxLines = 1, softWrap = false)
 				}
 			}
-			DayMark.MISSED -> com.example.openhealth.ui.common.MissedMark(tint, if (many) 20.dp else 22.dp)
-			DayMark.SKIPPED -> Icon(Icons.Default.Close, contentDescription = null, tint = tint, modifier = Modifier.size(if (many) 20.dp else 22.dp))
-			DayMark.PARTIAL -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+			DayMark.MISSED -> com.example.openhealth.ui.common.MissedMark(tint, icon)
+			DayMark.SKIPPED -> Icon(Icons.Default.Close, contentDescription = null, tint = tint, modifier = Modifier.size(icon))
+			DayMark.PARTIAL -> Icon(Icons.Default.Check, contentDescription = null, tint = tint, modifier = Modifier.size(if (dose != null) icon else 20.dp))
 			DayMark.PENDING -> Box(
-				Modifier.padding(vertical = 5.dp).size(12.dp).border(2.dp, colors.primary, androidx.compose.foundation.shape.CircleShape),
+				Modifier.padding(vertical = if (dose != null) 2.dp else 5.dp).size(12.dp).border(2.dp, colors.primary, androidx.compose.foundation.shape.CircleShape),
 			)
 			DayMark.NONE -> Unit
+		}
+		// При нескольких приёмах в день места под дозу нет: день выделен цветом, доза — в подробностях
+		if (dose != null && !many) {
+			Text(dose, fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Medium, color = colors.onTertiaryContainer, maxLines = 1, overflow = TextOverflow.Ellipsis)
 		}
 	}
 }

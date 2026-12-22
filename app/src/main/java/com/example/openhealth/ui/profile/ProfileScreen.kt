@@ -41,6 +41,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -363,9 +364,10 @@ private fun ProfileScreenContent(
 	val recordDeleted = stringResource(R.string.record_deleted)
 	val doseDeleted = stringResource(R.string.dose_deleted)
 
+	// Без явного срока подсказка с кнопкой висит, пока её не закроют
 	fun offerUndo(message: String, undo: () -> Unit) {
 		scope.launch {
-			if (snackbar.showSnackbar(message, actionLabel = undoLabel, withDismissAction = true) == SnackbarResult.ActionPerformed) undo()
+			if (snackbar.showSnackbar(message, actionLabel = undoLabel, withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
 		}
 	}
 
@@ -469,7 +471,8 @@ private fun ProfileScreenContent(
 			snackbarHost = {
 				// Кнопка «+» рисуется поверх Scaffold, и он о ней не знает: снэкбар поднимается над кнопкой, пока она видна
 				val overFab by animateDpAsState(if (fab.visible && current != ProfileSection.SUMMARY) FAB_SPACE else 0.dp, label = "snackbar over fab")
-				SnackbarHost(snackbar, Modifier.padding(bottom = overFab))
+				// Открыт календарь — подсказка показывается в нём: лист закрывает экран
+				if (calendar == null) SnackbarHost(snackbar, Modifier.padding(bottom = overFab))
 			},
 			containerColor = MaterialTheme.colorScheme.background,
 		) { padding ->
@@ -639,6 +642,7 @@ private fun ProfileScreenContent(
 		ItemCalendarSheet(
 			repository = repository,
 			target = target,
+			snackbar = snackbar,
 			onDismiss = { calendar = null },
 			onSetDayTaken = { id, day, taken -> vm.setDayTaken(id, day, taken) },
 			onSetSlotMark = { id, scheduleId, moment, mark -> vm.setSlotMark(id, scheduleId, moment, mark) },
