@@ -6,7 +6,12 @@ import android.content.Intent
 import android.util.Log
 import com.example.openhealth.app
 import com.example.openhealth.domain.BuiltinRecordType
+import com.example.openhealth.domain.DoseKey
 import com.example.openhealth.domain.LabFile
+import com.example.openhealth.domain.Medication
+import com.example.openhealth.domain.PeriodType
+import com.example.openhealth.domain.Schedule
+import com.example.openhealth.domain.ScheduleCalculator
 import com.example.openhealth.domain.LabPanel
 import com.example.openhealth.domain.LabValue
 import com.example.openhealth.domain.RecordEntry
@@ -15,6 +20,7 @@ import java.io.File
 import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -78,6 +84,24 @@ class SeedReceiver : BroadcastReceiver() {
 			}
 			repo.saveReferences(book)
 		}
+		// Препараты с графиком: прошлые приёмы отмечены принятыми, кроме дней из skipped и unmarked
+		for (m in seed.medications) {
+			val medication = Medication(UUID.randomUUID().toString(), m.name, strength = m.strength, stockAmount = m.stock?.let(::BigDecimal), createdAt = now, updatedAt = now)
+			repo.saveMedication(medication)
+			val schedule = Schedule(
+				UUID.randomUUID().toString(), medication.id, BigDecimal(m.dosage), times = m.times.map(LocalTime::parse),
+				periodType = if (m.take != null) PeriodType.CYCLE else PeriodType.DAILY, takeDays = m.take, pauseDays = m.pause,
+				startDate = LocalDate.parse(m.start), endDate = m.end?.let(LocalDate::parse), remindersEnabled = false, createdAt = now, updatedAt = now,
+			)
+			repo.saveSchedule(schedule)
+			for (moment in ScheduleCalculator.plannedMoments(schedule, schedule.startDate, LocalDate.now()).filter { it.isBefore(LocalDateTime.now()) }) {
+				val day = moment.toLocalDate().toString()
+				if (day in m.unmarked) continue
+				val at = moment.atZone(zone).toInstant().toEpochMilli()
+				val key = DoseKey(schedule.id, medication.id, at)
+				if (day in m.skipped) repo.markSkipped(key) else repo.markTaken(key, at, schedule.dosage, "")
+			}
+		}
 		var values = 0
 		var files = 0
 		for (p in seed.labs) {
@@ -114,6 +138,15 @@ class SeedReceiver : BroadcastReceiver() {
 		val records: List<SeedRecord> = emptyList(),
 		val labs: List<SeedPanel> = emptyList(),
 		val references: List<SeedReference> = emptyList(),
+		val medications: List<SeedMedication> = emptyList(),
+	)
+
+	/** Препарат с одним графиком: каждый день или курс [take] через [pause]; дни [skipped] пропущены, [unmarked] — без отметки. */
+	@Serializable
+	private data class SeedMedication(
+		val name: String, val strength: String = "", val stock: String? = null, val dosage: String = "1", val times: List<String>,
+		val start: String, val end: String? = null, val take: Int? = null, val pause: Int? = null,
+		val skipped: List<String> = emptyList(), val unmarked: List<String> = emptyList(),
 	)
 
 	/** Норма профиля: [min]–[max] и настораживающие зоны изнутри наружу, каждая — пара границ (null — как у зоны внутри). */

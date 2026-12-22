@@ -33,6 +33,10 @@ adb shell am broadcast -a com.danilinus.openhealth.SEED -n com.danilinus.openhea
      "values": [{"name": "Гемоглобин", "value": "128", "unit": "г/л", "min": "130", "max": "160"}],
      "files": ["test-report.pdf"]}
   ],
+  "medications": [
+    {"name": "Тестин", "strength": "5 мг", "stock": "25", "dosage": "1", "times": ["11:00"], "start": "2026-11-20", "end": "2027-01-20",
+     "take": 21, "pause": 4, "skipped": ["2026-12-01"], "unmarked": ["2026-12-02"]}
+  ],
   "references": [
     {"name": "Глюкоза", "unit": "ммоль/л", "min": "3.9", "max": "5.5", "outer": [[null, "6.0"], ["3.0", "6.9"]]}
   ]
@@ -42,6 +46,7 @@ adb shell am broadcast -a com.danilinus.openhealth.SEED -n com.danilinus.openhea
 - `replace` — удалить профиль с таким именем и создать заново (по умолчанию); `false` — добавить в существующий.
 - `type` — `BuiltinRecordType` (вид включается сам), `values` — ключи полей из `BuiltinRecordTypes`, числа строками.
 - `files` — файлы рядом с JSON во внешней папке приложения; копируются в набор, как прикреплённые пользователем.
+- `medications` — препарат с одним графиком (без `take`/`pause` — каждый день); прошедшие приёмы отмечены принятыми, кроме `skipped` и `unmarked`. Остаток задаётся как есть, приёмы его не списывают.
 - `references` — нормы профиля с настораживающими зонами (жёлтая, оранжевая…) изнутри наружу; `null` — граница как у зоны внутри. Для проверки зон на графиках значения лучше вносить без нормы бланка.
 
 ## Бланк для распознавания

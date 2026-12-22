@@ -29,11 +29,18 @@ data class MeasurementBlock(val name: String, val records: Int, val fields: List
 
 /** Всё, что попадает в отчёт для врача. */
 data class ReportData(
+	/** Пусто — имя в отчёт не выводится. */
 	val profileName: String,
 	val from: LocalDate,
 	val to: LocalDate,
 	val medications: List<MedicationLine>,
 	val measurements: List<MeasurementBlock>,
+	val tables: List<ReportTable> = emptyList(),
+	/** Показывать итоги (мин., макс., среднее) и графики измерений. */
+	val totals: Boolean = true,
+	val charts: Boolean = true,
+	/** Крупный шрифт таблиц. */
+	val large: Boolean = false,
 )
 
 /** Чистые вычисления отчёта: без Android, покрыты юнит-тестами. */

@@ -11,6 +11,11 @@ import androidx.core.content.FileProvider
 import com.example.openhealth.R
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DoseActions
+import com.example.openhealth.domain.DoseStatus
+import com.example.openhealth.domain.ReferenceCatalog
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import com.example.openhealth.domain.PeriodOverview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -23,34 +28,73 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** Отчёт о здоровье за период для врача: PDF с приёмом лекарств и итогами и графиками измерений. */
+/** Отчёт за период для врача: PDF с таблицами записей, приёмов и анализов, а по желанию — с итогами и графиками. */
 class ReportPdf(private val context: Context) {
-	/** Собирает данные отчёта профиля [profileName] за [days] дней, кончая сегодняшним. */
-	suspend fun load(repository: HealthRepository, profileName: String, days: Int): ReportData = withContext(Dispatchers.Default) {
-		val to = LocalDate.now()
-		val from = to.minusDays(days - 1L)
+	/** Читает всё, что есть в профиле за дни [from]..[to] включительно: из этого выбирают содержимое отчёта. */
+	suspend fun load(repository: HealthRepository, catalog: ReferenceCatalog?, from: LocalDate, to: LocalDate): ReportSource = withContext(Dispatchers.Default) {
 		val zone = ZoneId.systemDefault()
 		val fromMs = from.atStartOfDay(zone).toInstant().toEpochMilli()
 		val toMs = to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 		val threshold = repository.observeNightThreshold().first()
-		val doses = repository.plannedDoses(from, to)
+		val planned = repository.plannedDoses(from, to)
 		val events = repository.observeDoseEvents(fromMs, toMs).first()
-		val manual = DoseActions.unscheduledTaken(events, repository.observeSchedules().first(), zone)
-			.groupBy({ it.medicationId }, { Instant.ofEpochMilli(it.takenAt).atZone(zone).toLocalDateTime() })
+		val schedules = repository.observeSchedules().first()
+		val byId = schedules.associateBy { it.id }
+		val marks = events.mapNotNull { e -> e.scheduleId?.let { s -> e.plannedAt?.let { (s to Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime()) to e } } }.toMap()
+		val manual = DoseActions.unscheduledTaken(events, schedules, zone).groupBy { it.medicationId }
 		val now = LocalDateTime.now()
+		fun moment(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDateTime()
 		val medications = repository.observeMedications().first().mapNotNull { med ->
-			val planned = PeriodOverview.medications(doses.filter { it.medicationId == med.id }, from, to, now, threshold).firstOrNull()
-			PeriodOverview.withManual(planned, med.id, from, to, manual[med.id].orEmpty())
-				?.let { MedicationLine(med.name, it.planned, it.taken, it.failed) }
-		}.sortedBy { it.name.lowercase() }
-		val records = repository.observeRecords(null, fromMs, toMs).first()
-		val measurements = repository.observeRecordTypes(activeOnly = false).first().mapNotNull { type ->
-			val own = records.filter { it.typeId == type.id && !it.deleted }
-			if (own.isEmpty()) return@mapNotNull null
-			val fields = PeriodOverview.series(type, own).mapNotNull { ReportMath.stats(it) }
-			if (fields.isEmpty()) null else MeasurementBlock(type.name, own.size, fields)
-		}.sortedBy { it.name.lowercase() }
-		ReportData(profileName, from, to, medications, measurements)
+			val own = planned.filter { it.medicationId == med.id }
+			val extra = manual[med.id].orEmpty()
+			val overview = PeriodOverview.medications(own, from, to, now, threshold).firstOrNull()
+			val line = PeriodOverview.withManual(overview, med.id, from, to, extra.map { moment(it.takenAt) })
+				?.let { MedicationLine(med.name, it.planned, it.taken, it.failed) } ?: return@mapNotNull null
+			val doses = own.mapNotNull { d ->
+				val event = marks[d.scheduleId to d.moment]
+				val outcome = when (d.status) {
+					DoseStatus.TAKEN -> DoseOutcome.TAKEN
+					DoseStatus.SKIPPED -> DoseOutcome.SKIPPED
+					// Приём ещё впереди — не в отчёт
+					else -> if (d.moment.isAfter(now)) return@mapNotNull null else DoseOutcome.UNMARKED
+				}
+				val time = event?.takeIf { outcome == DoseOutcome.TAKEN }?.let { moment(it.takenAt).toLocalTime() } ?: d.moment.toLocalTime()
+				val schedule = byId[d.scheduleId]
+				ReportDose(d.moment.toLocalDate(), time, event?.dosage ?: schedule?.dosage, schedule?.dosageUnit ?: med.unit, outcome, event?.note.orEmpty())
+			} + extra.map { e -> moment(e.takenAt).let { ReportDose(it.toLocalDate(), it.toLocalTime(), e.dosage, med.unit, DoseOutcome.MANUAL, e.note) } }
+			ReportMedication(med, doses, line)
+		}.sortedBy { it.medication.name.lowercase() }
+		val records = repository.observeRecords(null, fromMs, toMs).first().filter { !it.deleted }.groupBy { it.typeId }
+		val types = repository.observeRecordTypes(activeOnly = false).first().filter { !records[it.id].isNullOrEmpty() }
+			.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { it to records.getValue(it.id) }
+		val panels = repository.observeLabPanels().first().filter { !it.deleted && it.date in from..to }.sortedBy { it.date }
+		val panelIds = panels.map { it.id }.toSet()
+		ReportSource(
+			from, to, medications, types, panels,
+			labValues = repository.observeLabValues().first().filter { it.panelId in panelIds },
+			symptoms = repository.observeSymptoms(from, to).first(),
+			references = repository.observeReferences().first(),
+			catalog = catalog,
+		)
+	}
+
+	/** Отчёт по выбранному в [options]. */
+	suspend fun build(source: ReportSource, options: ReportOptions, labels: ReportLabels, profileName: String): ReportData = withContext(Dispatchers.Default) {
+		val details = options.totals || options.charts
+		ReportData(
+			profileName = profileName.takeIf { options.name }.orEmpty(),
+			from = source.from,
+			to = source.to,
+			medications = if (options.totals) source.medications.filter { it.medication.id in options.medications }.map { it.line } else emptyList(),
+			measurements = if (!details) emptyList() else source.records.filter { it.first.id in options.types }.mapNotNull { (type, own) ->
+				val fields = PeriodOverview.series(type, own).mapNotNull { ReportMath.stats(it) }
+				if (fields.isEmpty()) null else MeasurementBlock(type.name, own.size, fields)
+			},
+			tables = ReportTables(labels).build(source, options),
+			totals = options.totals,
+			charts = options.charts,
+			large = options.large,
+		)
 	}
 
 	/** Рисует отчёт в файл PDF во внутреннем кэше и возвращает адрес для «Поделиться». */
@@ -84,6 +128,8 @@ class ReportPdf(private val context: Context) {
 		private val muted = Color.rgb(100, 110, 106)
 		private val accent = Color.rgb(14, 107, 79)
 		private val line = Color.rgb(210, 218, 214)
+		private val grid = Color.rgb(90, 98, 94)
+		private val shade = Color.rgb(240, 244, 242)
 		private val title = paint(22f, bold = true, color = ink)
 		private val heading = paint(14f, bold = true, color = accent)
 		private val body = paint(10.5f, color = ink)
@@ -122,8 +168,10 @@ class ReportPdf(private val context: Context) {
 			newPage()
 			canvas!!.drawText(context.getString(R.string.report_title), margin, y + 22f, title)
 			y += 34f
-			canvas!!.drawText(data.profileName, margin, y + 12f, bodyBold)
-			y += 16f
+			if (data.profileName.isNotBlank()) {
+				canvas!!.drawText(data.profileName, margin, y + 12f, bodyBold)
+				y += 16f
+			}
 			canvas!!.drawText(
 				context.getString(R.string.report_period, dateFormat.format(data.from), dateFormat.format(data.to)),
 				margin, y + 12f, body,
@@ -134,8 +182,10 @@ class ReportPdf(private val context: Context) {
 				section(context.getString(R.string.report_medications))
 				medicationRows(data.medications)
 			}
-			data.measurements.forEach { measurement(it) }
-			if (data.medications.isEmpty() && data.measurements.isEmpty()) {
+			data.measurements.forEach { measurement(it, data.totals, data.charts) }
+			val size = if (data.large) 14f else 10.5f
+			data.tables.forEach { table(it, size) }
+			if (data.medications.isEmpty() && data.measurements.isEmpty() && data.tables.isEmpty()) {
 				canvas!!.drawText(context.getString(R.string.report_empty), margin, y + 12f, body)
 			}
 			finishPage()
@@ -175,8 +225,15 @@ class ReportPdf(private val context: Context) {
 			y += 14f
 		}
 
-		private fun measurement(block: MeasurementBlock) {
+		private fun measurement(block: MeasurementBlock, totals: Boolean, charts: Boolean) {
 			section(context.getString(R.string.report_measurement, block.name, block.records))
+			if (totals) totals(block)
+			y += 4f
+			if (charts) for (field in block.fields.filter { it.points.size >= 2 }) chart(field)
+			y += 10f
+		}
+
+		private fun totals(block: MeasurementBlock) {
 			val cols = listOf(0.30f, 0.45f, 0.58f, 0.72f, 0.86f).map { margin + contentWidth * it }
 			ensure(20f)
 			listOf(R.string.report_col_min, R.string.report_col_max, R.string.report_col_avg, R.string.report_col_last).forEachIndexed { i, id ->
@@ -191,9 +248,109 @@ class ReportPdf(private val context: Context) {
 				}
 				y += 20f
 			}
-			y += 4f
-			for (field in block.fields.filter { it.points.size >= 2 }) chart(field)
-			y += 10f
+		}
+
+		/** Готовая к рисованию строка таблицы: тексты ячеек, перенесённые по ширине столбцов, и высота. */
+		private inner class TableRow(val cells: List<StaticLayout>, val height: Float, val group: Boolean = false)
+
+		/**
+		 * Таблица с рамкой: название на всю ширину, шапка и строки. Столбцы — по содержимому, широкие тексты переносятся.
+		 * Узкая таблица (дата, давление, пульс) идёт по странице в несколько колонок, чтобы год записей не занял десять
+		 * листов; на каждой колонке и странице шапка повторяется.
+		 */
+		private fun table(table: ReportTable, size: Float) {
+			val pad = size * 0.55f
+			val vertical = size * 0.32f
+			val gap = 14f
+			val text = TextPaint(body).apply { textSize = size }
+			val strong = TextPaint(bodyBold).apply { textSize = size }
+			val head = TextPaint(bodyBold).apply { textSize = size * 0.92f }
+			val rows = table.rows.filter { !it.group }
+			// Ширина столбца — по самой длинной ячейке; шапка переносится по словам, поэтому от неё — самое длинное слово
+			val natural = table.columns.mapIndexed { c, title ->
+				val word = title.split(' ', '\n').maxOf { head.measureText(it) }
+				maxOf(word, rows.maxOfOrNull { r -> r.cells.getOrNull(c)?.let { cell -> (if (cell.strong) strong else text).measureText(cell.text) } ?: 0f } ?: 0f, size * 2.6f) + 2 * pad + 1f
+			}
+			val widths = fit(natural, contentWidth)
+			val total = widths.sum()
+			val columns = ((contentWidth + gap) / (total + gap)).toInt().coerceIn(1, 3)
+
+			fun layout(value: String, paint: TextPaint, width: Float, center: Boolean) =
+				StaticLayout.Builder.obtain(value, 0, value.length, paint, (width - 2 * pad).toInt().coerceAtLeast(1))
+					.setAlignment(if (center) Layout.Alignment.ALIGN_CENTER else Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+			// Первый столбец — слева, если это текст (показатель), остальные — по центру; длинные тексты читаются слева
+			fun centered(c: Int) = widths[c] < contentWidth * 0.32f && !(c == 0 && widths[c] > contentWidth * 0.2f)
+			fun row(cells: List<Pair<String, TextPaint>>): TableRow {
+				val made = cells.mapIndexed { c, (value, paint) -> layout(value, paint, widths[c], centered(c)) }
+				return TableRow(made, made.maxOf { it.height } + 2 * vertical)
+			}
+			fun wide(value: String, paint: TextPaint, group: Boolean) = layout(value, paint, total, center = !group).let { TableRow(listOf(it), it.height + 2 * vertical, group = true) }
+
+			val top = listOfNotNull(table.title.takeIf { it.isNotBlank() }?.let { wide(it, strong, group = false) }, row(table.columns.map { it to head }))
+			val topHeight = top.sumOf { it.height.toDouble() }.toFloat()
+			val lines = table.rows.map { r -> if (r.group) wide(r.cells.first().text, strong, group = true) else row(r.cells.map { it.text to if (it.strong) strong else text }) }
+			val bottom = height - margin - 12f
+			ensure(topHeight + lines.take(2).sumOf { it.height.toDouble() }.toFloat() + 8f)
+			var next = 0
+			while (next < lines.size) {
+				if (y + topHeight + lines[next].height > bottom && y > margin) newPage()
+				val start = y
+				// Строк в колонке: сколько войдёт, а на последней странице — поровну, чтобы колонки кончались вместе
+				val rest = lines.size - next
+				val even = (rest + columns - 1) / columns
+				var lowest = start
+				for (column in 0 until columns) {
+					if (next >= lines.size) break
+					val left = margin + if (columns == 1) (contentWidth - total) / 2 else column * (total + gap)
+					var at = start
+					val placed = top.toMutableList()
+					var used = topHeight
+					var count = 0
+					// Хотя бы одна строка — всегда, даже если она выше страницы; подзаголовок не остаётся последним
+					while (next < lines.size && (count == 0 || (start + used + lines[next].height <= bottom && (columns == 1 || count < even)))) {
+						val lone = lines[next].group && next + 1 < lines.size && start + used + lines[next].height + lines[next + 1].height > bottom
+						if (lone && count > 0) break
+						placed += lines[next]
+						used += lines[next].height
+						next++
+						count++
+					}
+					placed.forEachIndexed { i, r ->
+						box(r, left, at, widths, total, pad, vertical, shaded = i < top.size || r.group)
+						at += r.height
+					}
+					lowest = maxOf(lowest, at)
+				}
+				y = lowest
+				if (next < lines.size) newPage()
+			}
+			y += 18f
+		}
+
+		/** Ширины столбцов в пределах [limit]: узкие остаются как есть, место отдают самые широкие. */
+		private fun fit(natural: List<Float>, limit: Float): List<Float> {
+			if (natural.sum() <= limit) return natural
+			// Наибольшая ширина, при которой всё помещается
+			var low = limit / natural.size
+			var high = limit
+			repeat(20) { val mid = (low + high) / 2; if (natural.sumOf { minOf(it, mid).toDouble() } <= limit) low = mid else high = mid }
+			return natural.map { minOf(it, low) }
+		}
+
+		private fun box(row: TableRow, left: Float, top: Float, widths: List<Float>, total: Float, pad: Float, vertical: Float, shaded: Boolean) {
+			val c = canvas!!
+			if (shaded) c.drawRect(left, top, left + total, top + row.height, Paint().apply { color = shade })
+			val frame = Paint().apply { color = grid; strokeWidth = 0.8f; style = Paint.Style.STROKE }
+			var x = left
+			row.cells.forEachIndexed { i, cell ->
+				val width = if (row.group) total else widths[i]
+				c.drawRect(x, top, x + width, top + row.height, frame)
+				c.save()
+				c.translate(x + pad, top + (row.height - cell.height) / 2)
+				cell.draw(c)
+				c.restore()
+				x += width
+			}
 		}
 
 		/** График значений за период: ось времени слева направо, подписи минимума и максимума. */

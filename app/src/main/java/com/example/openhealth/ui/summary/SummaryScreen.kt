@@ -260,6 +260,8 @@ private fun SummaryOverview(
 						title = stringResource(R.string.summary_empty_title),
 						text = stringResource(R.string.summary_empty),
 					)
+					// Ни препаратов, ни измерений, но есть анализы — отчёт по ним тоже нужен
+					if (allLabParameters.isNotEmpty()) ReportCard(repository, profileName, Modifier.padding(top = 16.dp))
 				}
 				else -> {
 					if (labsOutside) {
