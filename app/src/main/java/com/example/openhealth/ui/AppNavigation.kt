@@ -34,6 +34,7 @@ import com.example.openhealth.ui.profiles.HealthConnectScreen
 import com.example.openhealth.ui.profiles.ProfileEditScreen
 import com.example.openhealth.ui.profiles.ProfileTheme
 import com.example.openhealth.ui.profiles.ProfilesScreen
+import com.example.openhealth.ui.settings.BackupTaskDialog
 import com.example.openhealth.ui.settings.SettingsScreen
 
 private object Routes {
@@ -127,6 +128,7 @@ fun AppNavigation(
 	}
 	// Сами переходы NavHost пустые: всё движение рисует NavScreen (см. NavMotion). Лямбды лишь сообщают направление.
 	Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+		BackupTaskDialog()
 		NavHost(
 			nav,
 			startDestination = Routes.PROFILES,

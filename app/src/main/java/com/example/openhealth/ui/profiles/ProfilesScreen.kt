@@ -61,6 +61,8 @@ import com.example.openhealth.ui.common.formatDate
 import com.example.openhealth.ui.common.toLocalDateTime
 import com.example.openhealth.ui.common.rememberHaptics
 import com.example.openhealth.ui.common.rowColors
+import com.example.openhealth.data.backup.BackupTask
+import com.example.openhealth.ui.settings.BackupProgressCard
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -91,6 +93,8 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onEditProfi
 	var attaching by remember { mutableStateOf(false) }
 	val app = LocalContext.current.app
 	val linked by app.sync.configs.collectAsState()
+	val backupTask by app.backup.task.collectAsState()
+	val backupRunning = backupTask is BackupTask.Running
 	val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
 	Scaffold(
@@ -121,7 +125,7 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onEditProfi
 			val empty = profiles.isEmpty()
 			when {
 				loading -> LoadingPane(padding)
-				empty -> ContentWidth {
+				empty && !backupRunning -> ContentWidth {
 					EmptyState(
 						icon = Icons.Default.FavoriteBorder,
 						title = stringResource(R.string.empty_profiles_title),
@@ -136,6 +140,8 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onEditProfi
 						contentPadding = listPadding(padding),
 						verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 					) {
+						// Копия сохраняется или восстанавливается: профили появляются по одному, и видно, что это ещё не всё
+						if (backupRunning) item(key = "backup") { BackupProgressCard(Modifier.animateItem().padding(bottom = 12.dp)) }
 						itemsIndexed(profiles, key = { _, p -> p.id }) { index, profile ->
 							ProfileRow(
 								profile = profile,
@@ -143,7 +149,8 @@ fun ProfilesScreen(onOpen: (String) -> Unit, onSettings: () -> Unit, onEditProfi
 								count = profiles.size,
 								onOpen = { onOpen(profile.id) },
 								onRename = { onEditProfile(profile.id) },
-								onDelete = { deleting = profile },
+								// Удаление закрыло бы базу, в которую идёт восстановление
+								onDelete = if (backupRunning) null else ({ deleting = profile }),
 								onServer = { serverFor = profile },
 								linked = profile.id in linked,
 								modifier = Modifier.animateItem(),
@@ -186,7 +193,7 @@ private fun ProfileRow(
 	count: Int,
 	onOpen: () -> Unit,
 	onRename: () -> Unit,
-	onDelete: () -> Unit,
+	onDelete: (() -> Unit)?,
 	onServer: () -> Unit,
 	linked: Boolean,
 	modifier: Modifier,
@@ -208,12 +215,12 @@ private fun ProfileRow(
 			},
 		trailingContent = {
 			RowActions(
-				groups = listOf(
+				groups = listOfNotNull(
 					listOf(
 						MenuAction(stringResource(R.string.rename), Icons.Default.Edit, onClick = onRename),
 						MenuAction(stringResource(R.string.server_title), Icons.Default.Cloud, onClick = onServer),
 					),
-					listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = onDelete)),
+					onDelete?.let { listOf(MenuAction(stringResource(R.string.delete), Icons.Default.Delete, destructive = true, onClick = it)) },
 				),
 				open = menu,
 				onOpenChange = { menu = it },

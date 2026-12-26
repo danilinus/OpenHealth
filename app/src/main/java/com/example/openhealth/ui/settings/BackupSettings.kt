@@ -41,6 +41,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +54,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
 import com.example.openhealth.app
-import com.example.openhealth.data.backup.BackupException
 import com.example.openhealth.data.backup.BackupFile
 import com.example.openhealth.data.backup.BackupManager
+import com.example.openhealth.data.backup.BackupTask
 import com.example.openhealth.ui.common.HapticSwitch
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.rowColors
@@ -70,6 +71,7 @@ import java.time.format.FormatStyle
 /** Раздел «Резервные копии» в настройках: файл с паролем или без, восстановление и автокопия в папку. */
 internal fun LazyListScope.backupSettingsItems() {
 	item { SectionHeader(stringResource(R.string.backup_section)) }
+	item { BackupProgressCard(Modifier.padding(bottom = 8.dp)) }
 	item { SaveRow(index = 0, count = 3) }
 	item { RestoreRow(index = 1, count = 3) }
 	item { AutoRow(index = 2, count = 3) }
@@ -77,7 +79,7 @@ internal fun LazyListScope.backupSettingsItems() {
 
 /** Итог операции в диалоге: сообщение и значок успеха или ошибки определяет текст. */
 @Composable
-private fun MessageDialog(title: String, text: String, onDismiss: () -> Unit) {
+internal fun MessageDialog(title: String, text: String, onDismiss: () -> Unit) {
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		icon = { Icon(Icons.Filled.Backup, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -195,34 +197,22 @@ private fun RestoreDialog(file: BackupFile, onConfirm: (Boolean) -> Unit, onDism
 @Composable
 private fun SaveRow(index: Int, count: Int) {
 	val context = LocalContext.current
+	val task by context.app.backup.task.collectAsState()
+	val running = task is BackupTask.Running
 	val scope = rememberCoroutineScope()
 	var picking by remember { mutableStateOf<List<Profile>?>(null) }
 	var chosen by remember { mutableStateOf<Set<String>?>(null) }
 	var withSettings by remember { mutableStateOf(true) }
 	var asking by remember { mutableStateOf(false) }
 	var password by remember { mutableStateOf<String?>(null) }
-	var message by remember { mutableStateOf<Pair<String, String>?>(null) }
-	val okTitle = stringResource(R.string.backup_saved)
-	val failTitle = stringResource(R.string.backup_failed)
-	val saved = { n: Int ->
-		context.getString(R.string.backup_saved_text, n) + if (withSettings) "\n" + context.getString(R.string.backup_saved_settings) else ""
-	}
 	val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri: Uri? ->
-		if (uri == null) return@rememberLauncherForActivityResult
-		scope.launch {
-			message = try {
-				okTitle to saved(context.app.backup.export(uri, password, chosen, withSettings))
-			} catch (e: BackupException) {
-				failTitle to (e.message ?: "")
-			} catch (e: Exception) {
-				failTitle to (e.message ?: "")
-			}
-			password = null
-			chosen = null
-		}
+		if (uri != null) context.app.backup.startExport(uri, password, chosen, withSettings)
+		password = null
+		chosen = null
 	}
 	SegmentedListItem(
 		onClick = { scope.launch { picking = context.app.registry.profiles.first() } },
+		enabled = !running,
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		leadingContent = { Icon(Icons.Filled.Backup, null) },
@@ -249,20 +239,19 @@ private fun SaveRow(index: Int, count: Int) {
 			onDismiss = { asking = false; chosen = null },
 		)
 	}
-	message?.let { (title, text) -> MessageDialog(title, text) { message = null } }
 }
 
 /** «Восстановить из копии»: выбор файла, пароль при необходимости, что внутри, итог. */
 @Composable
 private fun RestoreRow(index: Int, count: Int) {
 	val context = LocalContext.current
+	val task by context.app.backup.task.collectAsState()
+	val running = task is BackupTask.Running
 	val scope = rememberCoroutineScope()
 	var file by remember { mutableStateOf<Uri?>(null) }
-	var icon by remember { mutableStateOf<IconChoice?>(null) }
 	var opened by remember { mutableStateOf<BackupFile?>(null) }
 	var needPassword by remember { mutableStateOf(false) }
 	var message by remember { mutableStateOf<Pair<String, String>?>(null) }
-	val okTitle = stringResource(R.string.backup_restored)
 	val failTitle = stringResource(R.string.backup_failed)
 
 	fun open(uri: Uri, password: String?) {
@@ -271,23 +260,6 @@ private fun RestoreRow(index: Int, count: Int) {
 				opened = context.app.backup.open(uri, password)
 			} catch (e: Exception) {
 				message = failTitle to (e.message ?: "")
-			}
-		}
-	}
-
-	fun restore(file: BackupFile, withSettings: Boolean) {
-		scope.launch {
-			message = try {
-				val result = context.app.backup.restore(file, withSettings)
-				icon = if (result.settings) AppIcons.toRestore(context, file.settings?.icon) else null
-				okTitle to listOfNotNull(
-					context.getString(R.string.backup_restored_text, result.profiles, result.created, result.added),
-					context.getString(R.string.backup_restored_settings).takeIf { result.settings },
-					context.getString(R.string.backup_restored_secrets).takeIf { result.secretsOmitted },
-					context.getString(R.string.backup_restored_icon).takeIf { icon != null },
-				).joinToString("\n\n")
-			} catch (e: Exception) {
-				failTitle to (e.message ?: "")
 			}
 		}
 	}
@@ -309,6 +281,7 @@ private fun RestoreRow(index: Int, count: Int) {
 	}
 	SegmentedListItem(
 		onClick = { picker.launch(arrayOf("*/*")) },
+		enabled = !running,
 		shapes = ListItemDefaults.segmentedShapes(index, count),
 		colors = rowColors(),
 		leadingContent = { Icon(Icons.Filled.Restore, null) },
@@ -325,15 +298,9 @@ private fun RestoreRow(index: Int, count: Int) {
 		)
 	}
 	opened?.let { copy ->
-		RestoreDialog(copy, onConfirm = { settings -> opened = null; restore(copy, settings) }, onDismiss = { opened = null })
+		RestoreDialog(copy, onConfirm = { settings -> opened = null; context.app.backup.startRestore(copy, settings) }, onDismiss = { opened = null })
 	}
-	message?.let { (title, text) ->
-		MessageDialog(title, text) {
-			message = null
-			icon?.let { AppIcons.apply(context, it) }
-			icon = null
-		}
-	}
+	message?.let { (title, text) -> MessageDialog(title, text) { message = null } }
 }
 
 /** «Автокопия в папку»: переключатель; при включении сначала выбирается папка. */

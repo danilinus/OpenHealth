@@ -214,6 +214,12 @@
 	<string name="backup_saved_text">Профилей в файле: %1$d</string>
 	<string name="backup_restored">Данные восстановлены</string>
 	<string name="backup_restored_text">Профилей в копии: %1$d, создано заново: %2$d, добавлено записей: %3$d</string>
+	<string name="backup_saving">Сохраняем копию</string>
+	<string name="backup_restoring">Восстанавливаем данные</string>
+	<string name="backup_progress">Профиль %1$d из %2$d</string>
+	<string name="backup_progress_hint">Окно можно свернуть и открыть другой экран, но не закрывайте приложение, пока не появится итог</string>
+	<string name="backup_progress_card_hint">Не закрывайте приложение, пока не появится итог</string>
+	<string name="backup_progress_collapse">Свернуть</string>
 	<string name="backup_failed">Не получилось</string>
 	<string name="backup_auto">Автокопия в папку</string>
 	<string name="backup_auto_hint">Раз в сутки без пароля (ключ ИИ и токен сервера не сохраняются), хранятся семь последних. Нажмите и выберите папку</string>

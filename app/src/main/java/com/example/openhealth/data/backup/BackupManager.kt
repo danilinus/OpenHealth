@@ -10,7 +10,11 @@ import com.example.openhealth.data.sync.SyncCodec
 import com.example.openhealth.data.sync.SyncDoc
 import com.example.openhealth.domain.Sex
 import com.example.openhealth.ui.settings.AppIcons
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,9 +40,29 @@ class BackupManager(private val app: App) {
 	private val prefs = app.getSharedPreferences("backup", Context.MODE_PRIVATE)
 	private val mutex = Mutex()
 
+	/** Живёт вместе с приложением: работа с копией не зависит от того, открыт ли экран настроек. */
+	private val tasks = BackupTasks(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+
+	/** Идущая работа или её непоказанный итог; `null` — ничего нет. */
+	val task: StateFlow<BackupTask?> get() = tasks.state
+
+	fun dismissTask() = tasks.dismiss()
+
+	/** Начинает сохранение копии ([export]); ход и итог — в [task]. */
+	fun startExport(uri: Uri, password: String?, profileIds: Set<String>?, settings: Boolean): Boolean = tasks.start(restoring = false) { progress ->
+		BackupTask.Saved(export(uri, password, profileIds, settings, progress), settings)
+	}
+
+	/** Начинает восстановление ([restore]); ход и итог — в [task]. */
+	fun startRestore(file: BackupFile, withSettings: Boolean): Boolean = tasks.start(restoring = true) { progress ->
+		BackupTask.Restored(restore(file, withSettings, progress), file.settings?.icon)
+	}
+
 	/** Собирает копию профилей [only] (id); `null` — всех. [settings] — вместе с настройками приложения. */
-	private suspend fun build(only: Set<String>? = null, settings: Boolean = true): BackupFile {
-		val profiles = backupSelection(app.registry.profiles.first(), only) { it.id }.map { profile ->
+	private suspend fun build(only: Set<String>? = null, settings: Boolean = true, progress: (BackupTask.Running) -> Unit = {}): BackupFile {
+		val selected = backupSelection(app.registry.profiles.first(), only) { it.id }
+		val profiles = selected.mapIndexed { index, profile ->
+			progress(BackupTask.Running(restoring = false, index + 1, selected.size, index.toFloat() / selected.size))
 			val docs = app.sync.exportDocs(profile.id).map { BackupDoc(it.type, it.id, it.data) }
 			val images = app.sync.imageFiles(profile.id).mapValues { (_, file) -> Base64.encodeToString(file.readBytes(), Base64.NO_WRAP) }
 			BackupProfile(profile.id, profile.name, profile.sex.name, docs, images)
@@ -75,9 +99,9 @@ class BackupManager(private val app: App) {
 	 * Пишет копию профилей [profileIds] (`null` — всех) и, если [settings], настроек в [uri] (выбранный пользователем файл).
 	 * Возвращает число профилей.
 	 */
-	suspend fun export(uri: Uri, password: String?, profileIds: Set<String>? = null, settings: Boolean = true): Int = mutex.withLock {
+	private suspend fun export(uri: Uri, password: String?, profileIds: Set<String>?, settings: Boolean, progress: (BackupTask.Running) -> Unit): Int = mutex.withLock {
 		withContext(Dispatchers.IO) {
-			val file = build(profileIds, settings)
+			val file = build(profileIds, settings, progress)
 			if (file.profiles.isEmpty() && file.settings == null) throw BackupException("Не выбрано ни одного профиля")
 			val bytes = BackupCodec.encode(file, password)
 			app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw BackupException("Не удалось открыть файл для записи")
@@ -95,12 +119,16 @@ class BackupManager(private val app: App) {
 	suspend fun open(uri: Uri, password: String?): BackupFile = withContext(Dispatchers.IO) { BackupCodec.decode(read(uri), password) }
 
 	/** Восстанавливает прочитанную копию; [withSettings] — вместе с настройками, если они в ней есть. См. описание класса. */
-	suspend fun restore(file: BackupFile, withSettings: Boolean): RestoreResult = mutex.withLock {
+	private suspend fun restore(file: BackupFile, withSettings: Boolean, progress: (BackupTask.Running) -> Unit): RestoreResult = mutex.withLock {
 		withContext(Dispatchers.IO) {
 			val settings = file.settings.takeIf { withSettings }
 			var created = 0
 			var added = 0
-			for (profile in file.profiles) {
+			val total = file.profiles.sumOf { it.docs.size }.coerceAtLeast(1)
+			var before = 0
+			file.profiles.forEachIndexed { index, profile ->
+				fun report(done: Int) = progress(BackupTask.Running(restoring = true, index + 1, file.profiles.size, ((before + done).toFloat() / total).coerceAtMost(1f)))
+				report(0)
 				val existing = app.registry.profiles.first().any { it.id == profile.id }
 				if (!existing) {
 					app.registry.createAs(profile.id, profile.name, Sex.entries.firstOrNull { it.name == profile.sex } ?: Sex.UNSPECIFIED)
@@ -113,7 +141,9 @@ class BackupManager(private val app: App) {
 				// Настройки профиля заменяют текущие только вместе с настройками приложения; для нового профиля они и так в missing
 				val replaced = if (settings == null) emptyList() else profile.docs
 					.filter { it.type == SyncCodec.SETTINGS }.map { SyncDoc(it.type, it.id, it.data) }.filter { it.key in have }
-				app.sync.importDocs(profile.id, missing + replaced)
+				var done = profile.docs.size - missing.size
+				app.sync.importDocs(profile.id, missing + replaced) { report(minOf(++done, profile.docs.size)) }
+				before += profile.docs.size
 				added += missing.size
 			}
 			settings?.let { applySettings(it) }
@@ -147,7 +177,8 @@ class BackupManager(private val app: App) {
 		if (!autoEnabled || System.currentTimeMillis() - lastAuto < DAY_MILLIS) return
 		try {
 			mutex.withLock {
-				withContext(Dispatchers.IO) {
+				// Первую автокопию запускает экран настроек: уход с него не должен оставить пустой файл
+				withContext(NonCancellable + Dispatchers.IO) {
 					val bytes = BackupCodec.encode(build(), null)
 					val tree = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
 					val name = "openhealth-${LocalDate.now()}$EXTENSION"

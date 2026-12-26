@@ -133,8 +133,8 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	/** Все документы профиля в текущем виде: то же содержимое, что уходит на сервер. Нужно резервной копии. */
 	suspend fun exportDocs(profileId: String): List<SyncDoc> = Local(profileId, null).docs()
 
-	/** Вносит документы копии в профиль (без сервера): картинки должны быть уже на месте, см. [restoreImage]. */
-	suspend fun importDocs(profileId: String, docs: List<SyncDoc>) = Local(profileId, null).apply(docs, emptyList())
+	/** Вносит документы копии в профиль (без сервера): картинки должны быть уже на месте, см. [restoreImage]. [onApplied] — после каждого документа. */
+	suspend fun importDocs(profileId: String, docs: List<SyncDoc>, onApplied: () -> Unit = {}) = Local(profileId, null, onApplied).apply(docs, emptyList())
 
 	/** Картинки профиля (аватар и фото препаратов): ключ «папка/имя файла» → файл. Имя — отпечаток содержимого. */
 	suspend fun imageFiles(profileId: String): Map<String, File> {
@@ -234,7 +234,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 	private fun setStatus(id: String, block: (SyncStatus) -> SyncStatus) = _status.update { it + (id to block(it[id] ?: SyncStatus())) }
 
 	/** Локальная сторона обмена: база профиля и его запись в реестре. */
-	private inner class Local(private val id: String, private val remote: HttpRemote?) : LocalSide {
+	private inner class Local(private val id: String, private val remote: HttpRemote?, private val onApplied: () -> Unit = {}) : LocalSide {
 		private val repo get() = registry.repository(id)
 
 		override suspend fun docs(): List<SyncDoc> {
@@ -329,6 +329,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 						repo.saveLabFile(file.copy(path = path))
 					}
 				}
+				onApplied()
 			}
 			for (doc in deletes) {
 				when (doc.type) {
