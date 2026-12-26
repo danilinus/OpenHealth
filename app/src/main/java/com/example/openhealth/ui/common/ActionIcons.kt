@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
@@ -39,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
  */
 object ActionIcons {
 	val add: ImageVector = Icons.Rounded.Add
+	val copy: ImageVector = Icons.Rounded.ContentCopy
 	val edit: ImageVector = Icons.Rounded.Edit
 	val delete: ImageVector = Icons.Rounded.Delete
 	val mark: ImageVector = Icons.Rounded.Check

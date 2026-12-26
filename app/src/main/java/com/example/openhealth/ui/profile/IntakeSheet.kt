@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.Icons
 import com.example.openhealth.ui.common.AppTextField
@@ -359,9 +360,11 @@ fun IntakeSheet(
 		if (recordedElsewhere) {
 			RecordedElsewhere((only as? Entry.Measure)?.item?.type?.name)
 		} else Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp)) {
+			val scroll = rememberScrollState()
+			ReleaseFocusOnScroll(scroll.interactionSource)
 			// Содержимое прокручивается, кнопки действий внизу всегда на виду
 			Column(
-				Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+				Modifier.weight(1f, fill = false).verticalScroll(scroll),
 				verticalArrangement = Arrangement.spacedBy(20.dp),
 			) {
 				if (only != null) {
@@ -891,7 +894,11 @@ internal fun AmountStepper(text: String, unit: String, onText: (String) -> Unit,
 				Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { focused = false; editing = true }
 					// Отступ внутри скруглённой области: иначе её углы срезают подпись единицы
 					.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-					Text(formatAmount(parseAmount(text)).ifEmpty { "0" }, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+					com.example.openhealth.ui.common.RollingValue(
+						value = formatAmount(parseAmount(text)).ifEmpty { "0" },
+						isUp = { old, new -> (parseAmount(new) ?: java.math.BigDecimal.ZERO) > (parseAmount(old) ?: java.math.BigDecimal.ZERO) },
+						alignment = Alignment.Center,
+					) { Text(it, style = MaterialTheme.typography.headlineSmall, maxLines = 1) }
 					Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 				}
 			}

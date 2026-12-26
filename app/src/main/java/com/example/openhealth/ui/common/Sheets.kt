@@ -106,9 +106,11 @@ fun EditSheet(
 		sheetState = closer.state,
 	) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+			val scroll = rememberScrollState()
+			ReleaseFocusOnScroll(scroll.interactionSource)
 			// Поля прокручиваются, а кнопки внизу всегда на виду.
 			Column(
-				Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+				Modifier.weight(1f, fill = false).verticalScroll(scroll),
 				verticalArrangement = Arrangement.spacedBy(16.dp),
 			) {
 				Text(title, style = MaterialTheme.typography.headlineSmall)

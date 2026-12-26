@@ -1,3 +1,5 @@
+import com.android.build.api.artifact.SingleArtifact
+
 plugins {
 	alias(libs.plugins.android.application)
 	alias(libs.plugins.kotlin.compose)
@@ -55,6 +57,24 @@ android {
 			applicationIdSuffix = ".bench"
 			matchingFallbacks += "release"
 		}
+		// Для повседневной проверки на телефоне: собирается быстро, как debug (без R8), но в APK нет флага debuggable — с ним
+		// Android исполняет код почти без оптимизаций, и анимации Compose дёргаются. Флаг снимает DropDebuggable в готовом манифесте:
+		// с isDebuggable = false Gradle после каждой правки заново склеивал бы код всех библиотек.
+		// Id тот же, что у benchmark, подпись debug-ключом.
+		create("fast") {
+			initWith(getByName("debug"))
+			applicationIdSuffix = ".bench"
+			matchingFallbacks += listOf("release", "debug")
+			// Библиотеки только для процессора своего телефона: -POH_ABI=arm64-v8a. Без свойства — для всех, в том числе эмулятора
+			providers.gradleProperty("OH_ABI").orNull?.let { ndk.abiFilters += it }
+		}
+	}
+	sourceSets {
+		// Загрузка тестовых данных (docs/TESTING.md) нужна и здесь
+		getByName("fast") {
+			manifest.srcFile("src/debug/AndroidManifest.xml")
+			kotlin.directories.add("src/debug/java")
+		}
 	}
 	compileOptions {
 		sourceCompatibility = JavaVersion.VERSION_17
@@ -77,8 +97,32 @@ ksp {
 	arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+/** Убирает из манифеста флаг debuggable: см. сборку fast. */
+abstract class DropDebuggable : DefaultTask() {
+	@get:InputFile
+	@get:PathSensitive(PathSensitivity.NONE)
+	abstract val merged: RegularFileProperty
+
+	@get:OutputFile
+	abstract val result: RegularFileProperty
+
+	@TaskAction
+	fun run() {
+		val flag = "android:debuggable=\"true\""
+		val manifest = merged.get().asFile.readText()
+		check(flag in manifest) { "В манифесте нет $flag: сборка fast устроена иначе, проверьте app/build.gradle.kts" }
+		result.get().asFile.writeText(manifest.replace(flag, ""))
+	}
+}
+
 // Справочник референсов (catalog/references.json) — общий файл приложения и сервера: в приложении он лежит в assets
 androidComponents {
+	// Сжатый код: APK втрое меньше и быстрее передаётся на телефон
+	onVariants(selector().withBuildType("fast")) { variant ->
+		variant.packaging.dex.useLegacyPackaging.set(true)
+		val task = tasks.register<DropDebuggable>("dropFastDebuggable")
+		variant.artifacts.use(task).wiredWithFiles(DropDebuggable::merged, DropDebuggable::result).toTransform(SingleArtifact.MERGED_MANIFEST)
+	}
 	onVariants { variant ->
 		variant.sources.assets?.addStaticSourceDirectory(rootProject.file("catalog").path)
 	}

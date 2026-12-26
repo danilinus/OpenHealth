@@ -2,6 +2,13 @@
 
 package com.example.openhealth.ui.profile
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.Crossfade
+import androidx.compose.material3.HorizontalDivider
+import com.example.openhealth.ui.common.FormError
+import com.example.openhealth.ui.theme.Motion
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +58,7 @@ import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.TimingNote
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.DateField
-import com.example.openhealth.ui.common.FormScreen
+import com.example.openhealth.ui.common.LazyFormScreen
 import com.example.openhealth.ui.common.FormSection
 import com.example.openhealth.ui.common.SwitchLine
 import com.example.openhealth.ui.common.TimeDialog
@@ -64,7 +71,7 @@ import java.time.LocalTime
 import java.util.UUID
 
 /**
- * Форма графика приёма на одном экране: препарат, доза, время, когда принимать, период, даты и напоминания.
+ * Форма графика приёма на одном экране: препарат с дозой, как часто, время, срок и напоминания.
  * Ошибки показываются под своим полем после первой попытки сохранить.
  */
 @Composable
@@ -123,85 +130,107 @@ fun ScheduleSheet(
 		createdAt = existing?.createdAt ?: 0,
 	)
 
-	FormScreen(
+	val list = rememberLazyListState()
+	val editing = rememberPatternEditing(pattern, list)
+	val drag = rememberRotationDrag(pattern, editing, list)
+	val scope = rememberCoroutineScope()
+	LazyFormScreen(
 		title = stringResource(if (existing == null) R.string.schedule_new else R.string.schedule_edit),
 		onDismiss = onDismiss,
-		onSave = { if (valid) onSave(build()) else attempted = true },
+		list = list,
+		onSave = {
+			if (valid) {
+				onSave(build())
+			} else {
+				attempted = true
+				// Поле с ошибкой может быть за краем экрана; перед разделами графика — карточка препарата с дозой
+				scope.launch { list.animateScrollToItem(if (medicationId == null || dose == null) 0 else 1 + (pattern.errorItem() ?: 0)) }
+			}
+		},
 		dirty = rememberDirty(medicationId, dosage, dosageUnit, *pattern.dirtyValues()),
 	) {
-		// Выбранный препарат: иконка или картинка и название; при нескольких препаратах касание открывает список
-		if (medications.isEmpty()) {
-			Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
-		}
-		medication?.let { selected ->
-			Box {
-				Surface(
-					onClick = { if (medications.size > 1) pickingMedication = true },
-					shape = MaterialTheme.shapes.extraLarge,
-					color = MaterialTheme.colorScheme.surfaceContainerHigh,
-					modifier = Modifier.fillMaxWidth(),
-				) {
-					Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-						MedicationIcon(selected, size = 56.dp)
-						Text(selected.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
-						if (medications.size > 1) Icon(Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-					}
+		item(key = "medication") {
+			Column {
+				// Выбранный препарат: иконка или картинка и название; при нескольких препаратах касание открывает список
+				if (medications.isEmpty()) {
+					Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
 				}
-				DropdownMenu(expanded = pickingMedication, onDismissRequest = { pickingMedication = false }) {
-					medications.forEach { option ->
-						DropdownMenuItem(
-							text = { Text(option.name) },
-							leadingIcon = { MedicationIcon(option, size = 32.dp) },
-							onClick = { medicationId = option.id; pickingMedication = false },
-						)
-					}
-				}
-			}
-		}
-		// Доза на один приём: счётчик «−/+», касание значения — ввод с клавиатуры
-		Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-			Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-					Text(
-						stringResource(R.string.schedule_dosage_one),
-						style = MaterialTheme.typography.labelLarge,
-						color = MaterialTheme.colorScheme.onSurfaceVariant,
-						modifier = Modifier.weight(1f),
-					)
-					// Выбор единицы: только если у формы препарата есть другой вариант
-					if (unitOptions.size > 1) {
-						Box {
-							Row(
-								Modifier.clip(MaterialTheme.shapes.small).clickable { haptics.tick(); pickingUnit = true },
-								verticalAlignment = Alignment.CenterVertically,
-							) {
-								Text(stringResource(doseUnitRes(dosageUnit)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-								Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.schedule_unit_choose), tint = MaterialTheme.colorScheme.primary)
-							}
-							DropdownMenu(expanded = pickingUnit, onDismissRequest = { pickingUnit = false }) {
-								unitOptions.forEach { option ->
-									DropdownMenuItem(
-										text = { Text(stringResource(doseUnitRes(option))) },
-										onClick = { chosenUnit = option; pickingUnit = false },
-									)
+				// Что и сколько — на одной карточке: сверху препарат, под ним доза на один приём (счётчик «−/+», касание значения — ввод с клавиатуры)
+				Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+					Column {
+						medication?.let { selected ->
+							Box {
+								Row(
+									Modifier.fillMaxWidth().clickable(enabled = medications.size > 1) { pickingMedication = true }.padding(16.dp),
+									verticalAlignment = Alignment.CenterVertically,
+									horizontalArrangement = Arrangement.spacedBy(16.dp),
+								) {
+									Crossfade(selected, animationSpec = Motion.effects(), label = "medication", modifier = Modifier.weight(1f)) { shown ->
+										Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+											MedicationIcon(shown, size = 48.dp)
+											Text(shown.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
+										}
+									}
+									if (medications.size > 1) Icon(Icons.Default.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+								}
+								DropdownMenu(expanded = pickingMedication, onDismissRequest = { pickingMedication = false }) {
+									medications.forEach { option ->
+										DropdownMenuItem(
+											text = { Text(option.name) },
+											leadingIcon = { MedicationIcon(option, size = 32.dp) },
+											onClick = { medicationId = option.id; pickingMedication = false },
+										)
+									}
 								}
 							}
+							HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+						}
+						Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+							Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+								Text(
+									stringResource(R.string.schedule_dosage_one),
+									style = MaterialTheme.typography.labelLarge,
+									color = MaterialTheme.colorScheme.onSurfaceVariant,
+									modifier = Modifier.weight(1f),
+								)
+								// Выбор единицы: только если у формы препарата есть другой вариант
+								if (unitOptions.size > 1) {
+									Box {
+										Row(
+											Modifier.clip(MaterialTheme.shapes.small).clickable { haptics.tick(); pickingUnit = true },
+											verticalAlignment = Alignment.CenterVertically,
+										) {
+											Text(stringResource(doseUnitRes(dosageUnit)), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+											Icon(Icons.Default.ExpandMore, contentDescription = stringResource(R.string.schedule_unit_choose), tint = MaterialTheme.colorScheme.primary)
+										}
+										DropdownMenu(expanded = pickingUnit, onDismissRequest = { pickingUnit = false }) {
+											unitOptions.forEach { option ->
+												DropdownMenuItem(
+													text = { Text(stringResource(doseUnitRes(option))) },
+													onClick = { chosenUnit = option; pickingUnit = false },
+												)
+											}
+										}
+									}
+								}
+							}
+							val step = if (dosageUnit in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
+							AmountStepper(
+								text = dosage,
+								unit = stringResource(doseUnitRes(dosageUnit)),
+								onText = { dosage = it },
+								onLess = { haptics.tick(); dosage = formatAmount(((dose ?: BigDecimal.ZERO) - step).max(BigDecimal.ZERO)) },
+								onMore = { haptics.tick(); dosage = formatAmount((dose ?: BigDecimal.ZERO) + step) },
+							)
+							FormError(if (attempted && dose == null) stringResource(R.string.error_dosage) else null, top = 0.dp)
 						}
 					}
 				}
-				val step = if (dosageUnit in FractionalUnits) BigDecimal("0.5") else BigDecimal.ONE
-				AmountStepper(
-					text = dosage,
-					unit = stringResource(doseUnitRes(dosageUnit)),
-					onText = { dosage = it },
-					onLess = { haptics.tick(); dosage = formatAmount(((dose ?: BigDecimal.ZERO) - step).max(BigDecimal.ZERO)) },
-					onMore = { haptics.tick(); dosage = formatAmount((dose ?: BigDecimal.ZERO) + step) },
-				)
-				if (attempted && dose == null) Text(stringResource(R.string.error_dosage), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 			}
 		}
-		SchedulePatternFields(pattern, attempted, allowRotation = true, amountCourse = true)
+		schedulePatternItems(pattern, editing, drag, attempted, allowRotation = true, amountCourse = true)
 	}
+	SchedulePatternDialogs(pattern, editing)
 }
 
 /** Название заметки-шаблона о времени приёма. */

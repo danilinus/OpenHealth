@@ -10,7 +10,6 @@ import androidx.compose.material.icons.rounded.Medication
 import com.example.openhealth.ui.common.AppTextField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -57,6 +56,7 @@ import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.MedicationForm
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.FormScreen
+import com.example.openhealth.ui.common.ChipRow
 import com.example.openhealth.ui.common.FormSection
 import com.example.openhealth.ui.common.HorizontalNumberWheel
 import com.example.openhealth.ui.common.MedicationIcon
@@ -293,13 +293,4 @@ fun MedicationSheet(
 			}
 		}
 	}
-}
-
-/** Ряд чипов с горизонтальной прокруткой: длинный список вариантов занимает одну строку. */
-@Composable
-internal fun ChipRow(content: @Composable () -> Unit) {
-	Row(
-		Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-		horizontalArrangement = Arrangement.spacedBy(8.dp),
-	) { content() }
 }

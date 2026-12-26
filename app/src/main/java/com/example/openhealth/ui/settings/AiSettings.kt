@@ -2,12 +2,10 @@ package com.example.openhealth.ui.settings
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -63,6 +61,7 @@ import com.example.openhealth.data.labs.AiConfig
 import com.example.openhealth.data.labs.AiProtocol
 import com.example.openhealth.data.labs.AiProvider
 import com.example.openhealth.ui.common.AppTextField
+import com.example.openhealth.ui.common.ChipRow
 import com.example.openhealth.ui.common.EditSheet
 import com.example.openhealth.ui.common.SectionHeader
 import com.example.openhealth.ui.common.rememberDirty
@@ -164,10 +163,7 @@ private fun AiSheet(initial: AiConfig?, onDismiss: () -> Unit, onSave: (AiConfig
 			if (provider != null) {
 				if (provider == AiProvider.OPENAI) {
 					// Готовые адреса: облачные сервисы и домашние серверы (адрес компьютера вписывает пользователь)
-					Row(
-						Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 4.dp),
-						horizontalArrangement = Arrangement.spacedBy(8.dp),
-					) {
+					ChipRow(Modifier.padding(top = 8.dp, bottom = 12.dp), edge = 24.dp) {
 						OPENAI_PRESETS.forEach { preset ->
 							FilterChip(
 								selected = url == preset.url,

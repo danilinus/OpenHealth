@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.profile
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.ui.common.ActionIcons
-import com.example.openhealth.ui.common.FormScreen
+import com.example.openhealth.ui.common.LazyFormScreen
 import com.example.openhealth.ui.common.rememberDirty
 import java.util.UUID
 import androidx.compose.foundation.layout.Row
@@ -221,40 +224,51 @@ fun MeasurementScheduleSheet(
 	val id = remember { existing?.id ?: UUID.randomUUID().toString() }
 	val pattern = rememberPatternState(existing)
 	var attempted by remember { mutableStateOf(false) }
-	FormScreen(
+
+	fun build() = MeasurementSchedule(
+		id = id,
+		typeId = type.id,
+		times = pattern.times.distinct().sorted(),
+		periodType = pattern.periodType,
+		periodN = pattern.everyOrNull(),
+		weekdayMask = pattern.weekdaysOrNull(),
+		takeDays = pattern.takeOrNull(),
+		pauseDays = pattern.pauseOrNull(),
+		startDate = pattern.startDate,
+		endDate = pattern.end,
+		remindersEnabled = pattern.reminders,
+		note = existing?.note.orEmpty(),
+		createdAt = existing?.createdAt ?: 0,
+	)
+
+	val list = rememberLazyListState()
+	val editing = rememberPatternEditing(pattern, list)
+	val drag = rememberRotationDrag(pattern, editing, list)
+	val scope = rememberCoroutineScope()
+	LazyFormScreen(
 		title = stringResource(if (existing == null) R.string.measurement_schedule_new else R.string.measurement_schedule_edit),
 		onDismiss = onDismiss,
+		list = list,
 		onSave = {
-			if (!pattern.valid) {
-				attempted = true
+			if (pattern.valid) {
+				onSave(build())
 			} else {
-				onSave(
-					MeasurementSchedule(
-						id = id,
-						typeId = type.id,
-						times = pattern.times.distinct().sorted(),
-						periodType = pattern.periodType,
-						periodN = pattern.everyOrNull(),
-						weekdayMask = pattern.weekdaysOrNull(),
-						takeDays = pattern.takeOrNull(),
-						pauseDays = pattern.pauseOrNull(),
-						startDate = pattern.startDate,
-						endDate = pattern.end,
-						remindersEnabled = pattern.reminders,
-						note = existing?.note.orEmpty(),
-						createdAt = existing?.createdAt ?: 0,
-					),
-				)
+				attempted = true
+				// Поле с ошибкой может быть за краем экрана; перед разделами графика — карточка вида записи
+				scope.launch { list.animateScrollToItem(1 + (pattern.errorItem() ?: 0)) }
 			}
 		},
 		dirty = rememberDirty(*pattern.dirtyValues()),
 	) {
-		Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-			Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-				ItemIcon(recordIcon(type))
-				Text(type.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
+		item(key = "type") {
+			Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+				Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+					ItemIcon(recordIcon(type))
+					Text(type.name, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f), maxLines = 2)
+				}
 			}
 		}
-		SchedulePatternFields(pattern, attempted)
+		schedulePatternItems(pattern, editing, drag, attempted)
 	}
+	SchedulePatternDialogs(pattern, editing)
 }

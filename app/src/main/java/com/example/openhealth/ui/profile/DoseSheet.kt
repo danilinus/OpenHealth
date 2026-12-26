@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import com.example.openhealth.ui.common.AppTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -128,7 +129,9 @@ fun DoseSheet(
 
 	DiscardGuardSheet(dirty = listOf(medicationId, date, time, dosage, note) != initial, onDismiss = onDismiss) {
 		Column(Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 16.dp)) {
-			Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+			val scroll = rememberScrollState()
+			ReleaseFocusOnScroll(scroll.interactionSource)
+			Column(Modifier.weight(1f, fill = false).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(20.dp)) {
 				if (medication == null) {
 					Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)
 				} else {

@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -204,7 +206,8 @@ internal fun ParametersList(
 	}
 	val outsideTitle = stringResource(R.string.labs_outside_title)
 	val focusManager = LocalFocusManager.current
-	ContentWidth {
+	ReleaseFocusOnScroll(state.interactionSource)
+	ContentWidth(Modifier.imePadding()) {
 		LazyColumn(
 			Modifier.fillMaxSize(),
 			state = state,

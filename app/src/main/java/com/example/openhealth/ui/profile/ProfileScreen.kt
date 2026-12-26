@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.FormHost
 import java.time.LocalTime
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -665,39 +666,54 @@ private fun ProfileScreenContent(
 		catalogNorms = com.example.openhealth.ui.labs.rememberNormContext(profile),
 		onOpenPanel = onOpenLabPanel,
 	)
+	FormHost(sheet?.takeIf { it is Sheet.MedicationEdit || it is Sheet.ScheduleEdit || it is Sheet.MeasurementScheduleEdit }) { open ->
+		when (open) {
+			is Sheet.MedicationEdit -> MedicationSheet(
+				existing = open.medication,
+				usedElsewhere = remember(medications, labPanels, open) {
+					medications.filter { it.id != open.medication?.id }.mapNotNull { it.imagePath } + labPanels.mapNotNull { it.imagePath }
+				},
+				onDismiss = { sheet = null },
+				onSave = { medication, withSchedule ->
+					vm.saveMedication(medication)
+					// Из мастера сразу можно перейти к графику этого препарата
+					sheet = if (withSchedule) Sheet.ScheduleEdit(null, medication.id) else null
+				},
+			)
+			is Sheet.ScheduleEdit -> ScheduleSheet(
+				existing = open.schedule,
+				presetMedicationId = open.medicationId,
+				medications = medications,
+				onDismiss = { sheet = null },
+				onSave = { edited ->
+					val old = open.schedule
+					if (old != null && !old.finished && (takenCounts[old.id] ?: 0) > 0 && !old.sameSettings(edited)) {
+						scheduleChange = old to edited
+					} else {
+						vm.saveSchedule(edited)
+						sheet = null
+					}
+				},
+			)
+			is Sheet.MeasurementScheduleEdit -> MeasurementScheduleSheet(
+				existing = open.schedule,
+				type = open.type,
+				onDismiss = { sheet = null },
+				onSave = {
+					if (open.typeIsNew) vm.saveRecordType(open.type)
+					vm.saveMeasurementSchedule(it)
+					sheet = null
+				},
+			)
+			else -> Unit
+		}
+	}
 	when (val open = sheet) {
-		null -> Unit
+		null, is Sheet.MedicationEdit, is Sheet.ScheduleEdit, is Sheet.MeasurementScheduleEdit -> Unit
 		is Sheet.StockRefill -> StockRefillSheet(
 			medication = open.medication,
 			onDismiss = { sheet = null },
 			onAdd = { vm.refillStock(open.medication.id, it); sheet = null },
-		)
-		is Sheet.MedicationEdit -> MedicationSheet(
-			existing = open.medication,
-			usedElsewhere = remember(medications, labPanels, open) {
-				medications.filter { it.id != open.medication?.id }.mapNotNull { it.imagePath } + labPanels.mapNotNull { it.imagePath }
-			},
-			onDismiss = { sheet = null },
-			onSave = { medication, withSchedule ->
-				vm.saveMedication(medication)
-				// Из мастера сразу можно перейти к графику этого препарата
-				sheet = if (withSchedule) Sheet.ScheduleEdit(null, medication.id) else null
-			},
-		)
-		is Sheet.ScheduleEdit -> ScheduleSheet(
-			existing = open.schedule,
-			presetMedicationId = open.medicationId,
-			medications = medications,
-			onDismiss = { sheet = null },
-			onSave = { edited ->
-				val old = open.schedule
-				if (old != null && !old.finished && (takenCounts[old.id] ?: 0) > 0 && !old.sameSettings(edited)) {
-					scheduleChange = old to edited
-				} else {
-					vm.saveSchedule(edited)
-					sheet = null
-				}
-			},
 		)
 		is Sheet.RecordEdit -> {
 			// Правка уже сохранённой записи: виды и выключенные, иначе — только активные
@@ -782,16 +798,6 @@ private fun ProfileScreenContent(
 			measurement = true,
 			onDismiss = { sheet = null },
 			onSave = { vm.saveRecordType(it); sheet = if (open.isNew) Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) else null },
-		)
-		is Sheet.MeasurementScheduleEdit -> MeasurementScheduleSheet(
-			existing = open.schedule,
-			type = open.type,
-			onDismiss = { sheet = null },
-			onSave = {
-				if (open.typeIsNew) vm.saveRecordType(open.type)
-				vm.saveMeasurementSchedule(it)
-				sheet = null
-			},
 		)
 		is Sheet.Symptoms -> SymptomPickerSheet(
 			focus = open.focus,

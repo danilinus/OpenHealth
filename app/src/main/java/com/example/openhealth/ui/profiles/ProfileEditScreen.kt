@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profiles
 
+import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.Icons
 import com.example.openhealth.ui.common.AppTextField
@@ -20,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -171,9 +173,11 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 		containerColor = MaterialTheme.colorScheme.background,
 	) { padding ->
 		if (current == null) return@Scaffold
-		ContentWidth(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+		ContentWidth(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()).imePadding()) {
+			val scroll = rememberScrollState()
+			ReleaseFocusOnScroll(scroll.interactionSource)
 			Column(
-				Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
+				Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding() + 32.dp),
 				verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
 			) {
 				val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->

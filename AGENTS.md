@@ -32,6 +32,7 @@ Kotlin, AGP (встроенный Kotlin), Jetpack Compose, Material3 `1.5.0-bet
 ```
 .\gradlew.bat :app:testDebugUnitTest   # юнит-тесты домена (быстро, без устройства)
 .\gradlew.bat :app:assembleDebug       # сборка debug-APK
+.\gradlew.bat :app:assembleFast        # для проверки на телефоне: плавная, как релиз, без R8 (docs/TESTING.md)
 .\gradlew.bat :server:test              # тесты сервера
 bash server/deploy/deploy-server.sh <ssh-хост>  # выкладка сервера (docs/SYNC.md)
 ```
