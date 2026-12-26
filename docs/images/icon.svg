@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="288" height="288" role="img" aria-label="OpenHealth">
+	<!-- Значок приложения: app/src/main/res/drawable/logo_bg.xml и logo_heart_fg.xml, видимая часть 72×72 -->
+	<rect x="18" y="18" width="72" height="72" rx="17" fill="#0E3B2E" />
+	<path fill="#FFFFFF" stroke="#FFFFFF" stroke-width="6" stroke-linejoin="round" d="M54,70 L37,53 C32,48 32,39 38,36 C43,33 49,36 52,41 L54,44 L56,41 C59,36 65,33 70,36 C76,39 76,48 71,53 Z" />
+	<path fill="none" stroke="#0E3B2E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" d="M40,55 H46 L49,49 L54,61 L58,55 H68" />
+</svg>

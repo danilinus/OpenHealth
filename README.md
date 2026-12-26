@@ -1,6 +1,25 @@
+<div align="center">
+
+<img src="docs/images/icon.svg" width="128" height="128" alt="Значок OpenHealth">
+
 # OpenHealth
 
-Открытое приложение для Android: напоминания о лекарствах и дневник здоровья. Без рекламы, без аналитики и без обязательной регистрации — данные остаются на телефоне.
+**Напоминания о лекарствах и дневник здоровья для Android**
+
+Без рекламы, без аналитики и без обязательной регистрации — данные остаются на телефоне.
+
+[![Стадия: альфа](https://img.shields.io/badge/стадия-альфа-E65100)](#альфа-версия)
+[![Версия 0.1.0](https://img.shields.io/badge/версия-0.1.0-0E3B2E)](app/build.gradle.kts)
+[![Сборка](https://github.com/danilinus/OpenHealth/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/danilinus/OpenHealth/actions/workflows/build.yml)
+[![Android 9+](https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white)](#сборка)
+[![Лицензия: AGPL-3.0 или новее](https://img.shields.io/badge/лицензия-AGPL--3.0--or--later-1565C0)](LICENSE)
+
+</div>
+
+<a id="альфа-версия"></a>
+
+> [!WARNING]
+> **Это альфа-версия.** Возможны ошибки, а функции и формат данных могут меняться. Регулярно делайте резервную копию и не полагайтесь на приложение как на единственное напоминание о важных лекарствах.
 
 > [!IMPORTANT]
 > OpenHealth — не медицинское изделие и не заменяет врача. Нормы и подсветка значений — общие ориентиры, напоминание может не сработать из-за ограничений телефона, а распознанные с бланка числа нужно сверять с оригиналом.
