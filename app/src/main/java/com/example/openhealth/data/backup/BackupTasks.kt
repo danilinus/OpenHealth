@@ -17,7 +17,7 @@ sealed interface BackupTask {
 	/** [icon] — имя значка из копии, см. `AppIcons.toRestore`. */
 	data class Restored(val result: RestoreResult, val icon: String?) : BackupTask
 
-	data class Failed(val message: String?) : BackupTask
+	data class Failed(val error: Exception) : BackupTask
 }
 
 /**
@@ -36,7 +36,7 @@ class BackupTasks(private val scope: CoroutineScope) {
 			_state.value = try {
 				work { _state.value = it }
 			} catch (e: Exception) {
-				BackupTask.Failed(e.message)
+				BackupTask.Failed(e)
 			}
 		}
 		return true

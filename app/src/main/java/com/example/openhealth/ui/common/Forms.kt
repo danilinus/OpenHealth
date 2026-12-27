@@ -55,6 +55,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.openhealth.R
 import com.example.openhealth.ui.theme.Motion
 import kotlinx.coroutines.CancellationException
@@ -179,11 +180,11 @@ private fun FormFrame(
 			containerColor = MaterialTheme.colorScheme.background,
 			topBar = {
 				TopAppBar(
-					title = { Text(title, maxLines = 1) },
+					title = { FitText(title, minFontSize = 14.sp) },
 					navigationIcon = { TooltipIconButton(stringResource(R.string.close), ActionIcons.close, requestClose) },
 					actions = {
 						Button(onClick = onSave, enabled = canSave, shapes = ButtonDefaults.shapes(), modifier = Modifier.padding(end = 12.dp)) {
-							Text(saveLabel, maxLines = 1)
+							Text(saveLabel, maxLines = 1, softWrap = false)
 						}
 					},
 					scrollBehavior = scrollBehavior,
@@ -285,7 +286,7 @@ fun SwitchLine(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Un
 			.padding(vertical = 4.dp),
 		verticalAlignment = Alignment.CenterVertically,
 	) {
-		Column(Modifier.weight(1f)) {
+		Column(Modifier.weight(1f).padding(end = 12.dp)) {
 			Text(title, style = MaterialTheme.typography.bodyLarge)
 			if (supporting != null) {
 				Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

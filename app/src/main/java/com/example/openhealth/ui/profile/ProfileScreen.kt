@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.withStoredNames
+import com.example.openhealth.ui.common.localized
 import com.example.openhealth.ui.common.FormHost
 import java.time.LocalTime
 import java.time.LocalDate
@@ -215,8 +217,9 @@ private fun ProfileScreenContent(
 	onLabsFocusHandled: () -> Unit,
 	onOpenLabValue: (String, String) -> Unit,
 ) {
-	val registry = LocalContext.current.app.registry
-	val appContext = LocalContext.current.app
+	val context = LocalContext.current
+	val appContext = context.app
+	val registry = appContext.registry
 	val repository = remember(profileId) { registry.repository(profileId) }
 	val profile by registry.profile(profileId).collectAsState(initial = null)
 	val vm: ProfileViewModel = viewModel(
@@ -227,7 +230,8 @@ private fun ProfileScreenContent(
 	)
 	val medicationsOrNull by vm.medications.collectAsState()
 	val schedulesOrNull by vm.schedules.collectAsState()
-	val typesOrNull by vm.recordTypes.collectAsState()
+	val storedTypes by vm.recordTypes.collectAsState()
+	val typesOrNull = remember(storedTypes, context) { storedTypes?.localized(context) }
 	val dayRecords by vm.dayRecords.collectAsState()
 	val selectedDay by vm.selectedDay.collectAsState()
 	val nightThresholdOrNull by vm.nightThreshold.collectAsState()
@@ -275,7 +279,8 @@ private fun ProfileScreenContent(
 	}
 	val medicationById = remember(medications) { medications.associateBy { it.id } }
 	val types = typesOrNull.orEmpty()
-	val activeTypesOrNull by vm.activeRecordTypes.collectAsState()
+	val storedActiveTypes by vm.activeRecordTypes.collectAsState()
+	val activeTypesOrNull = remember(storedActiveTypes, context) { storedActiveTypes?.localized(context) }
 	val activeTypes = activeTypesOrNull.orEmpty()
 	val typesById = remember(types) { types.associateBy { it.id } }
 	// Дозировка графика — подсказка для ручной отметки «выпил»
@@ -302,7 +307,6 @@ private fun ProfileScreenContent(
 		sectionName = ProfileSection.LABS.name
 		onLabsFocusHandled()
 	}
-	val context = LocalContext.current
 	LaunchedEffect(profileId) { registry.markOpened(profileId) }
 	// Уведомление об объединённом приёме: когда план сегодняшнего дня загружен, открываем окно подтверждения
 	var openGroupPending by remember { mutableStateOf(false) }
@@ -700,7 +704,7 @@ private fun ProfileScreenContent(
 				type = open.type,
 				onDismiss = { sheet = null },
 				onSave = {
-					if (open.typeIsNew) vm.saveRecordType(open.type)
+					if (open.typeIsNew) vm.saveRecordType(open.type.withStoredNames(context))
 					vm.saveMeasurementSchedule(it)
 					sheet = null
 				},
@@ -786,7 +790,7 @@ private fun ProfileScreenContent(
 				// Выключенный ранее вид включается тем же объектом, нового вида из шаблона ещё нет — создаётся здесь
 				val saved = types.firstOrNull { it.builtinKey == key }
 				val type = saved?.copy(active = true, activatedAt = System.currentTimeMillis())
-					?: BuiltinRecordTypes.instantiate(BuiltinRecordTypes.template(key), vm.newId(), System.currentTimeMillis())
+					?: BuiltinRecordTypes.instantiate(BuiltinRecordTypes.template(key), vm.newId(), System.currentTimeMillis()).localized(context)
 				sheet = Sheet.MeasurementScheduleEdit(type, null, typeIsNew = saved == null || !saved.active)
 			},
 			onCustom = { sheet = Sheet.MeasurementEdit(null, isNew = true) },
@@ -797,7 +801,7 @@ private fun ProfileScreenContent(
 			isNew = open.isNew,
 			measurement = true,
 			onDismiss = { sheet = null },
-			onSave = { vm.saveRecordType(it); sheet = if (open.isNew) Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) else null },
+			onSave = { vm.saveRecordType(it.withStoredNames(context)); sheet = if (open.isNew) Sheet.MeasurementScheduleEdit(it, null, typeIsNew = false) else null },
 		)
 		is Sheet.Symptoms -> SymptomPickerSheet(
 			focus = open.focus,
@@ -822,13 +826,13 @@ private fun ProfileScreenContent(
 			onEdit = { sheet = Sheet.RecordTypeEdit(it) },
 			onDelete = { vm.deleteRecordType(it.id) },
 			onActivateTemplate = { vm.activateTemplate(it) },
-			onSetActive = { type, active -> vm.setRecordTypeActive(type, active) },
+			onSetActive = { type, active -> vm.setRecordTypeActive(type.withStoredNames(context), active) },
 		)
 		is Sheet.RecordTypeEdit -> RecordTypeSheet(
 			existing = open.type,
 			nextSortOrder = types.size,
 			onDismiss = { sheet = Sheet.RecordTypeList },
-			onSave = { vm.saveRecordType(it); sheet = Sheet.RecordTypeList },
+			onSave = { vm.saveRecordType(it.withStoredNames(context)); sheet = Sheet.RecordTypeList },
 		)
 		is Sheet.DoseGroup -> DoseIntake(open.doses, onReset = null)
 		is Sheet.DoseDetail -> DoseIntake(

@@ -1,5 +1,5 @@
 {
-	"version": 7,
+	"version": 8,
 	"note": "Общие ориентиры; норма из бланка лаборатории главнее. Зоны: \"от..до\", пустая граница — не задана. Правила norms: sex, age (годы, до — не включая), trimester (0 — любой срок), regions. Собирается tools/catalog/build_catalog.py.",
 	"groups": {
 		"cbc": {
@@ -241,7 +241,8 @@
 			],
 			"unit": "г/л",
 			"description": {
-				"ru": "Белок эритроцитов, переносит кислород. Низкий — анемия."
+				"ru": "Белок эритроцитов, переносит кислород. Низкий — анемия.",
+				"en": "Red-cell protein that carries oxygen. Low means anemia."
 			},
 			"norms": [
 				{
@@ -280,7 +281,8 @@
 					"orange": "90..",
 					"sex": "female",
 					"trimester": 1,
-					"note": "ВОЗ: анемия беременных — ниже 110"
+					"note": "ВОЗ: анемия беременных — ниже 110",
+					"noteEn": "WHO: anemia in pregnancy is below 110"
 				},
 				{
 					"green": "105..140",
@@ -288,7 +290,8 @@
 					"orange": "85..",
 					"sex": "female",
 					"trimester": 2,
-					"note": "ВОЗ: во II триместре — ниже 105"
+					"note": "ВОЗ: во II триместре — ниже 105",
+					"noteEn": "WHO: below 105 in the 2nd trimester"
 				},
 				{
 					"green": "110..140",
@@ -374,7 +377,8 @@
 					"green": "5.0..15",
 					"sex": "female",
 					"trimester": 0,
-					"note": "при беременности лейкоцитов больше"
+					"note": "при беременности лейкоцитов больше",
+					"noteEn": "white cells are higher during pregnancy"
 				}
 			]
 		},
@@ -405,7 +409,8 @@
 					"orange": "80..600",
 					"sex": "female",
 					"trimester": 3,
-					"note": "в III триместре чуть ниже"
+					"note": "в III триместре чуть ниже",
+					"noteEn": "slightly lower in the 3rd trimester"
 				}
 			]
 		},
@@ -487,7 +492,8 @@
 					"green": "..45",
 					"sex": "female",
 					"trimester": 0,
-					"note": "при беременности СОЭ растёт"
+					"note": "при беременности СОЭ растёт",
+					"noteEn": "ESR rises during pregnancy"
 				}
 			]
 		},
@@ -1147,7 +1153,8 @@
 			],
 			"unit": "мл/мин/1,73м²",
 			"description": {
-				"ru": "Расчётная функция почек по креатинину; ниже 60 три месяца подряд — хроническая болезнь почек."
+				"ru": "Расчётная функция почек по креатинину; ниже 60 три месяца подряд — хроническая болезнь почек.",
+				"en": "Estimated kidney function from creatinine; below 60 for three months in a row means chronic kidney disease."
 			},
 			"norms": [
 				{
@@ -1309,7 +1316,8 @@
 					"regions": [
 						"intl"
 					],
-					"note": "ACG 2017"
+					"note": "ACG 2017",
+					"noteEn": "ACG 2017"
 				},
 				{
 					"green": "..33",
@@ -1319,7 +1327,8 @@
 					"regions": [
 						"intl"
 					],
-					"note": "ACG 2017"
+					"note": "ACG 2017",
+					"noteEn": "ACG 2017"
 				}
 			]
 		},
@@ -1412,13 +1421,15 @@
 				{
 					"green": "..420",
 					"age": "..15",
-					"note": "у детей выше: растут кости"
+					"note": "у детей выше: растут кости",
+					"noteEn": "higher in children: bones are growing"
 				},
 				{
 					"green": "..250",
 					"sex": "female",
 					"trimester": 3,
-					"note": "в III триместре — плацентарная фракция"
+					"note": "в III триместре — плацентарная фракция",
+					"noteEn": "placental fraction in the 3rd trimester"
 				}
 			]
 		},
@@ -1659,7 +1670,8 @@
 					"regions": [
 						"cis"
 					],
-					"note": "венозная плазма натощак"
+					"note": "венозная плазма натощак",
+					"noteEn": "fasting venous plasma"
 				},
 				{
 					"green": "3.3..5.5",
@@ -1671,7 +1683,8 @@
 					"orange": "3.0..",
 					"sex": "female",
 					"trimester": 0,
-					"note": "беременность: 5,1 и выше — гестационный диабет"
+					"note": "беременность: 5,1 и выше — гестационный диабет",
+					"noteEn": "pregnancy: 5.1 and above is gestational diabetes"
 				}
 			]
 		},
@@ -2321,7 +2334,8 @@
 					"yellow": "15..",
 					"sex": "female",
 					"trimester": 0,
-					"note": "при беременности желательно не ниже 30"
+					"note": "при беременности желательно не ниже 30",
+					"noteEn": "preferably at least 30 during pregnancy"
 				}
 			]
 		},
@@ -2868,19 +2882,22 @@
 					"green": "0.1..2.5",
 					"sex": "female",
 					"trimester": 1,
-					"note": "ATA, I триместр"
+					"note": "ATA, I триместр",
+					"noteEn": "ATA, 1st trimester"
 				},
 				{
 					"green": "0.2..3.0",
 					"sex": "female",
 					"trimester": 2,
-					"note": "ATA, II триместр"
+					"note": "ATA, II триместр",
+					"noteEn": "ATA, 2nd trimester"
 				},
 				{
 					"green": "0.3..3.0",
 					"sex": "female",
 					"trimester": 3,
-					"note": "ATA, III триместр"
+					"note": "ATA, III триместр",
+					"noteEn": "ATA, 3rd trimester"
 				}
 			]
 		},
@@ -3182,7 +3199,8 @@
 				{
 					"green": "12.5..498",
 					"sex": "female",
-					"note": "зависит от фазы цикла"
+					"note": "зависит от фазы цикла",
+					"noteEn": "depends on the cycle phase"
 				},
 				{
 					"green": "11..44",
@@ -3192,7 +3210,8 @@
 					"green": "..54.7",
 					"sex": "female",
 					"age": "55..",
-					"note": "постменопауза"
+					"note": "постменопауза",
+					"noteEn": "postmenopause"
 				}
 			]
 		},
@@ -3212,7 +3231,8 @@
 				{
 					"green": "0.2..27",
 					"sex": "female",
-					"note": "зависит от фазы цикла"
+					"note": "зависит от фазы цикла",
+					"noteEn": "depends on the cycle phase"
 				},
 				{
 					"green": "0.2..0.9",
@@ -3237,7 +3257,8 @@
 				{
 					"green": "2.4..95.6",
 					"sex": "female",
-					"note": "зависит от фазы цикла"
+					"note": "зависит от фазы цикла",
+					"noteEn": "depends on the cycle phase"
 				},
 				{
 					"green": "1.7..8.6",
@@ -3262,7 +3283,8 @@
 				{
 					"green": "1.5..21.5",
 					"sex": "female",
-					"note": "зависит от фазы цикла"
+					"note": "зависит от фазы цикла",
+					"noteEn": "depends on the cycle phase"
 				},
 				{
 					"green": "1.5..12.4",
@@ -3272,7 +3294,8 @@
 					"green": "25.8..134.8",
 					"sex": "female",
 					"age": "55..",
-					"note": "постменопауза"
+					"note": "постменопауза",
+					"noteEn": "postmenopause"
 				}
 			]
 		},
@@ -3361,7 +3384,8 @@
 			"norms": [
 				{
 					"green": "166..507",
-					"note": "утром"
+					"note": "утром",
+					"noteEn": "in the morning"
 				}
 			]
 		},
@@ -3382,7 +3406,8 @@
 			"norms": [
 				{
 					"green": "7.2..63.3",
-					"note": "утром"
+					"note": "утром",
+					"noteEn": "in the morning"
 				}
 			]
 		},
@@ -3510,7 +3535,8 @@
 			"norms": [
 				{
 					"green": "..5",
-					"note": "вне беременности"
+					"note": "вне беременности",
+					"noteEn": "outside pregnancy"
 				}
 			]
 		},
@@ -3574,7 +3600,8 @@
 					"regions": [
 						"intl"
 					],
-					"note": "IOM / NAM: достаточно от 20"
+					"note": "IOM / NAM: достаточно от 20",
+					"noteEn": "IOM / NAM: 20 and above is sufficient"
 				}
 			]
 		},
@@ -3835,7 +3862,8 @@
 					"green": "2..6",
 					"sex": "female",
 					"trimester": 0,
-					"note": "при беременности фибриноген растёт"
+					"note": "при беременности фибриноген растёт",
+					"noteEn": "fibrinogen rises during pregnancy"
 				}
 			]
 		},
@@ -3874,7 +3902,8 @@
 			"norms": [
 				{
 					"green": "..500",
-					"note": "FEU"
+					"note": "FEU",
+					"noteEn": "FEU"
 				},
 				{
 					"green": "..700",
@@ -4342,6 +4371,11 @@
 					"соломенно-жёлтый",
 					"светло-жёлтый",
 					"жёлтый"
+				],
+				"en": [
+					"straw-yellow",
+					"light yellow",
+					"yellow"
 				]
 			}
 		},
@@ -4365,6 +4399,9 @@
 			"normWords": {
 				"ru": [
 					"прозрачная"
+				],
+				"en": [
+					"clear"
 				]
 			}
 		},
@@ -4495,6 +4532,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -4535,6 +4575,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -4555,6 +4598,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5109,6 +5155,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5127,6 +5176,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5158,6 +5210,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5175,6 +5230,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5194,6 +5252,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5213,6 +5274,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5231,6 +5295,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5249,6 +5316,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5267,6 +5337,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5285,6 +5358,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5303,6 +5379,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5322,6 +5401,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5341,6 +5423,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5413,7 +5498,8 @@
 				"Цв. показатель"
 			],
 			"description": {
-				"ru": "Насыщенность эритроцитов гемоглобином: так считают при ручном подсчёте."
+				"ru": "Насыщенность эритроцитов гемоглобином: так считают при ручном подсчёте.",
+				"en": "How saturated red cells are with hemoglobin; used with manual counting."
 			},
 			"norms": [
 				{
@@ -5627,6 +5713,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5643,6 +5732,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -5659,6 +5751,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -6097,7 +6192,8 @@
 			"unit": "мг/дл",
 			"molarMass": "28.014",
 			"description": {
-				"ru": "Азот мочевины (США): в мочевину ммоль/л переводится как ×0,357."
+				"ru": "Азот мочевины (США): в мочевину ммоль/л переводится как ×0,357.",
+				"en": "Urea nitrogen (US): multiply by 0.357 to get urea in mmol/L."
 			},
 			"norms": [
 				{
@@ -6278,7 +6374,8 @@
 					"green": "..10.0",
 					"sex": "female",
 					"trimester": 0,
-					"note": "беременность: 10,0 и выше — гестационный диабет"
+					"note": "беременность: 10,0 и выше — гестационный диабет",
+					"noteEn": "pregnancy: 10.0 and above is gestational diabetes"
 				}
 			]
 		},
@@ -6308,7 +6405,8 @@
 					"green": "..8.5",
 					"sex": "female",
 					"trimester": 0,
-					"note": "беременность: 8,5 и выше — гестационный диабет"
+					"note": "беременность: 8,5 и выше — гестационный диабет",
+					"noteEn": "pregnancy: 8.5 and above is gestational diabetes"
 				}
 			]
 		},
@@ -6612,7 +6710,8 @@
 			"norms": [
 				{
 					"green": "80..100",
-					"note": "артериальная кровь"
+					"note": "артериальная кровь",
+					"noteEn": "arterial blood"
 				}
 			]
 		},
@@ -6634,7 +6733,8 @@
 			"norms": [
 				{
 					"green": "95..100",
-					"note": "артериальная кровь"
+					"note": "артериальная кровь",
+					"noteEn": "arterial blood"
 				}
 			]
 		},
@@ -7159,7 +7259,8 @@
 			"norms": [
 				{
 					"green": "..38",
-					"note": "выше 38 — риск преэклампсии"
+					"note": "выше 38 — риск преэклампсии",
+					"noteEn": "above 38: risk of pre-eclampsia"
 				}
 			]
 		},
@@ -7365,7 +7466,8 @@
 			"norms": [
 				{
 					"green": "..1.2",
-					"note": "нормализованное отношение"
+					"note": "нормализованное отношение",
+					"noteEn": "normalized ratio"
 				}
 			]
 		},
@@ -7480,6 +7582,9 @@
 			"normWords": {
 				"ru": [
 					"норма (G/G)"
+				],
+				"en": [
+					"normal (G/G)"
 				]
 			}
 		},
@@ -7498,6 +7603,9 @@
 			"normWords": {
 				"ru": [
 					"норма (G/G)"
+				],
+				"en": [
+					"normal (G/G)"
 				]
 			}
 		},
@@ -7515,6 +7623,9 @@
 			"normWords": {
 				"ru": [
 					"норма (C/C)"
+				],
+				"en": [
+					"normal (C/C)"
 				]
 			}
 		},
@@ -7691,6 +7802,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -8340,6 +8454,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8374,6 +8492,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8395,6 +8517,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8491,6 +8617,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8617,6 +8747,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8663,6 +8797,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8847,6 +8985,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8866,6 +9008,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8972,6 +9118,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -8990,6 +9140,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -9009,6 +9163,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -9030,6 +9188,10 @@
 				"ru": [
 					"отрицательно",
 					"не обнаружено"
+				],
+				"en": [
+					"negative",
+					"not detected"
 				]
 			}
 		},
@@ -9121,6 +9283,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9221,6 +9386,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9239,6 +9407,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9258,6 +9429,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9276,6 +9450,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9294,6 +9471,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9473,7 +9653,8 @@
 			"norms": [
 				{
 					"green": "40..220",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9494,7 +9675,8 @@
 			"norms": [
 				{
 					"green": "25..125",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9515,7 +9697,8 @@
 			"norms": [
 				{
 					"green": "110..250",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9536,7 +9719,8 @@
 			"norms": [
 				{
 					"green": "2.5..7.5",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9557,7 +9741,8 @@
 			"norms": [
 				{
 					"green": "13..42",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9577,7 +9762,8 @@
 			"norms": [
 				{
 					"green": "3..5",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9598,7 +9784,8 @@
 			"norms": [
 				{
 					"green": "250..570",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9619,7 +9806,8 @@
 			"norms": [
 				{
 					"green": "1.5..4.4",
-					"note": "суточная моча"
+					"note": "суточная моча",
+					"noteEn": "24-hour urine"
 				}
 			]
 		},
@@ -9691,6 +9879,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9765,6 +9956,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9784,6 +9978,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9803,6 +10000,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9822,6 +10022,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9842,6 +10045,9 @@
 			"specimen": "swab",
 			"normWords": {
 				"ru": [
+					"NILM"
+				],
+				"en": [
 					"NILM"
 				]
 			}
@@ -9880,6 +10086,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9920,6 +10129,9 @@
 			"normWords": {
 				"ru": [
 					"коричневый"
+				],
+				"en": [
+					"brown"
 				]
 			}
 		},
@@ -9939,6 +10151,10 @@
 				"ru": [
 					"оформленный",
 					"мягкий"
+				],
+				"en": [
+					"formed",
+					"soft"
 				]
 			}
 		},
@@ -9975,6 +10191,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -9992,6 +10211,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10012,6 +10234,10 @@
 				"ru": [
 					"единичные",
 					"не обнаружено"
+				],
+				"en": [
+					"occasional",
+					"not detected"
 				]
 			}
 		},
@@ -10030,6 +10256,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10047,6 +10276,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10065,6 +10297,9 @@
 			"normWords": {
 				"ru": [
 					"незначительное количество"
+				],
+				"en": [
+					"small amount"
 				]
 			}
 		},
@@ -10084,6 +10319,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10115,6 +10353,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10146,6 +10387,10 @@
 				"ru": [
 					"не обнаружено",
 					"единичные"
+				],
+				"en": [
+					"not detected",
+					"occasional"
 				]
 			}
 		},
@@ -10163,6 +10408,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10181,6 +10429,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10201,6 +10452,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10220,6 +10474,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10238,6 +10495,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10257,6 +10517,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10275,6 +10538,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10293,6 +10559,9 @@
 			"normWords": {
 				"ru": [
 					"не обнаружено"
+				],
+				"en": [
+					"not detected"
 				]
 			}
 		},
@@ -10591,7 +10860,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10613,7 +10883,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10635,7 +10906,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10657,7 +10929,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10679,7 +10952,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10701,7 +10975,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10723,7 +10998,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10745,7 +11021,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10767,7 +11044,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10789,7 +11067,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10811,7 +11090,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10832,7 +11112,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10854,7 +11135,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10875,7 +11157,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10897,7 +11180,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10918,7 +11202,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10939,7 +11224,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10960,7 +11246,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -10981,7 +11268,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -11002,7 +11290,8 @@
 					"green": "..0.35",
 					"yellow": "..3.5",
 					"orange": "..17.5",
-					"note": "классы sIgE: 0 — ниже 0,35"
+					"note": "классы sIgE: 0 — ниже 0,35",
+					"noteEn": "sIgE classes: 0 is below 0.35"
 				}
 			]
 		},
@@ -11022,7 +11311,8 @@
 				{
 					"green": "0.6..1.2",
 					"orange": "..1.5",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11037,7 +11327,8 @@
 			"norms": [
 				{
 					"green": "0.5..2.0",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11057,7 +11348,8 @@
 			"norms": [
 				{
 					"green": "50..100",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11072,7 +11364,8 @@
 			"norms": [
 				{
 					"green": "4..12",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11087,7 +11380,8 @@
 			"norms": [
 				{
 					"green": "10..20",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11102,7 +11396,8 @@
 			"norms": [
 				{
 					"green": "10..40",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},
@@ -11187,7 +11482,8 @@
 			"norms": [
 				{
 					"green": "10..20",
-					"note": "терапевтический диапазон"
+					"note": "терапевтический диапазон",
+					"noteEn": "therapeutic range"
 				}
 			]
 		},

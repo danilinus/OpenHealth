@@ -1,5 +1,6 @@
 package com.example.openhealth.data.report
 
+import com.example.openhealth.domain.UnitText
 import com.example.openhealth.domain.BuiltinRecordType
 import com.example.openhealth.domain.CatalogRules
 import com.example.openhealth.domain.DoseUnit
@@ -257,7 +258,7 @@ class ReportTables(private val labels: ReportLabels, private val zone: ZoneId = 
 		fun words(v: LabValue) = LabZones.words(v, lab)
 		val unit = last.unit
 		val specimen = labels.specimen(LabSpecimen.of(last.specimen))
-		val name = listOfNotNull(last.parameterName.trim(), unit.takeIf { it.isNotBlank() }, specimen).joinToString(", ")
+		val name = listOfNotNull(last.parameterName.trim(), unit.takeIf { it.isNotBlank() }?.let { UnitText.display(it) }, specimen).joinToString(", ")
 		val norm = zones(last)?.green.let { labels.range(it?.min, it?.max, if (last.value == null) words(last) else emptyList()) }
 		val cells = MutableList(columns) { ReportCell("") }
 		sorted.groupBy { order.getValue(it.panelId) }.forEach { (column, list) ->
@@ -267,7 +268,7 @@ class ReportTables(private val labels: ReportLabels, private val zone: ZoneId = 
 				val number = v.value?.let { listOf(v.comparator.symbol, plain(it)).filter(String::isNotEmpty).joinToString(" ") } ?: v.text
 				val arrow = when { !outside -> ""; verdict.flag == LabFlag.ABOVE -> " ↑"; verdict.flag == LabFlag.BELOW -> " ↓"; else -> " !" }
 				// Единица — в названии строки; в ячейке — только если у этого набора она другая
-				val own = if (v.value != null && v.unit.isNotBlank() && !v.unit.equals(unit, ignoreCase = true)) " " + v.unit else ""
+				val own = if (v.value != null && v.unit.isNotBlank() && !v.unit.equals(unit, ignoreCase = true)) " " + UnitText.display(v.unit) else ""
 				ReportCell(number + own + arrow, outside)
 			}
 			cells[column] = ReportCell(parts.joinToString("; ") { it.text }, parts.any { it.strong })

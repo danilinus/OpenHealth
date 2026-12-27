@@ -11,11 +11,11 @@ object LabQualitative {
 	enum class Kind { NEGATIVE, TRACE, POSITIVE }
 
 	private val NEGATIVE = Regex(
-		"""(?iu)^(не\s*(?:обнаруж|выявл|найд)\p{L}*|отрицательн\p{L}*|отсутству\p{L}*|отсутств\p{L}*|нет|abs\p{L}*|negative|neg|not\s+detected|none|-|—|–)$""",
+		"""(?iu)^(не\s*(?:обнаруж|выявл|найд)\p{L}*|отрицательн\p{L}*|отсутству\p{L}*|отсутств\p{L}*|нет|abs\p{L}*|aus[êe]nte|n[eé]gati[vf]\p{L}*|neg|not\s+detected|none|no\s+detectad\p{L}*|nicht\s+nachgewiesen|nicht\s+nachweisbar|non\s+d[eé]tect[eé]\p{L}*|n[aã]o\s+detect\p{L}*|n[aã]o\s+reagente|-|—|–)$""",
 	)
-	private val TRACE = Regex("""(?iu)^(следы|следов\p{L}*|±|\+\s*/?\s*-|сомнительн\p{L}*|слабо\s*положительн\p{L}*|слабоположительн\p{L}*|trace|equivocal)$""")
+	private val TRACE = Regex("""(?iu)^(следы|следов\p{L}*|±|\+\s*/?\s*-|сомнительн\p{L}*|слабо\s*положительн\p{L}*|слабоположительн\p{L}*|traces?|spuren?|trazas|tra[cç]os|equivocal|indeterminad\p{L}*|grenzwertig|douteux)$""")
 	private val POSITIVE = Regex(
-		"""(?iu)^(обнаруж\p{L}*|выявл\p{L}*|положительн\p{L}*|присутству\p{L}*|есть|positive|pos|detected|\+{1,4}|[1-4]\s*\+)$""",
+		"""(?iu)^(обнаруж\p{L}*|выявл\p{L}*|положительн\p{L}*|присутству\p{L}*|есть|positi[vf]\p{L}*|pos|detected|detectad\p{L}*|nachgewiesen|d[eé]tect[eé]\p{L}*|reagente|\+{1,4}|[1-4]\s*\+)$""",
 	)
 
 	/** Число со знаком «±», записанное текстом: «0,03/+-», «10 ±» (так вводили до появления знака «±»). */

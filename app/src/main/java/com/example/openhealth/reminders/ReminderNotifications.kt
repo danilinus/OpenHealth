@@ -1,5 +1,6 @@
 package com.example.openhealth.reminders
 
+import com.example.openhealth.ui.common.localized
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -82,7 +83,7 @@ internal class ReminderNotifications(private val context: Context) {
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
 			.setLargeIcon(NotificationIcons.record(context, type, look?.icon))
-			.setContentTitle(type.name)
+			.setContentTitle(type.localized(context).name)
 			.setContentText(context.getString(R.string.notify_record_text))
 			.setSubText(look?.name)
 			// Цвет профиля красит название приложения и значок в шапке: профиль узнаётся с первого взгляда

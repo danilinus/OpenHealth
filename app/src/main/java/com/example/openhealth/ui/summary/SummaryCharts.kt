@@ -278,7 +278,7 @@ internal fun RecordChart(
 	val background = MaterialTheme.colorScheme.surfaceContainer
 	val measurer = rememberTextMeasurer()
 	val zone = remember { java.time.ZoneId.systemDefault() }
-	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
+	val dayFormat = remember { com.example.openhealth.ui.common.localFormat("d MMM", "dMMM") }
 	val palette = com.example.openhealth.ui.common.zonePalette()
 	val range = remember(series, zones) {
 		// Границы нормы входят в масштаб: зона видна, даже если значения пока далеко от неё
@@ -477,7 +477,7 @@ internal fun PressureChart(
 	val background = scheme.surfaceContainer
 	val measurer = rememberTextMeasurer()
 	val zone = remember { java.time.ZoneId.systemDefault() }
-	val dayFormat = remember { java.time.format.DateTimeFormatter.ofPattern("d MMM") }
+	val dayFormat = remember { com.example.openhealth.ui.common.localFormat("d MMM", "dMMM") }
 	val palette = com.example.openhealth.ui.common.zonePalette()
 	val periodDays = ((toMillis - fromMillis) / 86_400_000L).toInt()
 	val daily = remember(systolic, periodDays) { com.example.openhealth.domain.DailySeries.needed(systolic.points, periodDays, zone) }
@@ -693,9 +693,9 @@ private fun smoothTo(path: Path, points: List<Offset>, reversed: Boolean = false
 	}
 }
 
-/** Подпись значения на оси: целое для широкого диапазона, иначе с десятой. */
+/** Подпись значения на оси: целое для широкого диапазона, иначе с десятой; точка — как у остальных чисел приложения. */
 private fun axisLabel(value: Float, range: Float): String =
-	if (range >= 8f) Math.round(value).toString() else String.format(java.util.Locale.getDefault(), "%.1f", value)
+	if (range >= 8f) Math.round(value).toString() else String.format(java.util.Locale.ROOT, "%.1f", value)
 
 /** Легенда рядов: цветная точка и подпись поля. */
 @Composable

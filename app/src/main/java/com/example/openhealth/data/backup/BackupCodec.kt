@@ -1,5 +1,8 @@
 package com.example.openhealth.data.backup
 
+import com.example.openhealth.R
+import com.example.openhealth.data.UserException
+import androidx.annotation.StringRes
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
@@ -53,7 +56,7 @@ private data class BackupEnvelope(
 private const val ENCRYPTED_FORMAT = "openhealth-backup-encrypted"
 
 /** Файл не копия, повреждён или пароль не подошёл. Текст понятен пользователю. */
-class BackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class BackupException(@StringRes textRes: Int, cause: Throwable? = null) : UserException(textRes, emptyList(), cause)
 
 /**
  * Профили, которые попадут в копию: из [all] — только отмеченные [selected] (порядок как в [all]); `null` — все.
@@ -99,10 +102,10 @@ object BackupCodec {
 		val file = try {
 			json.decodeFromString(BackupFile.serializer(), plain.toString(Charsets.UTF_8))
 		} catch (e: Exception) {
-			throw BackupException("Это не файл резервной копии OpenHealth", e)
+			throw BackupException(R.string.backup_error_format, e)
 		}
-		if (file.format != BackupFile.FORMAT) throw BackupException("Это не файл резервной копии OpenHealth")
-		if (file.version > BackupFile.VERSION) throw BackupException("Копия сделана более новой версией приложения: обновите OpenHealth")
+		if (file.format != BackupFile.FORMAT) throw BackupException(R.string.backup_error_format)
+		if (file.version > BackupFile.VERSION) throw BackupException(R.string.backup_error_newer)
 		return file
 	}
 
@@ -113,7 +116,7 @@ object BackupCodec {
 	}
 
 	private fun decrypt(envelope: BackupEnvelope, password: String?): ByteArray {
-		if (password.isNullOrEmpty()) throw BackupException("Копия защищена паролем")
+		if (password.isNullOrEmpty()) throw BackupException(R.string.backup_error_password_needed)
 		return try {
 			val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
 				init(
@@ -125,9 +128,9 @@ object BackupCodec {
 			cipher.doFinal(Base64.getDecoder().decode(envelope.data))
 		} catch (e: GeneralSecurityException) {
 			// GCM проверяет подлинность: неверный пароль и повреждённый файл различить нельзя
-			throw BackupException("Неверный пароль или файл повреждён", e)
+			throw BackupException(R.string.backup_error_password, e)
 		} catch (e: IllegalArgumentException) {
-			throw BackupException("Файл повреждён", e)
+			throw BackupException(R.string.backup_error_damaged, e)
 		}
 	}
 

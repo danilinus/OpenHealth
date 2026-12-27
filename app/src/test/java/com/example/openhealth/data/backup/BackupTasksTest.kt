@@ -1,5 +1,6 @@
 package com.example.openhealth.data.backup
 
+import com.example.openhealth.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -60,8 +61,9 @@ class BackupTasksTest {
 	@Test
 	fun failureIsReportedAndNextStartWorks() = runTest(UnconfinedTestDispatcher()) {
 		val tasks = BackupTasks(backgroundScope)
-		tasks.start(restoring = true) { throw BackupException("Файл повреждён") }
-		assertEquals(BackupTask.Failed("Файл повреждён"), tasks.state.value)
+		val damaged = BackupException(R.string.backup_error_damaged)
+		tasks.start(restoring = true) { throw damaged }
+		assertEquals(BackupTask.Failed(damaged), tasks.state.value)
 		assertTrue(tasks.start(restoring = true) { done })
 		assertEquals(done, tasks.state.value)
 	}

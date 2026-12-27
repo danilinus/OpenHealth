@@ -106,6 +106,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.domain.DoseStatus
 import com.example.openhealth.domain.DoseUnit
 import com.example.openhealth.domain.MeasurementSlot
@@ -893,13 +894,13 @@ internal fun AmountStepper(text: String, unit: String, onText: (String) -> Unit,
 			} else {
 				Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { focused = false; editing = true }
 					// Отступ внутри скруглённой области: иначе её углы срезают подпись единицы
-					.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+					.padding(horizontal = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
 					com.example.openhealth.ui.common.RollingValue(
 						value = formatAmount(parseAmount(text)).ifEmpty { "0" },
 						isUp = { old, new -> (parseAmount(new) ?: java.math.BigDecimal.ZERO) > (parseAmount(old) ?: java.math.BigDecimal.ZERO) },
 						alignment = Alignment.Center,
 					) { Text(it, style = MaterialTheme.typography.headlineSmall, maxLines = 1) }
-					Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+					FitText(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				}
 			}
 		}
@@ -1058,7 +1059,7 @@ internal fun ChoiceRow(leading: @Composable () -> Unit, text: String, supporting
 		leading()
 		Column {
 			Text(text, style = MaterialTheme.typography.bodyLarge, color = if (highlighted) colors.onSecondaryContainer else colors.onSurface)
-			if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = if (highlighted) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+			if (supporting != null) Text(supporting, style = MaterialTheme.typography.bodySmall, color = if (highlighted) colors.onSecondaryContainer else colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
 		}
 	}
 }

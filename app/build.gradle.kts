@@ -83,6 +83,14 @@ android {
 	buildFeatures {
 		compose = true
 	}
+	androidResources {
+		// Только языки приложения (AppLanguages): иначе строки библиотек на других языках сбивают выбор языка системой
+		localeFilters += listOf("en", "ru", "es", "de", "fr", "pt")
+	}
+	testOptions {
+		// Язык тестов не зависит от компьютера: ожидаемые строки в них русские
+		unitTests.all { it.jvmArgs("-Duser.language=ru", "-Duser.country=RU") }
+	}
 }
 
 composeCompiler {

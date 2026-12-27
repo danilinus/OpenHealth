@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.ui.platform.LocalContext
+import com.example.openhealth.ui.common.localized
 import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Title
@@ -93,7 +95,7 @@ fun RecordTypesSheet(
 				// «Приём лекарства» дублирует отметки приёма: показываем его, только если он уже включён
 				val templates = BuiltinRecordTypes.templates.filter { template ->
 					template.key != BuiltinRecordType.MEDICATION_INTAKE || types.any { it.builtinKey == template.key && it.active }
-				}
+				}.map { it.localized(LocalContext.current) }
 				templates.forEachIndexed { index, template ->
 					val type = types.firstOrNull { it.builtinKey == template.key }
 					val active = type?.active == true

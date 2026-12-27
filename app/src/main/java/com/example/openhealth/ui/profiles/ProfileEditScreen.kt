@@ -336,7 +336,7 @@ fun ProfileEditScreen(profileId: String, onBack: () -> Unit, onOpenHealthConnect
 					onClick = { onOpenHealthConnect(profileId) },
 					shapes = ListItemDefaults.segmentedShapes(rows - 2, rows),
 					colors = rowColors(),
-					leadingContent = { HealthConnectLogo(size = 40.dp, background = MaterialTheme.colorScheme.secondaryContainer) },
+					leadingContent = { HealthConnectLogo(size = 40.dp, background = MaterialTheme.colorScheme.surfaceContainer) },
 					supportingContent = { Text(stringResource(if (on) R.string.hc_link_on else R.string.hc_link_off)) },
 					trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.hc_open_manage)) },
 				) { Text(stringResource(R.string.hc_title), style = MaterialTheme.typography.titleMedium) }

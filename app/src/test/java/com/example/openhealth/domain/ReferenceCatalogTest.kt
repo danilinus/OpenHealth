@@ -91,7 +91,8 @@ class ReferenceCatalogTest {
 		assertEquals("hemoglobin", catalog.find("Hemoglobin")?.code)
 		assertEquals("Гемоглобин", catalog.find("hb")?.name("ru"))
 		assertEquals("Hemoglobin", catalog.find("hb")?.name("en"))
-		assertEquals("Гемоглобин", catalog.find("hb")?.name("de"))
+		// Языка нет в справочнике — английское название: его поймут вне русского интерфейса
+		assertEquals("Hemoglobin", catalog.find("hb")?.name("de"))
 		assertNull(catalog.find("гемо"))
 	}
 

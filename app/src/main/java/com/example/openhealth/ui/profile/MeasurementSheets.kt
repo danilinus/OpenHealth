@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.profile
 
+import androidx.compose.ui.platform.LocalContext
+import com.example.openhealth.ui.common.localized
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -77,7 +79,7 @@ fun MeasurementPickerSheet(
 	onPickTemplate: (BuiltinRecordType) -> Unit,
 	onCustom: () -> Unit,
 ) {
-	val templates = BuiltinRecordTypes.templates.filter { it.key != BuiltinRecordType.MEDICATION_INTAKE }
+	val templates = BuiltinRecordTypes.templates.filter { it.key != BuiltinRecordType.MEDICATION_INTAKE }.map { it.localized(LocalContext.current) }
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Column(
 			Modifier.navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp).verticalScroll(rememberScrollState()),

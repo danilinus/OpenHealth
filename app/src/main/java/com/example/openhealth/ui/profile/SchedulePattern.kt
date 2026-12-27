@@ -122,6 +122,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.domain.MeasurementSchedule
 import com.example.openhealth.domain.PeriodType
 import com.example.openhealth.domain.Schedule
@@ -725,7 +726,7 @@ private fun NoEndCell(onClick: () -> Unit) {
 			Icon(ActionIcons.add, contentDescription = null, tint = colors.primary, modifier = Modifier.size(20.dp))
 			Column {
 				Text(stringResource(R.string.schedule_end), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-				Text(stringResource(R.string.schedule_end_none), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+				FitText(stringResource(R.string.schedule_end_none), style = MaterialTheme.typography.bodyMedium)
 			}
 		}
 	}
@@ -794,7 +795,7 @@ private fun WeekdayToggle(name: String, checked: Boolean, onChange: () -> Unit, 
 		modifier = modifier.semantics { role = Role.Checkbox },
 	) {
 		Box(Modifier.fillMaxWidth().heightIn(min = 36.dp), contentAlignment = Alignment.Center) {
-			Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+			FitText(name, style = MaterialTheme.typography.labelLarge)
 		}
 	}
 }

@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 
 /**
  * Предпросмотр адаптивной иконки: видна центральная часть слоёв (66 из 108 dp, безопасная зона),
@@ -114,12 +115,11 @@ fun IconSection() {
 									}
 								}
 							}
-							Text(
+							FitText(
 								stringResource(icon.nameRes),
 								style = MaterialTheme.typography.labelLarge,
 								textAlign = TextAlign.Center,
-								maxLines = 1,
-								modifier = Modifier.padding(top = 6.dp),
+								modifier = Modifier.padding(top = 6.dp).padding(horizontal = 4.dp),
 							)
 						}
 					}

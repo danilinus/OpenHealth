@@ -60,7 +60,7 @@ class TimelineEntry(
 	val fromHealthConnect: Boolean = false,
 )
 
-private val dayFormat = DateTimeFormatter.ofPattern("EEE, d MMM")
+private val dayFormat get() = localFormat("EEE, d MMM", "EEEdMMM")
 
 /** Заголовок дня: «Сегодня», «Вчера» или «пн, 27 окт.». */
 @Composable

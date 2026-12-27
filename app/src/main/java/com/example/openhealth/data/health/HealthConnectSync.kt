@@ -1,5 +1,6 @@
 package com.example.openhealth.data.health
 
+import com.example.openhealth.R
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
@@ -278,7 +279,7 @@ class HealthConnectSync(private val app: App) {
 				prefs.edit().putBoolean(key, true).putStringSet("revive|$profileId", revive - reader.kind.name).apply()
 				val total = importer.seen
 				android.util.Log.i("HealthConnect", "${reader.permission.substringAfterLast('.')}: ${importer.drainStats()}")
-				report += "${LABELS[reader.permission.substringAfterLast('.')] ?: reader.permission} — $total"
+				report += "${LABELS[reader.permission.substringAfterLast('.')]?.let(app::getString) ?: reader.permission} — $total"
 				importer.seen = 0
 			} catch (e: Exception) {
 				android.util.Log.w("HealthConnect", "Не прочитано: ${reader.permission}", e)
@@ -493,9 +494,9 @@ class HealthConnectSync(private val app: App) {
 		const val REMINDER_SYNC_TIMEOUT_MILLIS = 6_000L
 
 		val LABELS = mapOf(
-			"READ_WEIGHT" to "Вес", "READ_BLOOD_PRESSURE" to "Давление", "READ_RESTING_HEART_RATE" to "Пульс покоя",
-			"READ_BODY_TEMPERATURE" to "Температура", "READ_BLOOD_GLUCOSE" to "Сахар", "READ_OXYGEN_SATURATION" to "Сатурация",
-			"READ_SLEEP" to "Сон", "READ_STEPS" to "Шаги",
+			"READ_WEIGHT" to R.string.hc_kind_weight, "READ_BLOOD_PRESSURE" to R.string.hc_kind_pressure, "READ_RESTING_HEART_RATE" to R.string.hc_kind_pulse,
+			"READ_BODY_TEMPERATURE" to R.string.hc_kind_temperature, "READ_BLOOD_GLUCOSE" to R.string.hc_kind_glucose, "READ_OXYGEN_SATURATION" to R.string.hc_kind_saturation,
+			"READ_SLEEP" to R.string.hc_kind_sleep, "READ_STEPS" to R.string.hc_kind_steps,
 		)
 	}
 }

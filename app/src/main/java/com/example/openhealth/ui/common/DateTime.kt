@@ -2,6 +2,9 @@
 
 package com.example.openhealth.ui.common
 
+import com.example.openhealth.domain.UiLanguage
+import java.util.Locale
+import android.text.format.DateFormat
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -57,8 +60,17 @@ fun formatDate(date: LocalDate): String = date.format(DateTimeFormatter.ofLocali
 /** Полная дата: «10 декабря 2026 г.». */
 fun formatFullDate(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG))
 
+/**
+ * Формат даты на языке интерфейса: по-русски — [russian], в остальных языках порядок и знаки подбирает Android по набору
+ * полей [skeleton] («dMMM» — «Dec 27» и «27 déc.»).
+ */
+fun localFormat(russian: String, skeleton: String): DateTimeFormatter {
+	val locale = Locale.getDefault()
+	return DateTimeFormatter.ofPattern(if (UiLanguage.isRussian) russian else DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+}
+
 /** Короткая дата без года: «19 окт.». */
-fun formatShortDate(date: LocalDate): String = date.format(DateTimeFormatter.ofPattern("d MMM"))
+fun formatShortDate(date: LocalDate): String = date.format(localFormat("d MMM", "dMMM"))
 
 fun formatTime(time: LocalTime): String = time.format(DateTimeFormatter.ofPattern("HH:mm"))
 

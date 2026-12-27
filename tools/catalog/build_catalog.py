@@ -16,7 +16,7 @@ import json
 import os
 import sys
 
-VERSION = 7
+VERSION = 8
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "catalog", "references.json")
@@ -62,6 +62,54 @@ REGIONS = {
 }
 
 
+# Английские пояснения и нормы словами: без перевода сборка останавливается (KeyError)
+NOTES_EN = {
+    "нормализованное отношение": "normalized ratio",
+    "ACG 2017": "ACG 2017",
+    "ATA, I триместр": "ATA, 1st trimester",
+    "ATA, II триместр": "ATA, 2nd trimester",
+    "ATA, III триместр": "ATA, 3rd trimester",
+    "терапевтический диапазон": "therapeutic range",
+    "при беременности СОЭ растёт": "ESR rises during pregnancy",
+    "утром": "in the morning",
+    "при беременности лейкоцитов больше": "white cells are higher during pregnancy",
+    "беременность: 8,5 и выше — гестационный диабет": "pregnancy: 8.5 and above is gestational diabetes",
+    "беременность: 10,0 и выше — гестационный диабет": "pregnancy: 10.0 and above is gestational diabetes",
+    "беременность: 5,1 и выше — гестационный диабет": "pregnancy: 5.1 and above is gestational diabetes",
+    "постменопауза": "postmenopause",
+    "ВОЗ: во II триместре — ниже 105": "WHO: below 105 in the 2nd trimester",
+    "ВОЗ: анемия беременных — ниже 110": "WHO: anemia in pregnancy is below 110",
+    "при беременности желательно не ниже 30": "preferably at least 30 during pregnancy",
+    "вне беременности": "outside pregnancy",
+    "у детей выше: растут кости": "higher in children: bones are growing",
+    "классы sIgE: 0 — ниже 0,35": "sIgE classes: 0 is below 0.35",
+    "IOM / NAM: достаточно от 20": "IOM / NAM: 20 and above is sufficient",
+    "при беременности фибриноген растёт": "fibrinogen rises during pregnancy",
+    "венозная плазма натощак": "fasting venous plasma",
+    "в III триместре — плацентарная фракция": "placental fraction in the 3rd trimester",
+    "артериальная кровь": "arterial blood",
+    "выше 38 — риск преэклампсии": "above 38: risk of pre-eclampsia",
+    "в III триместре чуть ниже": "slightly lower in the 3rd trimester",
+    "зависит от фазы цикла": "depends on the cycle phase",
+    "суточная моча": "24-hour urine",
+    "FEU": "FEU",
+}
+
+DESCRIPTIONS_EN = {
+    "hemoglobin": "Red-cell protein that carries oxygen. Low means anemia.",
+    "egfr": "Estimated kidney function from creatinine; below 60 for three months in a row means chronic kidney disease.",
+    "color_index": "How saturated red cells are with hemoglobin; used with manual counting.",
+    "bun": "Urea nitrogen (US): multiply by 0.357 to get urea in mmol/L.",
+}
+
+WORDS_EN = {
+    "оформленный": "formed", "мягкий": "soft", "не обнаружено": "not detected", "прозрачная": "clear",
+    "единичные": "occasional", "NILM": "NILM", "коричневый": "brown", "норма (G/G)": "normal (G/G)",
+    "норма (C/C)": "normal (C/C)", "незначительное количество": "small amount", "отрицательно": "negative",
+    "соломенно-жёлтый": "straw-yellow", "светло-жёлтый": "light yellow", "жёлтый": "yellow",
+}
+
+
 def z(green=None, yellow=None, orange=None, sex=None, age=None, tri=None, regions=None, note=None):
     """Правило нормы."""
     r = {}
@@ -78,6 +126,7 @@ def z(green=None, yellow=None, orange=None, sex=None, age=None, tri=None, region
         r["regions"] = regions
     if note:
         r["note"] = note
+        r["noteEn"] = NOTES_EN[note]
     return r
 
 
@@ -105,12 +154,12 @@ def lab(code, group, ru, en, aliases=(), unit="", norms=(), molar=None, specimen
     if specimen:
         item["specimen"] = specimen
     if desc:
-        item["description"] = {"ru": desc}
+        item["description"] = {"ru": desc, "en": DESCRIPTIONS_EN[code]}
     if norms:
         item["norms"] = list(norms)
     if words:
         # Норма словами: допустимые результаты (цвет, прозрачность)
-        item["normWords"] = {"ru": list(words)}
+        item["normWords"] = {"ru": list(words), "en": [WORDS_EN[w] for w in words]}
     LABS.append(item)
 
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.domain.LabFile
 import com.example.openhealth.ui.common.FormSection
 import com.example.openhealth.ui.common.TooltipIconButton
@@ -180,7 +181,7 @@ internal fun NewPanelFiles(
 			) {
 				Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
 				Spacer(Modifier.width(8.dp))
-				Text(stringResource(R.string.lab_file_attach), maxLines = 1)
+				FitText(stringResource(R.string.lab_file_attach))
 			}
 			OutlinedButton(
 				onClick = {
@@ -193,7 +194,7 @@ internal fun NewPanelFiles(
 			) {
 				Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
 				Spacer(Modifier.width(8.dp))
-				Text(stringResource(R.string.lab_file_photo), maxLines = 1)
+				FitText(stringResource(R.string.lab_file_photo))
 			}
 		}
 	}

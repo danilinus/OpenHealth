@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.UnitText
 import com.example.openhealth.domain.LabComparator
 import com.example.openhealth.domain.LabFile
 import com.example.openhealth.app
@@ -673,7 +674,7 @@ internal fun ValueEditSheet(
 		val equivalent = refUnit?.let { u -> parsedValue?.let { LabUnits.convert(it, unit, u, lab) } }
 		if (refUnit != null && equivalent != null) {
 			Text(
-				stringResource(R.string.labs_value_equivalent, formatAmount(equivalent), refUnit),
+				stringResource(R.string.labs_value_equivalent, formatAmount(equivalent), UnitText.display(refUnit)),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
@@ -757,7 +758,7 @@ private fun SuggestionRow(s: ParamSuggestion, catalog: ReferenceCatalog?, langua
 		stringResource(R.string.labs_param_used).takeIf { s.last != null },
 		s.lab?.aliases?.distinctBy { it.lowercase() }?.take(3)?.joinToString(", ")?.takeIf { it.isNotEmpty() },
 		catalog?.groupName(s.lab?.group, language),
-		(s.last?.unit ?: s.reference?.unit ?: s.lab?.unit)?.takeIf { it.isNotBlank() },
+		(s.last?.unit ?: s.reference?.unit ?: s.lab?.unit)?.takeIf { it.isNotBlank() }?.let { UnitText.display(it) },
 	).joinToString(" · ")
 	Column(
 		Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
@@ -775,8 +776,9 @@ private fun SuggestionRow(s: ParamSuggestion, catalog: ReferenceCatalog?, langua
 private fun UnitField(unit: String, choices: List<String>, onType: (String) -> Unit, onChoose: (String) -> Unit, modifier: Modifier) {
 	var expanded by remember { mutableStateOf(false) }
 	AppTextField(
-		value = unit,
-		onValueChange = onType,
+		// В данных единица хранится в исходном написании, в поле — на языке интерфейса
+		value = UnitText.display(unit),
+		onValueChange = { onType(UnitText.stored(it, choices)) },
 		singleLine = true,
 		label = { Text(stringResource(R.string.labs_unit)) },
 		trailingIcon = {
@@ -786,7 +788,7 @@ private fun UnitField(unit: String, choices: List<String>, onType: (String) -> U
 				}
 				DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.heightIn(max = 320.dp)) {
 					choices.forEach { choice ->
-						DropdownMenuItem(text = { Text(choice) }, onClick = { onChoose(choice); expanded = false })
+						DropdownMenuItem(text = { Text(UnitText.display(choice)) }, onClick = { onChoose(choice); expanded = false })
 					}
 				}
 			}

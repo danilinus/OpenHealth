@@ -1,5 +1,6 @@
 package com.example.openhealth.data.sync
 
+import com.example.openhealth.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -28,20 +29,20 @@ class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
 				}
 			}
 		} catch (e: IOException) {
-			throw SyncException("Нет связи с сервером: ${e.message}", e)
+			throw SyncException(R.string.sync_error_no_connection, listOf(e.message.orEmpty()), e)
 		} catch (e: IllegalArgumentException) {
-			throw SyncException("Неверный адрес сервера", e)
+			throw SyncException(R.string.sync_error_url, cause = e)
 		}
 		try {
 			val code = connection.responseCode
 			when {
-				code == 401 -> throw SyncException("Сервер не принял токен")
-				code == 404 -> throw SyncException("Профиля нет на сервере")
-				code !in 200..299 -> throw SyncException("Сервер ответил ошибкой $code")
+				code == 401 -> throw SyncException(R.string.sync_error_token)
+				code == 404 -> throw SyncException(R.string.sync_error_no_profile)
+				code !in 200..299 -> throw SyncException(R.string.sync_error_code, listOf(code))
 			}
 			if (code == 204) "" else connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
 		} catch (e: IOException) {
-			throw SyncException("Нет связи с сервером: ${e.message}", e)
+			throw SyncException(R.string.sync_error_no_connection, listOf(e.message.orEmpty()), e)
 		} finally {
 			connection.disconnect()
 		}
@@ -63,17 +64,17 @@ class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
 				}
 			}
 		} catch (e: IOException) {
-			throw SyncException("Нет связи с сервером: ${e.message}", e)
+			throw SyncException(R.string.sync_error_no_connection, listOf(e.message.orEmpty()), e)
 		}
 		try {
 			val code = connection.responseCode
 			when {
-				code == 401 -> throw SyncException("Сервер не принял токен")
-				code !in 200..299 && code != 404 -> throw SyncException("Сервер ответил ошибкой $code")
+				code == 401 -> throw SyncException(R.string.sync_error_token)
+				code !in 200..299 && code != 404 -> throw SyncException(R.string.sync_error_code, listOf(code))
 			}
 			read(connection)
 		} catch (e: IOException) {
-			throw SyncException("Нет связи с сервером: ${e.message}", e)
+			throw SyncException(R.string.sync_error_no_connection, listOf(e.message.orEmpty()), e)
 		} finally {
 			connection.disconnect()
 		}
@@ -110,7 +111,7 @@ class HttpRemote(baseUrl: String, private val token: String) : RemoteApi {
 		try {
 			json.decodeFromString(SyncResponse.serializer(), call("POST", "/profiles/$profileId/sync", json.encodeToString(SyncRequest.serializer(), request)))
 		} catch (e: kotlinx.serialization.SerializationException) {
-			throw SyncException("Непонятный ответ сервера", e)
+			throw SyncException(R.string.sync_error_answer, cause = e)
 		}
 
 	companion object {

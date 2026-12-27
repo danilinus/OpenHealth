@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.summary
 
+import com.example.openhealth.ui.common.localFormat
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.widget.Toast
@@ -69,6 +70,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.data.report.ReportPdf
 import kotlinx.coroutines.launch
@@ -221,12 +223,12 @@ private fun ReportSheet(repository: HealthRepository, profileName: String, onDis
 			}
 			Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 				OutlinedButton(shapes = ButtonDefaults.shapes(), enabled = ready && !busy, modifier = Modifier.weight(1f), onClick = { make(share = false) }) {
-					Text(stringResource(R.string.report_open), maxLines = 1, softWrap = false)
+					FitText(stringResource(R.string.report_open))
 				}
 				Button(shapes = ButtonDefaults.shapes(), enabled = ready && !busy, contentPadding = PaddingValues(16.dp, ButtonDefaults.ContentPadding.calculateTopPadding()), modifier = Modifier.weight(1.3f), onClick = { make(share = true) }) {
 					if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
 					else Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
-					Text(stringResource(R.string.report_create), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 8.dp))
+					FitText(stringResource(R.string.report_create), modifier = Modifier.padding(start = 8.dp))
 				}
 			}
 		}
@@ -272,9 +274,9 @@ private fun reportLabels(): ReportLabels {
 	val configuration = LocalConfiguration.current
 	return remember(context, configuration) {
 		fun s(id: Int) = context.getString(id)
-		val day = DateTimeFormatter.ofPattern("d MMMM")
-		val dayYear = DateTimeFormatter.ofPattern("d MMMM yyyy")
-		val short = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+		val day = localFormat("d MMMM", "dMMMM")
+		val dayYear = localFormat("d MMMM yyyy", "yMMMMd")
+		val short = localFormat("dd.MM.yyyy", "yMMdd")
 		ReportLabels(
 			date = s(R.string.record_date), time = s(R.string.record_time), dose = s(R.string.dose_amount), mark = s(R.string.report_mark), note = s(R.string.note),
 			pressure = s(R.string.report_pressure), parameter = s(R.string.report_parameter), norm = s(R.string.report_norm), symptoms = s(R.string.report_symptoms),

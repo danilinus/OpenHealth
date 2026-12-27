@@ -97,7 +97,7 @@ fun <T> ConnectedChoice(
 					Icon(it, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
 					Spacer(Modifier.size(ToggleButtonDefaults.IconSpacing))
 				}
-				Text(label, maxLines = 1, softWrap = false)
+				FitText(label)
 			}
 		}
 	}

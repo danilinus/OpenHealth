@@ -262,7 +262,7 @@ object LabReportParser {
 
 	/** Материал в названии, если его там нет и это не кровь: «Эритроциты» из анализа мочи — «Эритроциты (моча)». */
 	private fun withSpecimen(name: String, specimen: LabSpecimen): String =
-		if (specimen == LabSpecimen.UNKNOWN || specimen.isBlood || LabSpecimen.detect(name) == specimen) name else "$name (${specimen.ru})"
+		if (specimen == LabSpecimen.UNKNOWN || specimen.isBlood || LabSpecimen.detect(name) == specimen) name else "$name (${if (UiLanguage.isRussian) specimen.ru else specimen.code})"
 
 	private val SEX_AFTER_LABEL = Regex("(?iu)(?<!\\p{L})пол(?!\\p{L})\\s*:?\\s*(муж[а-яё]*|жен[а-яё]*|male|female|m|f|м|ж)(?!\\p{L})")
 	private val SEX_CELL = Regex("(?iu)^(мужской|женский|male|female)$")

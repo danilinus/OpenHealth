@@ -1,5 +1,8 @@
 package com.example.openhealth.ui.references
 
+import com.example.openhealth.domain.LabUnits
+import com.example.openhealth.domain.UnitText
+import com.example.openhealth.ui.common.localized
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.Icons
 import com.example.openhealth.ui.common.AppTextField
@@ -134,7 +137,8 @@ fun ReferencesScreen(profileId: String, onBack: () -> Unit, onCatalog: () -> Uni
 	val bookFlow = remember(repository) { repository.observeReferences() }
 	val book by bookFlow.collectAsState(initial = ReferenceBook())
 	val typesFlow = remember(repository) { repository.observeRecordTypes(activeOnly = true) }
-	val types by typesFlow.collectAsState(initial = emptyList())
+	val storedTypes by typesFlow.collectAsState(initial = emptyList())
+	val types = storedTypes.localized(LocalContext.current)
 	val labValuesFlow = remember(repository) { repository.observeLabValues() }
 	val labValues by labValuesFlow.collectAsState(initial = emptyList())
 	val profileFlow = remember(profileId) { app.registry.profile(profileId) }
@@ -298,7 +302,7 @@ private fun CatalogSyncRow(kind: ProfileKind, sex: Sex, state: CatalogSync, vers
 	val enabled = kind == ProfileKind.HUMAN && sex != Sex.UNSPECIFIED && state != CatalogSync.Running
 	Surface(Modifier.fillMaxWidth().padding(bottom = 8.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
 		Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-			Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+			Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 				Text(stringResource(R.string.references_sync), style = MaterialTheme.typography.titleMedium)
 				val note = when {
 					kind == ProfileKind.ANIMAL -> stringResource(R.string.references_sync_animal)
@@ -417,7 +421,7 @@ internal fun rangeText(range: ReferenceRange?, unit: String?): String {
 		max != null -> stringResource(R.string.labs_range_max, formatAmount(max))
 		else -> return stringResource(R.string.references_not_set)
 	}
-	return listOfNotNull(text, unit).joinToString(" ")
+	return listOfNotNull(text, unit?.let { UnitText.display(it) }).joinToString(" ")
 }
 
 private fun String.toAmount(): BigDecimal? = normalizeAmount(this).toBigDecimalOrNull()
@@ -450,7 +454,8 @@ private fun ZonesSheet(
 	onSave: (name: String?, unit: String?, zones: ReferenceZones) -> Unit,
 ) {
 	var nameText by remember { mutableStateOf(name.orEmpty()) }
-	var unitText by remember { mutableStateOf(unit.orEmpty()) }
+	// Хранится единица в исходном написании, в поле — на языке интерфейса
+	var unitText by remember { mutableStateOf(UnitText.display(unit.orEmpty())) }
 	val green = remember { RangeInput(initial?.green) }
 	// Настораживающие зоны изнутри наружу; добавляются по одной, сколько угодно
 	val outer = remember { (initial?.outer.orEmpty()).map { RangeInput(it) }.toMutableStateList() }
@@ -462,7 +467,7 @@ private fun ZonesSheet(
 		saveLabel = stringResource(R.string.save),
 		saveEnabled = fieldsOk && nested && (name == null || nameText.isNotBlank()),
 		onDismiss = onDismiss,
-		onSave = { onSave(name?.let { nameText.trim() }, unitText.trim(), zones.compact()) },
+		onSave = { onSave(name?.let { nameText.trim() }, UnitText.stored(unitText.trim(), listOfNotNull(unit) + LabUnits.choices(null)), zones.compact()) },
 		dirty = rememberDirty(nameText, unitText, green.min, green.max, outer.map { it.min to it.max }),
 		extraAction = if (canDelete) stringResource(R.string.references_delete) to onDelete else null,
 	) {
@@ -477,7 +482,7 @@ private fun ZonesSheet(
 			)
 		}
 		if (!unitEditable) {
-			unit?.let { Text(stringResource(R.string.references_unit, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+			unit?.let { Text(stringResource(R.string.references_unit, UnitText.display(it)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		} else {
 			AppTextField(
 				value = unitText,

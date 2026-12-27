@@ -1,5 +1,7 @@
 package com.example.openhealth.data.sync
 
+import com.example.openhealth.data.UserException
+import androidx.annotation.StringRes
 import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 
@@ -32,7 +34,7 @@ interface RemoteApi {
 	suspend fun putProfile(profileId: String, name: String, sex: String?)
 }
 
-class SyncException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class SyncException(@StringRes textRes: Int, args: List<Any?> = emptyList(), cause: Throwable? = null) : UserException(textRes, args, cause)
 
 /** Документ профиля: одна сущность (`type`, `id`) с содержимым в JSON. Сервер хранит его, не разбирая. */
 data class SyncDoc(val type: String, val id: String, val data: String) {

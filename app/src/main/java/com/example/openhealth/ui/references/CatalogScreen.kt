@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.references
 
+import com.example.openhealth.domain.UnitText
 import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -169,17 +170,17 @@ private fun LabSummary(lab: CatalogLab, norms: NormContext?) {
 		specimenLabel(lab.specimen),
 	).joinToString(" · ")
 	Column {
-		if (details.isNotBlank()) Text(details, maxLines = 1)
+		if (details.isNotBlank()) Text(details, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 		val zones = norms?.let { lab.zonesFor(it) }
 		when {
 			zones != null -> Text(rangeText(zones.green, lab.unit.ifBlank { null }), color = MaterialTheme.colorScheme.primary)
 			lab.norms.isEmpty() -> Text(
-				lab.unit.ifBlank { stringResource(R.string.catalog_no_norms_short) },
+				UnitText.display(lab.unit).ifBlank { stringResource(R.string.catalog_no_norms_short) },
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
 			else -> Text(
-				listOfNotNull(stringResource(R.string.catalog_norms_other), lab.unit.ifBlank { null }).joinToString(" · "),
+				listOfNotNull(stringResource(R.string.catalog_norms_other), UnitText.display(lab.unit).ifBlank { null }).joinToString(" · "),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.onSurfaceVariant,
 			)
@@ -206,11 +207,11 @@ private fun CatalogLabSheet(lab: CatalogLab, catalog: ReferenceCatalog, norms: N
 			if (lab.aliases.isNotEmpty()) Fact(stringResource(R.string.catalog_aliases), lab.aliases.joinToString(", "))
 			listOfNotNull(
 				specimenLabel(lab.specimen)?.let { stringResource(R.string.catalog_specimen) to it },
-				lab.unit.ifBlank { null }?.let { stringResource(R.string.catalog_unit) to it },
+				UnitText.display(lab.unit).ifBlank { null }?.let { stringResource(R.string.catalog_unit) to it },
 				catalog.groupName(lab.group, language)?.let { stringResource(R.string.catalog_group) to it },
 			).forEach { (label, value) -> Fact(label, value) }
 			if (lab.units.isNotEmpty()) {
-				Fact(stringResource(R.string.catalog_units_other), lab.units.entries.joinToString("\n") { (u, k) -> "1 $u = ${formatAmount(k)} ${lab.unit}" })
+				Fact(stringResource(R.string.catalog_units_other), lab.units.entries.joinToString("\n") { (u, k) -> "1 ${UnitText.display(u)} = ${formatAmount(k)} ${UnitText.display(lab.unit)}" })
 			}
 			lab.molarMass?.let { Fact(stringResource(R.string.catalog_molar), stringResource(R.string.catalog_molar_value, formatAmount(it))) }
 
@@ -248,7 +249,7 @@ private fun RuleCard(rule: NormRule, unit: String?, catalog: ReferenceCatalog, l
 			}
 			Text(rangeText(rule.zones.green, unit), style = MaterialTheme.typography.titleMedium)
 			outerZones(rule.zones)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-			if (rule.note.isNotBlank()) Text(rule.note, style = MaterialTheme.typography.bodySmall)
+			if (rule.note(language).isNotBlank()) Text(rule.note(language), style = MaterialTheme.typography.bodySmall)
 		}
 	}
 }

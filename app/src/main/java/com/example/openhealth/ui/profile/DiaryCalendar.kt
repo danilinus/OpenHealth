@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.ui.common.localFormat
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -140,7 +141,7 @@ internal fun DateStrip(
 		}
 	}
 
-	val title = selected.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
+	val title = selected.format(localFormat("EEEE, d MMMM", "EEEEdMMMM"))
 		.replaceFirstChar { it.titlecase(Locale.getDefault()) }
 	Column(Modifier.fillMaxWidth()) {
 		Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {

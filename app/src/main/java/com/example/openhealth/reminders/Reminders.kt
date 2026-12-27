@@ -57,12 +57,15 @@ class Reminders(private val app: App) {
 
 	/** Создаёт каналы уведомлений и перепланирует напоминания. Вызывается при старте приложения. */
 	fun start() {
-		notifications.createChannels()
 		rescheduleAll()
 	}
 
 	/** Перепланирует все напоминания: после изменения графика или препарата. */
-	fun rescheduleAll() = launchSafely { if (exactStateChanged()) rescheduleExact() else reschedule() }
+	fun rescheduleAll() = launchSafely {
+		// Названия каналов в настройках Android — на языке, выбранном сейчас
+		notifications.createChannels()
+		if (exactStateChanged()) rescheduleExact() else reschedule()
+	}
 
 	/** Разрешение на точные будильники выдали или отозвали с прошлой постановки: стоящие будильники надо поставить заново. */
 	private fun exactStateChanged(): Boolean =

@@ -1,5 +1,6 @@
 package com.example.openhealth.data.sync
 
+import com.example.openhealth.R
 import android.content.Context
 import com.example.openhealth.app
 import com.example.openhealth.data.registry.ProfileRegistry
@@ -104,7 +105,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		val normalized = HttpRemote.normalizeUrl(url)
 		val remote = HttpRemote(normalized, token.trim())
 		remote.ping()
-		val profile = registry.profile(profileId).first() ?: error("Профиль не найден")
+		val profile = registry.profile(profileId).first() ?: throw SyncException(R.string.sync_error_profile_missing)
 		remote.putProfile(profileId, profile.name, profile.sex.name)
 		save(profileId, SyncConfig(normalized, token.trim()))
 		syncNow(profileId)
@@ -175,11 +176,11 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 				_configs.value[profileId]?.let { save(profileId, it.copy(state = result.state)) }
 				setStatus(profileId) { SyncStatus(false, System.currentTimeMillis(), null) }
 			} catch (e: SyncException) {
-				setStatus(profileId) { it.copy(running = false, error = e.message) }
+				setStatus(profileId) { it.copy(running = false, error = e.text(context)) }
 			} catch (e: kotlinx.coroutines.CancellationException) {
 				throw e
 			} catch (e: Exception) {
-				setStatus(profileId) { it.copy(running = false, error = "Ошибка синхронизации: ${e.message}") }
+				setStatus(profileId) { it.copy(running = false, error = context.getString(R.string.sync_error_other, e.message.orEmpty())) }
 			}
 		}
 	}
@@ -238,7 +239,7 @@ class SyncManager(private val context: Context, private val registry: ProfileReg
 		private val repo get() = registry.repository(id)
 
 		override suspend fun docs(): List<SyncDoc> {
-			val profile = registry.profile(id).first() ?: error("Профиль не найден")
+			val profile = registry.profile(id).first() ?: throw SyncException(R.string.sync_error_profile_missing)
 			val medications = repo.observeMedications().first()
 			val labPanels = repo.observeLabPanels().first()
 			val labFiles = repo.observeLabFiles().first()

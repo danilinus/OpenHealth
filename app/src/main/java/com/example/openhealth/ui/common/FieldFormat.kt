@@ -9,8 +9,16 @@ import java.util.Locale
 private const val SLEEP_FIELD = "sleepMin"
 private const val STEPS_FIELD = "steps"
 
+/** Сокращения часов и минут на языке интерфейса. */
+private val durationUnits: Pair<String, String>
+	get() = when (Locale.getDefault().language) {
+		"ru" -> "ч." to "м."
+		"de" -> "Std." to "Min."
+		else -> "h" to "min"
+	}
+
 /** Длительность «7 ч. 40 м.»: нулевые части опускаются («7 ч.», «40 м.»); отрицательное и ноль — «0 м.». */
-fun formatDuration(totalMinutes: Int, hours: String = "ч.", minutes: String = "м."): String {
+fun formatDuration(totalMinutes: Int, hours: String = durationUnits.first, minutes: String = durationUnits.second): String {
 	val total = totalMinutes.coerceAtLeast(0)
 	val h = total / 60
 	val m = total % 60

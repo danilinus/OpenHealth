@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.summary
 
+import kotlinx.coroutines.flow.map
+import com.example.openhealth.ui.common.localized
 import com.example.openhealth.ui.common.tabTransition
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
@@ -192,13 +194,14 @@ private fun SummaryOverview(
 	// Нормы и цели профиля: по ним на графиках рисуются зоны
 	val referencesFlow = remember(repository) { repository.observeReferences() }
 	val references by referencesFlow.collectAsState(initial = com.example.openhealth.domain.ReferenceBook())
-	val flow = remember(repository, today) {
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val flow = remember(repository, today, context) {
 		val fromMillis = today.minusDays(MAX_DAYS - 1L).startOfDayMillis()
 		val toMillis = today.plusDays(1).startOfDayMillis()
 		val base = combine(
 			repository.observeMedications(),
 			repository.observeNightThreshold(),
-			repository.observeRecordTypes(activeOnly = true),
+			repository.observeRecordTypes(activeOnly = true).map { it.localized(context) },
 			repository.observeSummaryPeriods(),
 			repository.observeMeasurementSchedules(),
 		) { meds, threshold, types, periods, schedules -> BaseData(meds, threshold, types, periods, schedules) }

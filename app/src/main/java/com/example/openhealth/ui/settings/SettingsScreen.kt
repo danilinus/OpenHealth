@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.ui.common.ContentWidth
 import com.example.openhealth.ui.common.rowColors
 import com.example.openhealth.app
@@ -121,15 +122,16 @@ fun SettingsScreen(onBack: () -> Unit) {
 									else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
 								},
 							) {
-								Text(stringResource(label), maxLines = 1, softWrap = false)
+								FitText(stringResource(label))
 							}
 						}
 					}
 				}
 			}
+			if (languageChoiceSupported) item { LanguageRow(index = 0, count = 3) }
 			item {
 				SwitchRow(
-					index = 0, count = 2,
+					index = if (languageChoiceSupported) 1 else 0, count = if (languageChoiceSupported) 3 else 2,
 					icon = Icons.Default.Palette,
 					title = stringResource(R.string.monet),
 					text = stringResource(if (dynamicSupported) R.string.monet_hint else R.string.monet_unsupported),
@@ -140,7 +142,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 			}
 			item {
 				SwitchRow(
-					index = 1, count = 2,
+					index = if (languageChoiceSupported) 2 else 1, count = if (languageChoiceSupported) 3 else 2,
 					icon = Icons.Default.Contrast,
 					title = stringResource(R.string.amoled),
 					text = stringResource(R.string.amoled_hint),

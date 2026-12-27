@@ -183,7 +183,7 @@ fun rememberDirty(vararg values: Any?): Boolean {
 
 /** Подпись кнопки: всегда в одну строку. */
 @Composable
-private fun OneLine(text: String) = Text(text, maxLines = 1, softWrap = false)
+private fun OneLine(text: String) = FitText(text)
 
 /** Лист с одним полем названия: создание и переименование профиля. */
 @Composable

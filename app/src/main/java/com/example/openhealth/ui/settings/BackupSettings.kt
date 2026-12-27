@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.settings
 
+import com.example.openhealth.data.userText
 import androidx.compose.material.icons.rounded.Password
 import androidx.compose.material.icons.Icons
 import com.example.openhealth.ui.common.AppTextField
@@ -259,7 +260,7 @@ private fun RestoreRow(index: Int, count: Int) {
 			try {
 				opened = context.app.backup.open(uri, password)
 			} catch (e: Exception) {
-				message = failTitle to (e.message ?: "")
+				message = failTitle to e.userText(context)
 			}
 		}
 	}
@@ -275,7 +276,7 @@ private fun RestoreRow(index: Int, count: Int) {
 					open(uri, null)
 				}
 			} catch (e: Exception) {
-				message = failTitle to (e.message ?: "")
+				message = failTitle to e.userText(context)
 			}
 		}
 	}

@@ -60,7 +60,11 @@ data class NormRule(
 	val trimester: Int? = null,
 	val regions: Set<String> = emptySet(),
 	val note: String = "",
+	val noteEn: String = "",
 ) {
+	/** Пояснение на языке [language] справочника. */
+	fun note(language: String): String = if (language == "ru") note else noteEn.ifBlank { note }
+
 	fun matches(context: NormContext): Boolean {
 		if (sex != Sex.UNSPECIFIED && sex != context.sex) return false
 		val age = context.ageYears ?: NormContext.ASSUMED_AGE

@@ -40,6 +40,7 @@ object CatalogCodec {
 		val trimester: Int? = null,
 		val regions: List<String> = emptyList(),
 		val note: String = "",
+		val noteEn: String = "",
 	)
 
 	@Serializable
@@ -114,7 +115,7 @@ object CatalogCodec {
 		val age = range(dto.age) ?: return null
 		if (age.min != null && age.max != null && age.min >= age.max) return null
 		val trimester = dto.trimester?.takeIf { it in 0..3 } ?: if (dto.trimester != null) return null else null
-		return NormRule(zones, sex, age.min, age.max, trimester, dto.regions.filter { it.isNotBlank() }.toSet(), dto.note)
+		return NormRule(zones, sex, age.min, age.max, trimester, dto.regions.filter { it.isNotBlank() }.toSet(), dto.note, dto.noteEn)
 	}
 
 	private fun zones(dto: ZonesDto): ReferenceZones? {

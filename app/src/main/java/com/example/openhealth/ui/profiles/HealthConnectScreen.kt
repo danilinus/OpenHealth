@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.profiles
 
+import com.example.openhealth.ui.common.localized
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -69,6 +70,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.app
 import com.example.openhealth.data.health.HealthConnectState
 import com.example.openhealth.domain.BuiltinRecordType
@@ -383,8 +385,8 @@ fun HealthConnectScreen(profileId: String, onBack: () -> Unit) {
 								R.string.hc_last_sync,
 								Instant.ofEpochMilli(last).atZone(ZoneId.systemDefault()).let { at ->
 									// Сегодня — только время, раньше — только дата: строка должна уместиться рядом с переключателем
-									if (at.toLocalDate() == java.time.LocalDate.now()) "в " + DateTimeFormatter.ofPattern("HH:mm").format(at)
-									else DateTimeFormatter.ofPattern("d MMM").format(at)
+									if (at.toLocalDate() == java.time.LocalDate.now()) stringResource(R.string.calendar_taken_at, DateTimeFormatter.ofPattern("HH:mm").format(at))
+									else com.example.openhealth.ui.common.formatShortDate(at.toLocalDate())
 								},
 							)
 						}
@@ -396,7 +398,7 @@ fun HealthConnectScreen(profileId: String, onBack: () -> Unit) {
 								)
 								Column(Modifier.weight(1f)) {
 									Text(stringResource(if (enabled) R.string.hc_link_on else R.string.hc_link_off), style = MaterialTheme.typography.titleMedium)
-									Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f), maxLines = 1)
+									FitText(subtitle, style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f))
 									result?.let { Text(stringResource(R.string.hc_imported, it), style = MaterialTheme.typography.bodyMedium, color = LocalContentColor.current.copy(alpha = 0.8f)) }
 								}
 								Switch(
@@ -619,7 +621,7 @@ private fun KindRecordsSheet(profileId: String, kind: BuiltinRecordType, importe
 	val context = LocalContext.current
 	val repository = remember(profileId) { context.app.registry.repository(profileId) }
 	val type by produceState<RecordType?>(null) {
-		value = repository.observeRecordTypes(activeOnly = false).first().firstOrNull { it.builtinKey == kind && !it.deleted }
+		value = repository.observeRecordTypes(activeOnly = false).first().firstOrNull { it.builtinKey == kind && !it.deleted }?.localized(context)
 	}
 	ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
 		Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {

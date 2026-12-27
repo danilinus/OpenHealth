@@ -2,6 +2,9 @@ package com.example.openhealth.domain
 
 import java.math.BigDecimal
 
+/** Текст справочника на языке [language], иначе английский, русский или первый. */
+private fun <T> Map<String, T>.on(language: String): T? = this[language] ?: this["en"] ?: this["ru"] ?: values.firstOrNull()
+
 /** Норма поля измерения в справочнике: ключ — как в [ReferenceKeys.builtin]; [norms] — правила с условиями. */
 data class CatalogMeasurement(val key: String, val norms: List<NormRule>) {
 	fun zonesFor(context: NormContext): ReferenceZones? = Norms.pick(norms, context)?.zones
@@ -29,14 +32,17 @@ data class CatalogLab(
 	/** Норма словами по языкам: допустимые результаты («соломенно-жёлтый», «прозрачная»). */
 	val normWords: Map<String, List<String>> = emptyMap(),
 ) {
-	/** Норма словами на языке [language] (или русская); пусто — нормы словами нет. */
-	fun words(language: String = "ru"): List<String> = normWords[language] ?: normWords["ru"] ?: normWords.values.firstOrNull().orEmpty()
+	/** Норма словами на языке [language] (или английская, русская); пусто — нормы словами нет. */
+	fun words(language: String = UiLanguage.catalog): List<String> = normWords.on(language).orEmpty()
+
+	/** Норма словами на том языке, на котором записан результат [text]: «yellow» и «жёлтый» — одна и та же норма. */
+	fun wordsFor(text: String): List<String> = normWords.values.firstOrNull { LabQualitative.matches(text, it) } ?: words()
 
 	/** Зоны для человека [context]; `null` — подходящей нормы в справочнике нет. */
 	fun zonesFor(context: NormContext): ReferenceZones? = Norms.pick(norms, context)?.zones
 
-	/** Название на языке [language]; если перевода нет — русское, английское или первое. */
-	fun name(language: String): String = names[language] ?: names["ru"] ?: names["en"] ?: names.values.firstOrNull() ?: code
+	/** Название на языке [language]; если перевода нет — английское, русское или первое. */
+	fun name(language: String): String = names.on(language) ?: code
 
 	/** Все написания: названия на всех языках и сокращения. */
 	val terms: List<String> get() = names.values.toList() + aliases
@@ -75,11 +81,11 @@ data class ReferenceCatalog(
 
 	/** Название региона на языке [language]. */
 	fun regionName(region: String?, language: String): String? =
-		regions[region]?.let { it[language] ?: it["ru"] ?: it.values.firstOrNull() }
+		regions[region]?.on(language)
 
 	/** Название группы на языке [language]. */
 	fun groupName(group: String?, language: String): String? =
-		groups[group]?.let { it[language] ?: it["ru"] ?: it.values.firstOrNull() }
+		groups[group]?.on(language)
 
 	/**
 	 * Поиск по мере ввода: сначала полное совпадение, затем начало названия, начало слова, вхождение и, для запросов от

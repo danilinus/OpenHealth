@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.settings
 
+import com.example.openhealth.data.userText
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,7 +79,7 @@ internal fun BackupTaskDialog() {
 				icon?.let { AppIcons.apply(context, it) }
 			}
 		}
-		is BackupTask.Failed -> MessageDialog(stringResource(R.string.backup_failed), current.message.orEmpty(), manager::dismissTask)
+		is BackupTask.Failed -> MessageDialog(stringResource(R.string.backup_failed), current.error.userText(androidx.compose.ui.platform.LocalContext.current), manager::dismissTask)
 	}
 }
 

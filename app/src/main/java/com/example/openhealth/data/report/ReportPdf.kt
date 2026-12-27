@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.FileProvider
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.localized
 import com.example.openhealth.data.HealthRepository
 import com.example.openhealth.domain.DoseActions
 import com.example.openhealth.domain.DoseStatus
@@ -65,7 +66,7 @@ class ReportPdf(private val context: Context) {
 			ReportMedication(med, doses, line)
 		}.sortedBy { it.medication.name.lowercase() }
 		val records = repository.observeRecords(null, fromMs, toMs).first().filter { !it.deleted }.groupBy { it.typeId }
-		val types = repository.observeRecordTypes(activeOnly = false).first().filter { !records[it.id].isNullOrEmpty() }
+		val types = repository.observeRecordTypes(activeOnly = false).first().filter { !records[it.id].isNullOrEmpty() }.localized(context)
 			.sortedWith(compareBy({ it.sortOrder }, { it.name.lowercase() })).map { it to records.getValue(it.id) }
 		val panels = repository.observeLabPanels().first().filter { !it.deleted && it.date in from..to }.sortedBy { it.date }
 		val panelIds = panels.map { it.id }.toSet()
@@ -168,7 +169,7 @@ class ReportPdf(private val context: Context) {
 			if (page == null || y + needed > bottom) newPage()
 		}
 
-		private val dateFormat = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+		private val dateFormat get() = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 		fun draw(data: ReportData) {
 			newPage()

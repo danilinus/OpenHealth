@@ -1,5 +1,6 @@
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.UnitText
 import com.example.openhealth.domain.Zone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -76,7 +77,7 @@ internal fun LabPanelIcon(imagePath: String?, modifier: Modifier = Modifier, siz
 internal fun resultText(value: java.math.BigDecimal?, comparator: com.example.openhealth.domain.LabComparator, text: String, unit: String): String {
 	if (value == null) return text
 	val number = listOf(comparator.symbol, formatAmount(value)).filter { it.isNotEmpty() }.joinToString(" ")
-	return listOf(number, unit).filter { it.isNotBlank() }.joinToString(" ")
+	return listOf(number, UnitText.display(unit)).filter { it.isNotBlank() }.joinToString(" ")
 }
 
 internal fun resultText(v: com.example.openhealth.domain.LabValue): String = resultText(v.value, v.comparator, v.text, v.unit)

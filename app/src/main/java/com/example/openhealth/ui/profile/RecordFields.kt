@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profile
 
+import com.example.openhealth.domain.UnitText
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.Icons
 import com.example.openhealth.ui.common.AppTextField
@@ -28,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.domain.FieldKind
 import com.example.openhealth.domain.RecordEntry
 import com.example.openhealth.domain.RecordField
@@ -153,7 +155,7 @@ private fun fieldErrorText(error: RecordFieldError, field: RecordField): String 
 }
 
 /** Единицы, в которых значения дробные с точностью до десятых: вес, температура, глюкоза. */
-private val OneDecimalUnits = setOf("кг", "°C", "ммоль/л")
+private val OneDecimalUnits = setOf("кг", "°C", "ммоль/л").flatMap { listOf(it, UnitText.latin(it)) }.toSet()
 
 private fun wheelDecimals(field: RecordField): Int = if (field.unit in OneDecimalUnits) 1 else 0
 
@@ -199,8 +201,8 @@ private fun NumberWheels(fields: List<RecordField>, values: Map<String, String>,
 		Row(Modifier.fillMaxWidth()) {
 			fields.forEach { field ->
 				Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-					Text(field.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-					field.unit?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+					FitText(field.label, style = MaterialTheme.typography.labelLarge)
+					field.unit?.let { FitText(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 				}
 			}
 		}

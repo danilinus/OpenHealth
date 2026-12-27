@@ -118,7 +118,7 @@ object LabZones {
 
 	/** Норма словами значения [value]: своя, иначе из справочника; [LabValue.noNorm] — нет. */
 	fun words(value: LabValue, lab: CatalogLab?): List<String> =
-		if (value.noNorm) emptyList() else value.refWords.ifEmpty { lab?.words().orEmpty() }
+		if (value.noNorm) emptyList() else value.refWords.ifEmpty { lab?.wordsFor(value.text).orEmpty() }
 
 	fun sameUnit(a: String, b: String): Boolean = a.isBlank() || b.isBlank() || LabUnits.same(a, b)
 

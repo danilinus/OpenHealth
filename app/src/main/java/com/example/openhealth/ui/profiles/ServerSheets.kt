@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.profiles
 
+import com.example.openhealth.data.userText
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
@@ -49,20 +50,19 @@ import androidx.compose.ui.unit.dp
 import com.example.openhealth.ui.common.DiscardGuardSheet
 import com.example.openhealth.ui.common.LocalSheetClose
 import com.example.openhealth.R
+import com.example.openhealth.ui.common.FitText
 import com.example.openhealth.app
 import com.example.openhealth.data.sync.RemoteProfile
-import com.example.openhealth.data.sync.SyncException
 import com.example.openhealth.domain.Profile
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 
-private fun message(e: Exception) = (e as? SyncException)?.message ?: e.message ?: "Ошибка"
-
 /** Подключение профиля к серверу (адрес и токен), обмен «сейчас» и отключение. */
 @Composable
 fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
-	val sync = LocalContext.current.app.sync
+	val context = LocalContext.current
+	val sync = context.app.sync
 	val scope = rememberCoroutineScope()
 	val config = sync.configs.collectAsState().value[profile.id]
 	val status = sync.status.collectAsState().value[profile.id]
@@ -94,7 +94,7 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 						shapes = ButtonDefaults.shapes(),
 						onClick = { close { sync.unlink(profile.id); onDismiss() } },
 						modifier = Modifier.weight(1f),
-					) { Text(stringResource(R.string.server_disconnect), maxLines = 1, softWrap = false) }
+					) { FitText(stringResource(R.string.server_disconnect)) }
 					Button(
 						shapes = ButtonDefaults.shapes(),
 						onClick = { scope.launch { sync.syncNow(profile.id) } },
@@ -102,7 +102,7 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 						modifier = Modifier.weight(1f),
 					) {
 						Icon(Icons.Default.Sync, null, Modifier.padding(end = 8.dp).size(18.dp))
-						Text(stringResource(R.string.server_sync_now), maxLines = 1, softWrap = false)
+						FitText(stringResource(R.string.server_sync_now))
 					}
 				}
 			} else {
@@ -117,7 +117,7 @@ fun ServerSheet(profile: Profile, onDismiss: () -> Unit) {
 							try {
 								sync.link(profile.id, url, token)
 							} catch (e: Exception) {
-								error = message(e)
+								error = e.userText(context)
 							}
 							busy = false
 						}
@@ -160,7 +160,8 @@ private fun CatalogRegionChoice() {
 /** Добавление на устройство профиля, который уже есть на сервере. */
 @Composable
 fun AttachSheet(existingIds: Set<String>, onDismiss: () -> Unit, onAttached: (String) -> Unit) {
-	val sync = LocalContext.current.app.sync
+	val context = LocalContext.current
+	val sync = context.app.sync
 	val scope = rememberCoroutineScope()
 	var url by rememberSaveable { mutableStateOf("") }
 	var token by rememberSaveable { mutableStateOf("") }
@@ -187,7 +188,7 @@ fun AttachSheet(existingIds: Set<String>, onDismiss: () -> Unit, onAttached: (St
 							try {
 								found = sync.remoteProfiles(url, token).filter { it.id !in existingIds }
 							} catch (e: Exception) {
-								error = message(e)
+								error = e.userText(context)
 							}
 							busy = false
 						}
@@ -207,7 +208,7 @@ fun AttachSheet(existingIds: Set<String>, onDismiss: () -> Unit, onAttached: (St
 								try {
 									onAttached(sync.attach(remote, url, token))
 								} catch (e: Exception) {
-									error = message(e)
+									error = e.userText(context)
 									busy = false
 								}
 							}

@@ -2,6 +2,7 @@
 
 package com.example.openhealth.ui.labs
 
+import com.example.openhealth.domain.UnitText
 import com.example.openhealth.ui.common.ReleaseFocusOnScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardActions
@@ -127,7 +128,7 @@ fun rememberLabParameters(repository: HealthRepository): List<LabParameter>? {
 }
 
 private fun LabParameter.valueText(value: java.math.BigDecimal = latest.value): String =
-	listOf(formatAmount(value), unit).filter { it.isNotBlank() }.joinToString(" ")
+	listOf(formatAmount(value), UnitText.display(unit)).filter { it.isNotBlank() }.joinToString(" ")
 
 /**
  * Вкладка «Показатели»: каждый параметр за все наборы — плитка с последним значением, отметкой зоны, давностью и
@@ -429,7 +430,7 @@ private fun ParameterTile(p: LabParameter, specimen: com.example.openhealth.doma
 			)
 			// Материал, если без него показатель легко спутать: «моча», «кровь»
 			specimen?.let { specimenLabel(it) }?.let {
-				Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, modifier = Modifier.padding(horizontal = 14.dp))
+				Text(it, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 14.dp))
 			}
 			// Мини-график от края до края, под ним в правом нижнем углу — значение и давность
 			LabSparkline(p, Modifier.fillMaxWidth().height(44.dp).padding(top = 6.dp))
@@ -442,7 +443,7 @@ private fun ParameterTile(p: LabParameter, specimen: com.example.openhealth.doma
 						maxLines = 1,
 					)
 					if (p.unit.isNotBlank()) Text(
-						" " + p.unit,
+						" " + UnitText.display(p.unit),
 						style = MaterialTheme.typography.labelMedium,
 						color = colors.onSurfaceVariant,
 						maxLines = 1,
@@ -530,7 +531,7 @@ internal fun ParameterSheet(
 			Text(p.name, style = MaterialTheme.typography.headlineSmall)
 			Row(verticalAlignment = Alignment.CenterVertically) {
 				Text(formatAmount(p.latest.value), style = MaterialTheme.typography.displaySmallEmphasized)
-				if (p.unit.isNotBlank()) Text(" " + p.unit, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+				if (p.unit.isNotBlank()) Text(" " + UnitText.display(p.unit), style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
 				Spacer(Modifier.width(10.dp))
 				ZoneMark(p.zone, p.latest.flag, 16.dp)
 			}
@@ -544,7 +545,7 @@ internal fun ParameterSheet(
 				color = colors.onSurfaceVariant,
 			)
 			// График и при одном значении: точка среди зон
-			LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = p.unit, selected = selected, onSelect = { selected = it })
+			LabTrendChart(p.points, Modifier.fillMaxWidth().padding(vertical = 8.dp), unit = UnitText.display(p.unit), selected = selected, onSelect = { selected = it })
 			Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
 				p.points.asReversed().forEachIndexed { index, point ->
 					val rowKey = point.panelId + point.date
@@ -586,7 +587,7 @@ internal fun ParameterSheet(
 										if (p.unit.isNotBlank()) {
 											append(" ")
 											pushStyle(unitStyle)
-											append(p.unit)
+											append(UnitText.display(p.unit))
 											pop()
 										}
 									},
@@ -625,7 +626,7 @@ internal fun ParameterSheet(
 			}
 			if (p.skipped > 0) {
 				Text(
-					pluralStringResource(R.plurals.labs_skipped, p.skipped, p.skipped, p.unit),
+					pluralStringResource(R.plurals.labs_skipped, p.skipped, p.skipped, UnitText.display(p.unit)),
 					style = MaterialTheme.typography.bodySmall,
 					color = colors.onSurfaceVariant,
 				)

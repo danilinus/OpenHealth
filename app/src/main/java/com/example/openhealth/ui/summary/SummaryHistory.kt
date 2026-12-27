@@ -2,6 +2,8 @@
 
 package com.example.openhealth.ui.summary
 
+import kotlinx.coroutines.flow.map
+import com.example.openhealth.ui.common.localized
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,14 +81,15 @@ fun SummaryHistory(repository: HealthRepository, padding: PaddingValues, state: 
 	val manual = stringResource(R.string.calendar_manual)
 	val yes = stringResource(R.string.yes)
 	val no = stringResource(R.string.no)
-	val flow = remember(repository, days) {
+	val context = androidx.compose.ui.platform.LocalContext.current
+	val flow = remember(repository, days, context) {
 		val today = LocalDate.now()
 		val from = today.minusDays(days - 1L)
 		val fromMillis = from.startOfDayMillis()
 		val toMillis = today.plusDays(1).startOfDayMillis()
 		combine(
 			repository.observeMedications(),
-			repository.observeRecordTypes(activeOnly = false),
+			repository.observeRecordTypes(activeOnly = false).map { it.localized(context) },
 			repository.observeDoseEvents(fromMillis, toMillis),
 			repository.observeRecords(null, fromMillis, toMillis),
 			repository.observeSchedules(),

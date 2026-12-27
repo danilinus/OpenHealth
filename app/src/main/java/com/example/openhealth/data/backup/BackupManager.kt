@@ -1,5 +1,6 @@
 package com.example.openhealth.data.backup
 
+import com.example.openhealth.R
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -102,9 +103,9 @@ class BackupManager(private val app: App) {
 	private suspend fun export(uri: Uri, password: String?, profileIds: Set<String>?, settings: Boolean, progress: (BackupTask.Running) -> Unit): Int = mutex.withLock {
 		withContext(Dispatchers.IO) {
 			val file = build(profileIds, settings, progress)
-			if (file.profiles.isEmpty() && file.settings == null) throw BackupException("Не выбрано ни одного профиля")
+			if (file.profiles.isEmpty() && file.settings == null) throw BackupException(R.string.backup_error_nothing)
 			val bytes = BackupCodec.encode(file, password)
-			app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw BackupException("Не удалось открыть файл для записи")
+			app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(bytes) } ?: throw BackupException(R.string.backup_error_write)
 			file.profiles.size
 		}
 	}
@@ -113,7 +114,7 @@ class BackupManager(private val app: App) {
 	suspend fun needsPassword(uri: Uri): Boolean = withContext(Dispatchers.IO) { BackupCodec.isEncrypted(read(uri)) }
 
 	private fun read(uri: Uri): ByteArray =
-		app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw BackupException("Не удалось открыть файл")
+		app.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: throw BackupException(R.string.backup_error_read)
 
 	/** Читает копию из [uri], ничего не меняя: по ней видно, что внутри, до восстановления. */
 	suspend fun open(uri: Uri, password: String?): BackupFile = withContext(Dispatchers.IO) { BackupCodec.decode(read(uri), password) }
@@ -183,7 +184,7 @@ class BackupManager(private val app: App) {
 					val tree = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
 					val name = "openhealth-${LocalDate.now()}$EXTENSION"
 					val target = DocumentsContract.createDocument(app.contentResolver, tree, "application/octet-stream", name)
-						?: throw BackupException("Не удалось создать файл в папке")
+						?: throw BackupException(R.string.backup_error_folder)
 					app.contentResolver.openOutputStream(target, "wt")?.use { it.write(bytes) }
 					pruneOld(folder)
 				}
