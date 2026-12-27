@@ -21,21 +21,26 @@ import com.example.openhealth.domain.Medication
 import com.example.openhealth.domain.RecordType
 import com.example.openhealth.ui.common.iconRes
 import com.example.openhealth.ui.profile.recordIcon
+import com.example.openhealth.ui.theme.IconColors
 import java.io.File
 
 /**
  * Крупный значок уведомления: картинка препарата или значок его формы; для записи — значок вида. Рисуется в круге
- * фиксированной палитры значков приложения (системные цвета темы в уведомлении недоступны).
+ * цвета профиля ([IconColors]); без него — палитры значков приложения (тема Compose в уведомлении недоступна).
  */
 internal object NotificationIcons {
 	private const val SIZE_DP = 48
 
-	fun medication(context: Context, medication: Medication): Bitmap {
+	/** Палитра значков приложения: системный акцент (Android 12+) или фирменный зелёный. */
+	private fun appColors(context: Context) = IconColors(context.getColor(R.color.logo_a1_200), context.getColor(R.color.logo_a1_800))
+
+	fun medication(context: Context, medication: Medication, profileColors: IconColors? = null): Bitmap {
+		val colors = profileColors ?: appColors(context)
 		val size = pixels(context)
 		medication.imagePath?.let { path -> photo(path, size)?.let { return it } }
-		return circle(context, size) { canvas, inner ->
+		return circle(size, colors.background) { canvas, inner ->
 			val drawable = ContextCompat.getDrawable(context, medication.form.iconRes())?.mutate() ?: return@circle
-			drawable.setTint(context.getColor(R.color.logo_a1_800))
+			drawable.setTint(colors.content)
 			drawable.setBounds(inner.left.toInt(), inner.top.toInt(), inner.right.toInt(), inner.bottom.toInt())
 			drawable.draw(canvas)
 		}
@@ -45,11 +50,12 @@ internal object NotificationIcons {
 	 * Общий значок нескольких лекарств: значки препаратов (картинка или форма) в круге палитры — два рядом, три
 	 * треугольником, четыре и больше квадратом (на четвёртом месте при избытке — «+N»).
 	 */
-	fun group(context: Context, medications: List<Medication>): Bitmap {
+	fun group(context: Context, medications: List<Medication>, profileColors: IconColors? = null): Bitmap {
+		val colors = profileColors ?: appColors(context)
 		val size = pixels(context)
 		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
 		val canvas = Canvas(bitmap)
-		val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.logo_a1_200) }
+		val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.background }
 		canvas.drawCircle(size / 2f, size / 2f, size / 2f, fill)
 		val total = medications.size
 		val shown = if (total > 4) 3 else total
@@ -63,20 +69,20 @@ internal object NotificationIcons {
 		val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 			style = Paint.Style.STROKE
 			strokeWidth = size / 40f
-			color = context.getColor(R.color.logo_a1_800)
+			color = colors.content
 			alpha = 90
 		}
 		val side = size * diameter
 		medications.take(shown).forEachIndexed { index, medication ->
 			val (cx, cy) = centers[index]
 			val rect = RectF(size * cx - side / 2, size * cy - side / 2, size * cx + side / 2, size * cy + side / 2)
-			canvas.drawBitmap(medication(context, medication), null, rect, Paint(Paint.FILTER_BITMAP_FLAG))
+			canvas.drawBitmap(medication(context, medication, colors), null, rect, Paint(Paint.FILTER_BITMAP_FLAG))
 			canvas.drawCircle(rect.centerX(), rect.centerY(), side / 2, ring)
 		}
 		if (total > 4) {
 			val (cx, cy) = centers[3]
 			val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-				color = context.getColor(R.color.logo_a1_800)
+				color = colors.content
 				textAlign = Paint.Align.CENTER
 				textSize = side * 0.55f
 				isFakeBoldText = true
@@ -86,17 +92,18 @@ internal object NotificationIcons {
 		return bitmap
 	}
 
-	fun record(context: Context, type: RecordType): Bitmap = circle(context, pixels(context)) { canvas, inner ->
-		drawVector(canvas, recordIcon(type), inner, context.getColor(R.color.logo_a1_800))
+	fun record(context: Context, type: RecordType, profileColors: IconColors? = null): Bitmap {
+		val colors = profileColors ?: appColors(context)
+		return circle(pixels(context), colors.background) { canvas, inner -> drawVector(canvas, recordIcon(type), inner, colors.content) }
 	}
 
 	private fun pixels(context: Context): Int = (SIZE_DP * context.resources.displayMetrics.density).toInt()
 
-	/** Круг с фоном палитры; [draw] рисует значок в квадрате [inner] с отступом по четверти стороны. */
-	private fun circle(context: Context, size: Int, draw: (Canvas, RectF) -> Unit): Bitmap {
+	/** Круг цвета [background]; [draw] рисует значок в квадрате [inner] с отступом по четверти стороны. */
+	private fun circle(size: Int, background: Int, draw: (Canvas, RectF) -> Unit): Bitmap {
 		val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
 		val canvas = Canvas(bitmap)
-		val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.logo_a1_200) }
+		val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = background }
 		canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint)
 		val pad = size / 4f
 		draw(canvas, RectF(pad, pad, size - pad, size - pad))

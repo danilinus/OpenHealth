@@ -14,6 +14,7 @@ import com.example.openhealth.domain.RecordType
 import com.example.openhealth.domain.ReminderAlarm
 import com.example.openhealth.domain.Schedule
 import com.example.openhealth.ui.profile.doseUnitRes
+import com.example.openhealth.ui.theme.IconColors
 
 /**
  * Уведомления напоминаний: каналы; приём с кнопками «Принял», «Пропустить», «Отложить»; запись с кнопкой «Подтвердить»;
@@ -46,7 +47,7 @@ internal class ReminderNotifications(private val context: Context) {
 			.joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication))
+			.setLargeIcon(NotificationIcons.medication(context, medication, look?.icon))
 			.setContentTitle(medication.name)
 			.setContentText(context.getString(R.string.notify_dose_text, dosage))
 			// Профиль — рядом с названием приложения в шапке уведомления (когда профилей несколько)
@@ -80,7 +81,7 @@ internal class ReminderNotifications(private val context: Context) {
 		val link = DeepLink(alarm.profileId, DeepLink.Target.RECORD, typeId = type.id, scheduleId = alarm.scheduleId, atMillis = alarm.atMillis)
 		val notification = NotificationCompat.Builder(context, CHANNEL_RECORDS)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.record(context, type))
+			.setLargeIcon(NotificationIcons.record(context, type, look?.icon))
 			.setContentTitle(type.name)
 			.setContentText(context.getString(R.string.notify_record_text))
 			.setSubText(look?.name)
@@ -116,7 +117,7 @@ internal class ReminderNotifications(private val context: Context) {
 		val notification = NotificationCompat.Builder(context, CHANNEL_DOSES)
 			.setSmallIcon(R.drawable.ic_notification_dose)
 			// Значки лекарств собираются в один: по ним видно, что приёмов несколько и каких
-			.setLargeIcon(NotificationIcons.group(context, items.map { it.first }))
+			.setLargeIcon(NotificationIcons.group(context, items.map { it.first }, look?.icon))
 			.setContentTitle(context.getString(R.string.notify_group_title, items.size))
 			.setContentText(items.joinToString(", ") { it.first.name })
 			.setSubText(look?.name)
@@ -158,7 +159,7 @@ internal class ReminderNotifications(private val context: Context) {
 		).joinToString(" ")
 		val notification = NotificationCompat.Builder(context, CHANNEL_STOCK)
 			.setSmallIcon(R.drawable.ic_notification_dose)
-			.setLargeIcon(NotificationIcons.medication(context, medication))
+			.setLargeIcon(NotificationIcons.medication(context, medication, look?.icon))
 			.setContentTitle(medication.name)
 			.setContentText(
 				if (daysLeft != null) context.getString(R.string.notify_low_stock_days, stock, daysLeft) else context.getString(R.string.notify_low_stock_text, stock),
@@ -293,5 +294,8 @@ internal class ReminderNotifications(private val context: Context) {
 	private class RecentChange(val profileId: String, val shown: Boolean, val at: Long)
 }
 
-/** Как профиль выглядит в уведомлении: имя в шапке (если профилей несколько) и цвет профиля ([Notification.COLOR_DEFAULT] — по умолчанию). */
-internal data class ProfileLook(val name: String?, val color: Int)
+/**
+ * Как профиль выглядит в уведомлении: имя в шапке (если профилей несколько), цвет профиля ([Notification.COLOR_DEFAULT] — по
+ * умолчанию) и цвета крупного значка ([icon]; `null` — палитра приложения, на Android 12+ это и есть Monet).
+ */
+internal data class ProfileLook(val name: String?, val color: Int, val icon: IconColors? = null)

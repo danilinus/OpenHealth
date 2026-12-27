@@ -27,6 +27,7 @@ import com.example.openhealth.domain.Schedule
 import com.example.openhealth.domain.SnoozePolicy
 import com.example.openhealth.domain.StockCalculator
 import com.example.openhealth.ui.profile.DoseLogic
+import com.example.openhealth.ui.theme.seedIconColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -730,7 +731,8 @@ class Reminders(private val app: App) {
 				if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) app.getColor(android.R.color.system_accent1_500) else Notification.COLOR_DEFAULT
 			ProfileColorMode.APP -> Notification.COLOR_DEFAULT
 		}
-		return ProfileLook(profile.name.takeIf { profiles.size > 1 }, color)
+		val icon = profile.colorSeed?.takeIf { colorOn && profile.colorMode == ProfileColorMode.CUSTOM }?.let(::seedIconColors)
+		return ProfileLook(profile.name.takeIf { profiles.size > 1 }, color, icon)
 	}
 
 	/** Профиль ещё существует. Репозиторий удалённого профиля не открываем: это создало бы его файл базы заново. */

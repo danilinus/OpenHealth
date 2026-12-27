@@ -65,6 +65,18 @@ fun seedColorScheme(seed: Int, dark: Boolean): ColorScheme {
 	}
 }
 
+/** Фон и рисунок значка, который рисуется вне темы Compose (уведомление), ARGB. */
+data class IconColors(val background: Int, val content: Int)
+
+/**
+ * Цвета значка из исходного цвета профиля ([seed]): те же тона основной палитры, что у системных `system_accent1_200` и
+ * `system_accent1_800`, — значки профилей со своим цветом и с Monet одинаковы по светлоте и контрасту.
+ */
+fun seedIconColors(seed: Int): IconColors {
+	val palette = SchemeTonalSpot(Hct.fromInt(seed or OPAQUE), false, 0.0).primaryPalette
+	return IconColors(background = palette.tone(80), content = palette.tone(20))
+}
+
 private const val OPAQUE = 0xFF000000.toInt()
 
 /** Палитра для выбора цвета профиля (исходные цвета для [seedColorScheme]). */
