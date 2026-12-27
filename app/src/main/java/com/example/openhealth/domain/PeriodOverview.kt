@@ -41,6 +41,9 @@ data class DayCount(val planned: Int, val done: Int, val extra: Int = 0) {
 	 * галочкой. 0 — число не нужно: приём один либо день расписан на несколько, и там «выполнено/всего».
 	 */
 	val repeats: Int get() = if (planned <= 1) (done + extra).takeIf { it > 1 } ?: 0 else 0
+
+	/** Доля выполненного от плана, 0..1 — только для рисунка дня; без плана 0. */
+	val share: Float get() = if (planned > 0) (done.toFloat() / planned).coerceIn(0f, 1f) else 0f
 }
 
 /** Точка числового ряда записи: момент (epoch millis) и значение. */

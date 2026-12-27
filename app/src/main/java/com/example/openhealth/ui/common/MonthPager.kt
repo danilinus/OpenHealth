@@ -1,6 +1,7 @@
 package com.example.openhealth.ui.common
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -73,7 +74,9 @@ fun MonthTitleBar(state: PagerState, first: YearMonth, modifier: Modifier = Modi
 				targetState = month,
 				transitionSpec = {
 					val direction = if (targetState > initialState) 1 else -1
-					(slideInHorizontally { width -> direction * width / 3 } + fadeIn()) togetherWith (slideOutHorizontally { width -> -direction * width / 3 } + fadeOut())
+					(slideInHorizontally { width -> direction * width / 3 } + fadeIn()) togetherWith (slideOutHorizontally { width -> -direction * width / 3 } + fadeOut()) using
+						// Название сдвигается за свою ширину: с обрезкой у него пропадали крайние буквы
+						SizeTransform(clip = false)
 				},
 				label = "month title",
 			) { m ->

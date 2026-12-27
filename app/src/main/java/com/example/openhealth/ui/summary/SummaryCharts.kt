@@ -65,8 +65,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * Сетка дней препарата: кружок на каждый день периода. Галочка — всё принято, крестик — пропуск, половина — часть,
- * пустой контур — день ещё идёт, точка — по графику приёма не было. [columns] — дней в строке.
+ * Сетка дней препарата: кружок на каждый день периода. Галочка — всё принято, крестик — пропуск, дуга с числом —
+ * принята часть, контур — день ещё идёт (принятое тоже дугой), точка — по графику приёма не было. [columns] — дней в строке.
  */
 @Composable
 internal fun DayGrid(
@@ -168,10 +168,10 @@ private fun AdherenceBars(days: List<Pair<LocalDate, DayMark>>, counts: Map<Loca
 			val count = counts[date]
 			val (fraction, color) = when (mark) {
 				DayMark.TAKEN -> 1f to colors.primary
-				DayMark.PARTIAL -> ((count?.done ?: 1).toFloat() / (count?.planned ?: 2).coerceAtLeast(1)).coerceIn(0.2f, 0.9f) to colors.tertiary
+				DayMark.PARTIAL -> (count?.share ?: 0.5f).coerceIn(0.1f, 0.9f) to colors.tertiary
 				DayMark.MISSED, DayMark.SKIPPED -> 0.22f to colors.outline
 				DayMark.PENDING -> if (count != null && count.done > 0 && count.planned > 0) {
-					(count.done.toFloat() / count.planned).coerceIn(0.2f, 1f) to colors.primary
+					count.share.coerceAtLeast(0.1f) to colors.primary
 				} else {
 					0.1f to colors.outline
 				}
@@ -218,13 +218,31 @@ private fun DayCell(mark: DayMark, size: Dp, count: DayCount? = null) {
 			DayMark.SKIPPED -> Box(Modifier.size(size).clip(CircleShape).background(colors.surfaceContainerHighest), contentAlignment = Alignment.Center) {
 				MarkWithCount(Icons.Default.Close, colors.onSurfaceVariant, count, size, iconSize)
 			}
-			DayMark.PARTIAL -> Canvas(Modifier.size(size)) {
-				drawCircle(colors.errorContainer)
-				drawArc(colors.primary, startAngle = 90f, sweepAngle = 180f, useCenter = true)
+			DayMark.PARTIAL -> ShareRing(count, size, track = colors.errorContainer, fill = colors.surfaceContainerHighest)
+			DayMark.PENDING -> if (count != null && count.done > 0) {
+				ShareRing(count, size, track = colors.outlineVariant, fill = Color.Transparent)
+			} else {
+				Box(Modifier.size(size).border(2.dp, colors.outline, CircleShape))
 			}
-			DayMark.PENDING -> Box(Modifier.size(size).border(2.dp, colors.outline, CircleShape))
 			DayMark.NONE -> Box(Modifier.size(size / 5).clip(CircleShape).background(colors.outlineVariant))
 		}
+	}
+}
+
+/** День, принятый частично: дуга от верха по часовой стрелке — доля принятого, внутри «принято/всего». */
+@Composable
+private fun ShareRing(count: DayCount?, size: Dp, track: Color, fill: Color) {
+	val colors = MaterialTheme.colorScheme
+	Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+		Canvas(Modifier.size(size)) {
+			val width = 4.dp.toPx()
+			val inset = width / 2
+			val arc = androidx.compose.ui.geometry.Size(this.size.width - width, this.size.height - width)
+			if (fill != Color.Transparent) drawCircle(fill)
+			drawCircle(track, radius = this.size.minDimension / 2 - inset, style = Stroke(width))
+			drawArc(colors.primary, startAngle = -90f, sweepAngle = 360f * (count?.share ?: 0.5f), useCenter = false, topLeft = Offset(inset, inset), size = arc, style = Stroke(width))
+		}
+		if (count != null) Text("${count.done}/${count.planned}", fontSize = 11.sp, lineHeight = 12.sp, color = colors.onSurface, maxLines = 1, softWrap = false)
 	}
 }
 

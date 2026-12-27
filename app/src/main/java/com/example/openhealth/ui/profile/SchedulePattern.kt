@@ -10,8 +10,6 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.key
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.animation.core.updateTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import com.example.openhealth.ui.common.TooltipIconButton
 import com.example.openhealth.ui.common.RevealOut
 import com.example.openhealth.ui.common.RevealIn
@@ -130,7 +128,9 @@ import com.example.openhealth.domain.Schedule
 import androidx.compose.foundation.layout.Column
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.ChipRow
+import com.example.openhealth.ui.common.FormEdge
 import com.example.openhealth.ui.common.FormSection
+import com.example.openhealth.ui.common.bleed
 import com.example.openhealth.ui.common.HorizontalNumberWheel
 import com.example.openhealth.ui.common.TimeDialog
 import com.example.openhealth.ui.common.formatTime
@@ -315,7 +315,7 @@ class PatternEditing internal constructor(rotating: Boolean, internal val list: 
 	internal var daysInList by mutableStateOf(rotating)
 		private set
 
-	/** Высоты подсказки и дней внутри блока настроек: по ним список встаёт на то же место, когда забирает дни себе. */
+	/** Высоты строки ошибки и дней внутри блока настроек: по ним список встаёт на то же место, когда забирает дни себе. */
 	internal val inlineHeights = HashMap<Int, Int>()
 	private var switching: Job? = null
 
@@ -398,7 +398,7 @@ internal fun LazyListScope.schedulePatternItems(
 	amountCourse: Boolean = false,
 ) {
 	item(key = "period") {
-		FormSection(stringResource(R.string.schedule_period), Modifier.padding(top = 20.dp)) {
+		FormSection(stringResource(R.string.schedule_period), Modifier.formBlock()) {
 			ChipRow {
 				PeriodChoices.filter { allowRotation || it.type != PeriodType.ROTATION }.forEach { choice ->
 					SmoothChip(selected = state.periodType == choice.type, label = stringResource(choice.label), icon = choice.icon, onClick = { editing.select(state, choice.type) })
@@ -417,15 +417,16 @@ internal fun LazyListScope.schedulePatternItems(
 				modifier = Modifier
 					.zIndex(if (dragged) 1f else 0f)
 					.then(blockMotion(editing, placed = !dragged))
-					.graphicsLayer { translationY = if (dragged) drag.offset else 0f },
+					.graphicsLayer { translationY = if (dragged) drag.offset else 0f }
+					.padding(horizontal = FormEdge),
 			)
 		}
-		item(key = "add-day") { AddDayChip(state, editing, blockMotion(editing)) }
+		item(key = "add-day") { AddDayChip(state, editing, blockMotion(editing).padding(horizontal = FormEdge)) }
 	}
 	// У своего цикла времена заданы по дням, общего списка нет
 	item(key = "times") {
 		AnimatedVisibility(visible = state.periodType != PeriodType.ROTATION, enter = RevealIn, exit = RevealOut) {
-			FormSection(stringResource(R.string.schedule_times), Modifier.padding(top = 20.dp)) {
+			FormSection(stringResource(R.string.schedule_times), Modifier.formBlock()) {
 				Column {
 					TimeGrid(
 						times = state.times,
@@ -443,7 +444,7 @@ internal fun LazyListScope.schedulePatternItems(
 	item(key = "dates") {
 		FormSection(
 			stringResource(R.string.sched_page_dates),
-			modifier = blockMotion(editing).padding(top = 20.dp),
+			modifier = blockMotion(editing).formBlock(),
 			action = {
 				AnimatedVisibility(visible = state.hasEnd, enter = fadeIn(Motion.effects()), exit = fadeOut(Motion.exit())) {
 					RemoveEndButton { state.hasEnd = false }
@@ -474,9 +475,12 @@ internal fun LazyListScope.schedulePatternItems(
 		}
 	}
 	item(key = "reminders") {
-		RemindersCard(state.reminders, blockMotion(editing).padding(top = 20.dp)) { state.reminders = it }
+		RemindersCard(state.reminders, blockMotion(editing).formBlock()) { state.reminders = it }
 	}
 }
+
+/** Поля блока формы внутри строки во всю ширину: анимация строки ничего не срезает по бокам. */
+private fun Modifier.formBlock() = padding(start = FormEdge, end = FormEdge, top = 20.dp)
 
 /** Частые сроки, в днях. */
 private val LengthPresets = listOf(7, 14, 30, 90)
@@ -497,15 +501,11 @@ private fun TimePresets(state: PatternState) {
 	}
 }
 
-/** Ряд чипов-подсказок под полями: раскрывается и сворачивается. Без обрезки, потому что ряд выходит за поля до краёв экрана. */
+/** Ряд чипов-подсказок под полями: раскрывается и сворачивается. Анимация идёт на всю ширину экрана, как и сам ряд. */
 @Composable
 private fun ChipsReveal(visible: Boolean, content: @Composable RowScope.() -> Unit) {
-	AnimatedVisibility(
-		visible = visible,
-		enter = expandVertically(Motion.effects(), clip = false) + fadeIn(Motion.effects()),
-		exit = shrinkVertically(Motion.effects(), clip = false) + fadeOut(Motion.exit()),
-	) {
-		ChipRow(Modifier.padding(top = 8.dp), content = content)
+	AnimatedVisibility(visible = visible, enter = RevealIn, exit = RevealOut, modifier = Modifier.bleed(FormEdge)) {
+		Box(Modifier.padding(start = FormEdge, end = FormEdge, top = 8.dp)) { ChipRow(content = content) }
 	}
 }
 
@@ -585,8 +585,8 @@ private fun PeriodSettings(state: PatternState, editing: PatternEditing, attempt
 					(slideOutHorizontally(Motion.exit()) { -sign * it / 6 } + fadeOut(Motion.exit())) using SizeTransform { _, _ -> Motion.effects() }
 			},
 		) { type ->
-			// Пустой блок «Ежедневно» той же ширины: меняется только высота
-			Box(Modifier.fillMaxWidth()) {
+			// Пустой блок «Ежедневно» той же ширины: меняется только высота. Поля внутри: блок едет вбок и у полей не срезается
+			Box(Modifier.fillMaxWidth().padding(horizontal = FormEdge)) {
 				when (type) {
 					PeriodType.DAILY -> Unit
 					PeriodType.EVERY_N_DAYS -> SettingsCard { HorizontalNumberWheel(stringResource(R.string.schedule_every_n), state.everyN, { state.everyN = it }, 2..60) }
@@ -604,17 +604,16 @@ private fun PeriodSettings(state: PatternState, editing: PatternEditing, attempt
 				}
 			}
 		}
-		FormError(error.takeIf { state.periodType != PeriodType.ROTATION })
+		FormError(error.takeIf { state.periodType != PeriodType.ROTATION }, Modifier.padding(horizontal = FormEdge))
 	}
 }
 
-/** Подсказка своего цикла, а пока блок едет — и сами дни, сколько помещается на экран: дальше их показывает ленивый список. */
+/** Ошибка своего цикла, а пока блок едет — и сами дни, сколько помещается на экран: дальше их показывает ленивый список. */
 @Composable
 private fun RotationSettings(state: PatternState, editing: PatternEditing, error: String?) {
 	val density = LocalDensity.current
 	Column {
-		Column(Modifier.onSizeChanged { editing.inlineHeights[0] = it.height }.padding(top = 12.dp)) {
-			Text(stringResource(R.string.rotation_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+		Column(Modifier.onSizeChanged { editing.inlineHeights[0] = it.height }.padding(top = 4.dp)) {
 			FormError(error, top = 4.dp)
 		}
 		if (!editing.daysInList) {

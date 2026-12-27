@@ -996,7 +996,6 @@
 	<string name="rotation_line_days">Дни %1$d–%2$d</string>
 	<string name="rotation_line_pause">без приёма</string>
 	<string name="error_rotation">Добавьте приём хотя бы в один день цикла</string>
-	<string name="rotation_hint">Дни идут по порядку с даты начала, потом всё повторяется. День без времени — пауза.</string>
 	<string name="rotation_day">День %1$d</string>
 	<string name="rotation_pause">Пауза</string>
 	<string name="rotation_add_day">Добавить день</string>

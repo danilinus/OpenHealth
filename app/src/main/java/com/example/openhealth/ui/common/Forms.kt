@@ -90,7 +90,8 @@ fun FormScreen(
 
 /**
  * [FormScreen] для форм, где строк может быть сколько угодно (дни своего цикла): список ленивый, на экране создаётся только
- * видимое. Отступы между блоками задают сами блоки.
+ * видимое. Отступы между блоками и боковые поля ([FormEdge]) задают сами блоки: строка списка занимает всю ширину, иначе при
+ * анимации блок рисуется в слой размером с себя и всё, что выходит за поля (ряд чипов, сдвиг вбок), срезается.
  */
 @Composable
 fun LazyFormScreen(
@@ -103,7 +104,7 @@ fun LazyFormScreen(
 ) {
 	FormFrame(title, onDismiss, onSave, dirty, stringResource(R.string.save), canSave = true) { modifier, bottom ->
 		ReleaseFocusOnScroll(list.interactionSource)
-		LazyColumn(modifier, state = list, contentPadding = PaddingValues(start = FormEdge, end = FormEdge, top = 8.dp, bottom = bottom), content = content)
+		LazyColumn(modifier, state = list, contentPadding = PaddingValues(top = 8.dp, bottom = bottom), content = content)
 	}
 }
 

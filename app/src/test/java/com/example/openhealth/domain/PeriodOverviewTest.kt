@@ -39,6 +39,17 @@ class PeriodOverviewTest {
 	}
 
 	@Test
+	fun partialDaysKeepTheirOwnShare() {
+		val before = day.minusDays(1)
+		fun doses(date: LocalDate, taken: Int) = List(5) { dose(date, 8 + it * 2, if (it < taken) DoseStatus.TAKEN else null) }
+		val overview = PeriodOverview.medications(doses(before, 1) + doses(day, 3), before, day, day.plusDays(2).atTime(12, 0), cutoff).single()
+		assertEquals(listOf(DayMark.PARTIAL, DayMark.PARTIAL), overview.days.map { it.second })
+		assertEquals(listOf(DayCount(5, 1), DayCount(5, 3)), overview.days.map { overview.counts[it.first] })
+		assertEquals(listOf(0.2f, 0.6f), overview.days.map { overview.counts.getValue(it.first).share })
+		assertEquals(0f, DayCount(0, 0, extra = 2).share)
+	}
+
+	@Test
 	fun dayWithOnlyDeliberatelySkippedDosesIsSkippedNotUnknown() {
 		val later = day.plusDays(2).atTime(12, 0)
 		fun mark(vararg statuses: DoseStatus?) =

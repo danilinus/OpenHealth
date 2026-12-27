@@ -59,6 +59,7 @@ import com.example.openhealth.domain.TimingNote
 import com.example.openhealth.ui.common.ActionIcons
 import com.example.openhealth.ui.common.DateField
 import com.example.openhealth.ui.common.LazyFormScreen
+import com.example.openhealth.ui.common.FormEdge
 import com.example.openhealth.ui.common.FormSection
 import com.example.openhealth.ui.common.SwitchLine
 import com.example.openhealth.ui.common.TimeDialog
@@ -150,7 +151,7 @@ fun ScheduleSheet(
 		dirty = rememberDirty(medicationId, dosage, dosageUnit, *pattern.dirtyValues()),
 	) {
 		item(key = "medication") {
-			Column {
+			Column(Modifier.padding(horizontal = FormEdge)) {
 				// Выбранный препарат: иконка или картинка и название; при нескольких препаратах касание открывает список
 				if (medications.isEmpty()) {
 					Text(stringResource(R.string.error_no_medications), color = MaterialTheme.colorScheme.error)

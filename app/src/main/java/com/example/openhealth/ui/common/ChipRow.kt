@@ -30,8 +30,11 @@ fun ChipRow(modifier: Modifier = Modifier, edge: Dp = FormEdge, content: @Compos
 	}
 }
 
-/** Расширяет содержимое на [edge] в обе стороны за поля родителя; место в разметке остаётся прежним. */
-private fun Modifier.bleed(edge: Dp) = layout { measurable, constraints ->
+/**
+ * Расширяет содержимое на [edge] в обе стороны за поля родителя; место в разметке остаётся прежним. Нужен и анимации вокруг
+ * ряда: затухание рисует блок в слой по его границам, и у блока уже ряда края ряда срезались бы.
+ */
+internal fun Modifier.bleed(edge: Dp) = layout { measurable, constraints ->
 	val extra = edge.roundToPx()
 	val width = constraints.maxWidth + extra * 2
 	val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
